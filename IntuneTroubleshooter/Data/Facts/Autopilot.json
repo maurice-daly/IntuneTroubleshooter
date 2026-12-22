@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "version": "2026.12.20",
+  "checked": "2026-12-20",
+  "description": "The Autopilot registration facts (Get-ITAutopilotFact): the Autopilot profile the device was assigned, from three copies of it (AutopilotDDSZTDFile.json in the MDM diagnostics cab, the registry dump's HKLM\\SOFTWARE\\Microsoft\\Provisioning\\Diagnostics\\Autopilot and its AutopilotPolicyCache), the OOBE settings Autopilot logs (event 109), the deployment type (what the profile sets, and separately what the package shows ran), the tenant dsregcmd /status shows the device joined to, the TPM state MdmDiagnosticsTool wrote (TpmHliInfo_Output.txt) and the Autopilot hardware hash (DeviceHash_<device>.csv). Each value says how it is known: Documented (a Microsoft page, in 'references'), Decoder (Get-AutopilotDiagnostics 5.6 by Michael Niehaus, the published decoder of CloudAssignedOobeConfig, for the bits Microsoft does not document) or Observed (seen in packages only, shown and never interpreted). A value not listed here is reported as unrecognised with what was found, never guessed.",
+  "sources": {"profile": "Json:AutopilotDDSZTDFile", "tpm": "Text:TpmHliInfo", "hash": "Text:DeviceHash", "dsregcmd": "Command:Dsregcmd", "registry": "Registry:MdmDump", "events": "EventLog:Microsoft-Windows-ModernDeployment-Diagnostics-Provider/Autopilot"},
+  "files": {"profile": "AutopilotDDSZTDFile.json", "tpm": "TpmHliInfo_Output.txt", "hash": "DeviceHash_<device>.csv", "registry": "MdmDiagReport_RegistryDump.reg", "events": "ModernDeployment-Diagnostics-Provider Autopilot event log"},
+  "registry": {
+    "diagnostics": "HKLM\\SOFTWARE\\Microsoft\\Provisioning\\Diagnostics\\Autopilot",
+    "policyCache": "HKLM\\SOFTWARE\\Microsoft\\Provisioning\\AutopilotPolicyCache",
+    "policyCacheValue": "PolicyJsonCache",
+    "devicePreparation": "HKLM\\SOFTWARE\\Microsoft\\Provisioning\\AutopilotSettings\\DevicePreparation",
+    "pageStatus": "PageStatus"
+  },
+  "sourceNames": {"ztd": "AutopilotDDSZTDFile.json", "registry": "registry Diagnostics\\Autopilot", "cache": "registry AutopilotPolicyCache (PolicyJsonCache)", "cacheKey": "registry AutopilotPolicyCache"},
+  "profileFields": {
+    "TenantId": "CloudAssignedTenantId",
+    "TenantDomain": "CloudAssignedTenantDomain",
+    "ProfileName": "DeploymentProfileName",
+    "JoinMethod": "CloudAssignedDomainJoinMethod",
+    "ForcedEnrollment": "CloudAssignedForcedEnrollment",
+    "DeviceNameTemplate": "CloudAssignedDeviceName",
+    "Language": "CloudAssignedLanguage",
+    "Region": "CloudAssignedRegion",
+    "PolicyDownloadedUtc": "PolicyDownloadDate",
+    "ExplicitAssignment": "IsExplicitProfileAssignment",
+    "ZtdRegistrationId": "ZtdRegistrationId",
+    "EntraDeviceId": "AadDeviceId",
+    "OobeConfig": "CloudAssignedOobeConfig"
+  },
+  "documentedFields": ["CloudAssignedTenantId", "CloudAssignedTenantDomain", "CloudAssignedOobeConfig", "CloudAssignedDomainJoinMethod", "CloudAssignedForcedEnrollment", "CloudAssignedDeviceName"],
+  "settings": [
+    {"name": "ProfileName", "label": "Profile name", "type": "text", "basis": "Observed", "fields": {"ztd": "DeploymentProfileName", "registry": "DeploymentProfileName", "cache": "DeploymentProfileName"}},
+    {"name": "TenantId", "label": "Tenant ID", "type": "guid", "basis": "Documented", "reference": "faq", "fields": {"ztd": "CloudAssignedTenantId", "registry": "CloudAssignedTenantId"}},
+    {"name": "TenantDomain", "label": "Tenant domain", "type": "text", "basis": "Documented", "reference": "faq", "fields": {"ztd": "CloudAssignedTenantDomain", "registry": "CloudAssignedTenantDomain", "cache": "CloudAssignedTenantDomain"}},
+    {"name": "JoinMethod", "label": "Join type", "type": "code", "codes": "joinMethods", "basis": "Documented", "reference": "existingDevices", "fields": {"ztd": "CloudAssignedDomainJoinMethod", "registry": "CloudAssignedDomainJoinMethod", "cache": "CloudAssignedDomainJoinMethod"}},
+    {"name": "OobeConfig", "label": "OOBE settings", "type": "bits", "basis": "Documented", "reference": "faq", "fields": {"ztd": "CloudAssignedOobeConfig", "registry": "CloudAssignedOobeConfig", "cache": "CloudAssignedOobeConfig"}},
+    {"name": "ForcedEnrollment", "label": "Forced enrolment", "type": "code", "codes": "forcedEnrollment", "basis": "Documented", "reference": "existingDevices", "fields": {"ztd": "CloudAssignedForcedEnrollment", "registry": "CloudAssignedForcedEnrollment", "cache": "CloudAssignedForcedEnrollment"}},
+    {"name": "DeviceNameTemplate", "label": "Device name template", "type": "text", "basis": "Documented", "reference": "existingDevices", "fields": {"ztd": "CloudAssignedDeviceName", "registry": "CloudAssignedDeviceName", "cache": "CloudAssignedDeviceName"}},
+    {"name": "Language", "label": "Language", "type": "text", "basis": "Observed", "fields": {"ztd": "CloudAssignedLanguage", "registry": "CloudAssignedLanguage", "cache": "CloudAssignedLanguage"}},
+    {"name": "Region", "label": "Region", "type": "text", "basis": "Observed", "fields": {"ztd": "CloudAssignedRegion", "registry": "CloudAssignedRegion", "cache": "CloudAssignedRegion"}},
+    {"name": "AutopilotUpdateDisabled", "label": "Autopilot update (CloudAssignedAutopilotUpdateDisabled)", "type": "number", "basis": "Observed", "fields": {"ztd": "CloudAssignedAutopilotUpdateDisabled", "cache": "CloudAssignedAutopilotUpdateDisabled"}},
+    {"name": "AutopilotUpdateTimeout", "label": "Autopilot update timeout (CloudAssignedAutopilotUpdateTimeout)", "type": "number", "basis": "Observed", "fields": {"ztd": "CloudAssignedAutopilotUpdateTimeout", "cache": "CloudAssignedAutopilotUpdateTimeout"}},
+    {"name": "PolicyDownloadDate", "label": "Profile downloaded (UTC)", "type": "time", "basis": "Observed", "fields": {"ztd": "PolicyDownloadDate", "cache": "PolicyDownloadDate"}},
+    {"name": "ZtdRegistrationId", "label": "ZTD registration ID", "type": "guid", "basis": "Observed", "fields": {"ztd": "ZtdRegistrationId", "cache": "ZtdRegistrationId"}},
+    {"name": "ExplicitAssignment", "label": "Assigned explicitly (IsExplicitProfileAssignment)", "type": "bool", "basis": "Observed", "fields": {"ztd": "IsExplicitProfileAssignment", "cache": "IsExplicitProfileAssignment"}},
+    {"name": "EntraDeviceId", "label": "Microsoft Entra device ID (AadDeviceId)", "type": "guid", "basis": "Observed", "fields": {"ztd": "AadDeviceId"}},
+    {"name": "ProfileAvailable", "label": "Profile available (ProfileAvailable)", "type": "number", "basis": "Observed", "fields": {"cacheKey": "ProfileAvailable"}},
+    {"name": "IsDevicePersonalized", "label": "Device personalised (IsDevicePersonalized)", "type": "number", "basis": "Observed", "fields": {"registry": "IsDevicePersonalized"}},
+    {"name": "AutopilotMode", "label": "AutopilotMode", "type": "number", "basis": "Observed", "fields": {"cache": "AutopilotMode"}},
+    {"name": "IsAutopilotDisabled", "label": "IsAutopilotDisabled", "type": "number", "basis": "Documented", "reference": "faq", "fields": {"registry": "IsAutopilotDisabled"}},
+    {"name": "TenantMatched", "label": "TenantMatched", "type": "number", "basis": "Documented", "reference": "faq", "fields": {"registry": "TenantMatched"}},
+    {"name": "AadTenantId", "label": "Tenant the user signed in to (AadTenantId)", "type": "guid", "basis": "Documented", "reference": "faq", "fields": {"registry": "AadTenantId"}},
+    {"name": "DownloadErrorCode", "label": "Profile download error code", "type": "number", "basis": "Observed", "fields": {"ztd": "ErrorCode", "cache": "ErrorCode"}},
+    {"name": "DownloadErrorReason", "label": "Profile download error", "type": "text", "basis": "Observed", "fields": {"ztd": "ErrorReason", "cache": "ErrorReason"}}
+  ],
+  "settingMeanings": {
+    "IsAutopilotDisabled": {"1": "Microsoft: the device isn't registered with Windows Autopilot, or the profile couldn't be downloaded (network, firewall or timeout)."},
+    "TenantMatched": {"1": "Microsoft: the user's tenant matches the tenant the device was registered with.", "0": "Microsoft: the user's tenant does not match; the user is shown an error and forced to start over."},
+    "DownloadErrorReason": {"ZtdDeviceIsNotRegistered": "Observed with error code 807 on devices that are not registered with Windows Autopilot (device preparation packages)."}
+  },
+  "emptyMeanings": {
+    "TenantId": "Microsoft: blank means the device is not registered with Windows Autopilot.",
+    "TenantDomain": "Microsoft: blank means the device is not registered with Windows Autopilot."
+  },
+  "notRegisteredReason": "ZtdDeviceIsNotRegistered",
+  "joinMethods": {"0": "Microsoft Entra joined", "1": "Microsoft Entra hybrid joined"},
+  "forcedEnrollment": {"0": "Not required", "1": "Required"},
+  "oobeConfigBits": {"1": "SkipCortanaOptIn", "2": "OobeUserNotLocalAdmin", "4": "SkipExpressSettings", "8": "SkipOemRegistration", "16": "SkipEula"},
+  "oobeDecoderBits": {"32": "TPM attestation", "64": "AAD device auth", "128": "AAD TPM Required", "256": "Skip Windows upgrade UX", "512": "Enable patch download", "1024": "Skip keyboard"},
+  "oobeEvent": {"eventId": 109, "prefix": "AUTOPILOT_OOBE_SETTINGS_", "values": ["enabled", "disabled"], "nameField": "Message1", "valueField": "Message2"},
+  "devicePreparationPageStatus": {"0": "Disabled", "1": "Enabled", "2": "InProgress", "3": "ExitOnSuccess", "4": "ExitOnFailure"},
+  "deploymentTypes": {
+    "UserDrivenEntraJoin": "User-driven (Microsoft Entra join)",
+    "UserDrivenHybridJoin": "User-driven (Microsoft Entra hybrid join)",
+    "SelfDeploying": "Self-deploying",
+    "PreProvisioning": "Pre-provisioning (technician flow, then the user flow)",
+    "ExistingDevices": "Autopilot for existing devices (AutopilotConfigurationFile.json)",
+    "DevicePreparation": "Windows Autopilot device preparation",
+    "NotAutopilot": "Not an Autopilot device",
+    "NoProfile": "No Autopilot profile",
+    "AutopilotProfile": "Autopilot profile downloaded",
+    "NotRegistered": "Not registered with Windows Autopilot",
+    "Unknown": "Unknown"
+  },
+  "references": {
+    "faq": {"title": "Windows Autopilot troubleshooting FAQ: where the Windows Autopilot profile settings are stored", "url": "https://learn.microsoft.com/autopilot/troubleshooting-faq#where-are-the-windows-autopilot-profile-settings-received-from-the-windows-autopilot-deployment-service-stored"},
+    "existingDevices": {"title": "Windows Autopilot deployment for existing devices: JSON file properties", "url": "https://learn.microsoft.com/autopilot/existing-devices#json-file-properties"},
+    "decoder": {"title": "Get-AutopilotDiagnostics 5.6 (Michael Niehaus), PowerShell Gallery: the CloudAssignedOobeConfig bits", "url": "https://www.powershellgallery.com/packages/Get-AutopilotDiagnostics/5.6"},
+    "devicePreparationCsp": {"title": "DevicePreparation CSP (PageStatus)", "url": "https://learn.microsoft.com/windows/client-management/mdm/devicepreparation-csp"},
+    "selfDeploying": {"title": "Windows Autopilot self-deploying mode (supported only for Microsoft Entra join)", "url": "https://learn.microsoft.com/autopilot/self-deploying"},
+    "selfDeployingProfile": {"title": "Self-deploying mode: create and assign a self-deploying Windows Autopilot profile (settings fixed by the mode)", "url": "https://learn.microsoft.com/autopilot/tutorial/self-deploying/self-deploying-autopilot-profile#create-and-assign-self-deploying-windows-autopilot-profile"},
+    "preProvision": {"title": "Windows Autopilot for pre-provisioned deployment: requirements", "url": "https://learn.microsoft.com/autopilot/pre-provision#requirements"},
+    "dsregcmd": {"title": "Troubleshoot devices by using the dsregcmd command (Device state, Tenant details)", "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-device-dsregcmd"}
+  },
+  "profileReferences": [
+    {"title": "Windows Autopilot deployment for existing devices: JSON file properties", "url": "https://learn.microsoft.com/autopilot/existing-devices#json-file-properties"},
+    {"title": "Windows Autopilot troubleshooting FAQ: where the Windows Autopilot profile settings are stored", "url": "https://learn.microsoft.com/autopilot/troubleshooting-faq#where-are-the-windows-autopilot-profile-settings-received-from-the-windows-autopilot-deployment-service-stored"},
+    {"title": "Get-AutopilotDiagnostics 5.6 (Michael Niehaus), PowerShell Gallery: the CloudAssignedOobeConfig bits", "url": "https://www.powershellgallery.com/packages/Get-AutopilotDiagnostics/5.6"}
+  ],
+  "dsregcmd": {
+    "joined": "AzureAdJoined",
+    "domainJoined": "DomainJoined",
+    "tenantSection": "Tenant Details",
+    "tenantId": "TenantId",
+    "tenantName": "TenantName",
+    "yes": "YES",
+    "no": "NO",
+    "reference": {"title": "Troubleshoot devices by using the dsregcmd command (Device state, Tenant details)", "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-device-dsregcmd"}
+  },
+  "tpm": {
+    "top": {"TpmHLI GetVersion result": "VersionResult", "TpmHLI Version": "Version", "Manufacturer": "Manufacturer", "VendorId": "VendorId", "Uefi Is Present": "UefiPresent"},
+    "sections": {"TpmHLI IsReady for Storage result": "Storage", "TpmHLI IsReady for Attestation result": "Attestation"},
+    "sectionFields": {"Ready": "Ready", "Bits": "Bits"},
+    "requiredVersion": "2.0"
+  },
+  "hashHeader": ["Device Serial Number", "Windows Product ID", "Hardware Hash"],
+  "attestation": {
+    "needs": "Self-deploying mode and pre-provisioning use the TPM to authenticate the device into the organisation's tenant, so they need a TPM 2.0 that supports attestation, and UEFI firmware. Other Autopilot deployments do not need a TPM.",
+    "references": [
+      {"title": "Windows Autopilot self-deploying mode: requirements", "url": "https://learn.microsoft.com/autopilot/self-deploying#requirements"},
+      {"title": "Windows Autopilot for pre-provisioned deployment: requirements", "url": "https://learn.microsoft.com/autopilot/pre-provision#requirements"},
+      {"title": "TPM recommendations: TPM and Windows features (Autopilot)", "url": "https://learn.microsoft.com/windows/security/hardware-security/tpm/tpm-recommendations#tpm-and-windows-features"},
+      {"title": "Get-AutopilotDiagnostics 5.6 (Michael Niehaus), PowerShell Gallery: the CloudAssignedOobeConfig bits", "url": "https://www.powershellgallery.com/packages/Get-AutopilotDiagnostics/5.6"}
+    ]
+  },
+  "findings": {
+    "tenantMismatch": {
+      "id": "Autopilot.TenantMismatch",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "The Autopilot profile is from another tenant than the one the device is joined to",
+      "subject": "Autopilot registration",
+      "cause": "The Autopilot profile comes from the tenant that registered the device in Windows Autopilot (Microsoft: CloudAssignedTenantId is the tenant the device registered with). A device registered by one tenant and joined to another is, for example, one still registered to a previous owner's tenant, or one moved between tenants without being deregistered from Windows Autopilot first. Microsoft says a user who signs in during the out-of-box experience with another tenant than the one that registered the device gets an error.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Windows Autopilot troubleshooting FAQ: where the Windows Autopilot profile settings are stored", "url": "https://learn.microsoft.com/autopilot/troubleshooting-faq#where-are-the-windows-autopilot-profile-settings-received-from-the-windows-autopilot-deployment-service-stored"},
+        {"title": "Windows Autopilot registration overview: deregister a device", "url": "https://learn.microsoft.com/autopilot/registration-overview#deregister-a-device"},
+        {"title": "Troubleshoot devices by using the dsregcmd command (Tenant details)", "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-device-dsregcmd"}
+      ]
+    },
+    "tpmAttestation": {
+      "id": "Autopilot.TpmAttestationNotReady",
+      "severity": "Medium",
+      "confidence": "Possible",
+      "neededSeverity": "High",
+      "neededConfidence": "High confidence",
+      "notNeededSeverity": "Low",
+      "title": "TPM not ready for Autopilot attestation",
+      "subject": "TPM",
+      "cause": "Self-deploying mode and pre-provisioning use the TPM to authenticate the device into the organisation's tenant, so they need a TPM 2.0 that supports attestation, and UEFI firmware. Other Autopilot deployments do not need a TPM.",
+      "mark": "Documented"
+    },
+    "profileNotDownloaded": {
+      "id": "Autopilot.ProfileNotDownloaded",
+      "severity": "Medium",
+      "confidence": "High confidence",
+      "title": "Windows could not download an Autopilot profile",
+      "subject": "Autopilot profile",
+      "cause": "Windows asks the Windows Autopilot service for the device's profile during the out-of-box experience. When the request fails, the device does not learn whether it is registered, and a registered device goes on without its profile. Microsoft names network connectivity, firewall issues and network timeouts as reasons a profile cannot be downloaded. An error that says the device is not registered is not this finding: it is how a device without an Autopilot registration (such as one using device preparation) is answered.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Windows Autopilot troubleshooting FAQ: where the Windows Autopilot profile settings are stored (IsAutopilotDisabled)", "url": "https://learn.microsoft.com/autopilot/troubleshooting-faq#where-are-the-windows-autopilot-profile-settings-received-from-the-windows-autopilot-deployment-service-stored"},
+        {"title": "Windows Autopilot networking requirements", "url": "https://learn.microsoft.com/autopilot/requirements?tabs=networking"}
+      ]
+    },
+    "joinTypeMismatch": {
+      "id": "Autopilot.JoinTypeMismatch",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "The device is joined another way than its Autopilot profile sets",
+      "subject": "Autopilot join type",
+      "cause": "The Autopilot profile sets how Autopilot joins the device (Microsoft documents CloudAssignedDomainJoinMethod: 0 Microsoft Entra joined, 1 Microsoft Entra hybrid joined). A device joined another way did not end its setup as this profile sets: for example it was set up or joined before this profile was assigned to it, or the profile was changed after the setup. The profile applies again only when the device runs Autopilot again (a reset or a reinstall).",
+      "mark": "Documented",
+      "references": [
+        {"title": "Windows Autopilot deployment for existing devices: JSON file properties (CloudAssignedDomainJoinMethod)", "url": "https://learn.microsoft.com/autopilot/existing-devices#json-file-properties"},
+        {"title": "Troubleshoot devices by using the dsregcmd command (Device state)", "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-device-dsregcmd"}
+      ]
+    }
+  }
+}

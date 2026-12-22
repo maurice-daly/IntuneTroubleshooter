@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "version": "2026.12.19",
+  "description": "Where the device and collection facts of the report headline are read from, and the English labels of the text reports they are read in. msinfo32 and ipconfig write labels in the language of the device: a report whose labels are not these is reported as unrecognised, never guessed. The labels were observed in the real packages (A, C, D1 to D5, E1 to E12); Microsoft does not document either layout.",
+  "artifacts": {
+    "msinfo": {"type": "FoldersFiles", "match": "\\\\MDMDiagnostics\\\\msinfo32\\.log$", "itemName": "MDMDiagnostics_msinfo32_log$", "file": "(?i)^msinfo32\\.log$"},
+    "ipconfig": {"type": "Command", "match": "\\\\ipconfig\\.exe /all", "itemName": "ipconfig_exe_all", "file": "(?i)\\.(log|txt)$"}
+  },
+  "msinfo": {
+    "header": {"writtenAt": "System Information report written at:", "systemName": "System Name:"},
+    "summarySection": "System Summary",
+    "servicesSection": "Services",
+    "summaryItems": {
+      "osName": "OS Name",
+      "osVersion": "Version",
+      "manufacturer": "System Manufacturer",
+      "model": "System Model",
+      "sku": "System SKU",
+      "biosVersion": "BIOS Version/Date",
+      "timeZone": "Time Zone",
+      "userName": "User Name",
+      "systemName": "System Name"
+    }
+  },
+  "ipconfig": {
+    "title": "Windows IP Configuration",
+    "adapterHeader": "^(?<kind>Ethernet|Wireless LAN|Unknown|Tunnel|PPP|Mobile Broadband) adapter (?<name>.+):$",
+    "labels": {
+      "Host Name": "HostName",
+      "Primary Dns Suffix": "PrimaryDnsSuffix",
+      "Node Type": "NodeType",
+      "IP Routing Enabled": "IpRouting",
+      "WINS Proxy Enabled": "WinsProxy",
+      "DNS Suffix Search List": "DnsSuffixSearchList",
+      "Media State": "MediaState",
+      "Connection-specific DNS Suffix": "DnsSuffix",
+      "Description": "Description",
+      "Physical Address": "PhysicalAddress",
+      "DHCP Enabled": "DhcpEnabled",
+      "Autoconfiguration Enabled": "Autoconfiguration",
+      "IPv4 Address": "IPv4",
+      "Autoconfiguration IPv4 Address": "IPv4",
+      "IPv6 Address": "IPv6",
+      "Temporary IPv6 Address": "IPv6",
+      "Link-local IPv6 Address": "IPv6LinkLocal",
+      "Subnet Mask": "SubnetMask",
+      "Lease Obtained": "LeaseObtained",
+      "Lease Expires": "LeaseExpires",
+      "Default Gateway": "Gateways",
+      "DHCP Server": "DhcpServer",
+      "DHCPv6 IAID": "Dhcpv6Iaid",
+      "DHCPv6 Client DUID": "Dhcpv6Duid",
+      "DNS Servers": "DnsServers",
+      "Primary WINS Server": "WinsServers",
+      "Secondary WINS Server": "WinsServers",
+      "NetBIOS over Tcpip": "NetBios",
+      "Connection-specific DNS Suffix Search List": "DnsSuffixSearchList"
+    },
+    "listFields": ["Gateways", "DnsServers", "IPv4", "IPv6", "IPv6LinkLocal", "WinsServers", "DnsSuffixSearchList"],
+    "mediaDisconnected": "Media disconnected",
+    "virtualDescriptions": ["(?i)Hyper-V Virtual Ethernet Adapter", "(?i)vEthernet", "(?i)VirtualBox", "(?i)VMware Virtual Ethernet", "(?i)Microsoft Wi-Fi Direct Virtual Adapter", "(?i)Microsoft Kernel Debug Network Adapter"],
+    "virtualNames": ["(?i)^vEthernet \\("]
+  },
+  "registry": {
+    "logonUi": {"source": "(?i)^Registry:(HKLM|HKEY_LOCAL_MACHINE)\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Authentication\\\\LogonUI$", "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI", "user": "LastLoggedOnUser", "displayName": "LastLoggedOnDisplayName"},
+    "enrollments": {"source": "(?i)^Registry:(HKLM|HKEY_LOCAL_MACHINE)\\\\SOFTWARE\\\\Microsoft\\\\Enrollments$", "key": "HKLM\\SOFTWARE\\Microsoft\\Enrollments", "providerId": "ProviderID", "firstSyncKey": "FirstSync", "firstSyncValue": "Timestamp"}
+  },
+  "packageName": "^(?<kind>DiagLogs|LocalDiagLogs)-(?<device>.+)-(?<time>\\d{8}T\\d{6}Z)(\\.zip)?$",
+  "intuneProviderIds": ["MS DM Server"],
+  "plausibleYears": {"first": 2015, "afterCollectionDays": 2}
+}

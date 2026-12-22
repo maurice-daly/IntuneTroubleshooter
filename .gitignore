@@ -1,0 +1,12 @@
+# Diagnostic packages and anything taken from them: they hold device and user details.
+DiagLogs-*
+LocalDiagLogs-*
+IntuneReport-*
+*.zip
+*.cab
+*.evtx
+*.etl
+*.reg
+
+# Build output
+*.nupkg

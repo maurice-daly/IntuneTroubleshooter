@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "version": "2026.12.20",
+  "description": "How endpoint test results are summarised per service for the Network reachability section (docs/REPORT-SPEC.md). Service names are those of the endpoint list the collector and local collection use (Collector/Invoke-DeviceTest.ps1, list dated 2026-12-18); service is open text, so a name not here is shown as 'Unrecognised service: <name>', never mapped to a known one.",
+  "services": [
+    {"name": "Entra", "zone": "Microsoft Entra ID"},
+    {"name": "Intune", "zone": "Intune"},
+    {"name": "Autopilot", "zone": "Windows Autopilot"},
+    {"name": "WindowsUpdate", "zone": "Windows Update"},
+    {"name": "DeliveryOptimization", "zone": "Delivery Optimization and Connected Cache"},
+    {"name": "ConnectedCache", "zone": "Delivery Optimization and Connected Cache"},
+    {"name": "PushNotifications", "zone": "Push notifications"},
+    {"name": "Time", "zone": "Time"},
+    {"name": "Store", "zone": "Microsoft Store"},
+    {"name": "PowerShellGallery", "zone": "PowerShell Gallery (module download)"}
+  ],
+  "steps": {"Dns": "name lookup", "Tcp": "connection", "Udp": "connection", "Tls": "secure connection", "Http": "response"},
+  "issuers": {
+    "reference": {"title": "Azure Certificate Authority details", "url": "https://learn.microsoft.com/azure/security/fundamentals/azure-certificate-authority-details", "checked": "2026-12-19"},
+    "known": [
+      "DigiCert Global Root CA", "DigiCert Global Root G2", "DigiCert Global Root G3", "DigiCert TLS ECC P384 Root G5", "DigiCert TLS RSA 4096 Root G5",
+      "Microsoft ECC Root Certificate Authority 2017", "Microsoft RSA Root Certificate Authority 2017",
+      "DigiCert Basic OV G2 TLS CN RSA4096 SHA256 2022 CA1", "DigiCert Basic OV G3 TLS CN ECC P-384 SHA384 2022 CA1", "DigiCert Basic RSA CN CA G2",
+      "DigiCert Cloud Services CA-1", "DigiCert Global G2 TLS RSA SHA256 2020 CA1", "DigiCert Global G3 TLS ECC SHA384 2020 CA1",
+      "DigiCert SHA2 Secure Server CA", "DigiCert TLS Hybrid ECC SHA384 2020 CA1", "DigiCert TLS RSA SHA256 2020 CA1",
+      "GeoTrust Global TLS RSA4096 SHA256 2022 CA1",
+      "Microsoft Azure ECC TLS Issuing CA 03", "Microsoft Azure ECC TLS Issuing CA 04", "Microsoft Azure ECC TLS Issuing CA 07", "Microsoft Azure ECC TLS Issuing CA 08",
+      "Microsoft Azure RSA TLS Issuing CA 03", "Microsoft Azure RSA TLS Issuing CA 04", "Microsoft Azure RSA TLS Issuing CA 07", "Microsoft Azure RSA TLS Issuing CA 08",
+      "Microsoft TLS ECC Root G2", "Microsoft TLS RSA Root G2",
+      "Microsoft TLS G2 ECC CA OCSP 02", "Microsoft TLS G2 ECC CA OCSP 04", "Microsoft TLS G2 ECC CA OCSP 06", "Microsoft TLS G2 ECC CA OCSP 08",
+      "Microsoft TLS G2 RSA CA OCSP 02", "Microsoft TLS G2 RSA CA OCSP 04", "Microsoft TLS G2 RSA CA OCSP 06", "Microsoft TLS G2 RSA CA OCSP 08",
+      "Microsoft TLS G2 RSA CA OCSP 10", "Microsoft TLS G2 RSA CA OCSP 12", "Microsoft TLS G2 RSA CA OCSP 14", "Microsoft TLS G2 RSA CA OCSP 16"
+    ],
+    "also": [
+      {"basis": "Documented", "title": "PKI Repository - Microsoft PKI Services", "url": "https://www.microsoft.com/pkiops/docs/repository.htm", "checked": "2026-12-20",
+       "note": "Microsoft's own public TLS issuing CAs and roots that the Azure page above does not list.",
+       "names": [
+         "Microsoft TLS G1 RSA CA 01", "Microsoft TLS G1 RSA CA 02", "Microsoft TLS G1 RSA CA 03", "Microsoft TLS G1 RSA CA 04",
+         "Microsoft TLS G1 ECC CA 01", "Microsoft TLS G1 ECC CA 02",
+         "Microsoft ECC TLS Issuing AOC CA 01", "Microsoft ECC TLS Issuing AOC CA 02", "Microsoft ECC TLS Issuing EOC CA 01", "Microsoft ECC TLS Issuing EOC CA 02",
+         "Microsoft RSA TLS Issuing AOC CA 01", "Microsoft RSA TLS Issuing AOC CA 02", "Microsoft RSA TLS Issuing EOC CA 01", "Microsoft RSA TLS Issuing EOC CA 02",
+         "Microsoft EV ECC Root Certificate Authority 2017", "Microsoft EV RSA Root Certificate Authority 2017",
+         "Microsoft Root Certificate Authority 2010", "Microsoft Root Certificate Authority 2011", "Microsoft ECC Product Root Certificate Authority 2018"
+       ]},
+      {"basis": "Observed", "checked": "2026-12-20",
+       "note": "Not named in Microsoft's documentation. Seen as the issuer on these hosts in an endpoint test from a device with no TLS inspection (the Delivery Optimization service hosts use certificate pinning, so an inspecting proxy would have broken them): Microsoft Update Secure Server CA 2.1 on tsfe.trafficshaping.dsp.mp.microsoft.com, Microsoft ECC Content Distribution Secure Server CA 2.1 on geo.prod.do.dsp.mp.microsoft.com and geo-prod.do.dsp.mp.microsoft.com, GeoTrust TLS RSA CA G1 (DigiCert) on www.powershellgallery.com and cdn.oneget.org.",
+       "names": ["Microsoft Update Secure Server CA 2.1", "Microsoft ECC Content Distribution Secure Server CA 2.1", "GeoTrust TLS RSA CA G1"]}
+    ],
+    "notChecked": ["(?i)(^|\\.)intel\\.com$", "(?i)(^|\\.)amd\\.com$"]
+  }
+}

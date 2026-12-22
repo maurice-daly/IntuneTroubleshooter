@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "version": "2026.12.17",
+  "description": "Which files inside a package are parsed, how, and where they are found. ArtifactCatalog.json says what each manifest item is; this file says what is read from inside it.",
+  "items": {
+    "imeLogs":     {"type": "FoldersFiles", "match": "\\\\IntuneManagementExtension\\\\Logs\\\\", "itemName": "IntuneManagementExtension_Logs$"},
+    "mdmCab":      {"type": "FoldersFiles", "match": "\\\\MDMDiagnostics\\\\mdmlogs-.*\\.cab$", "itemName": "MDMDiagnostics_mdmlogs-.*_cab$"},
+    "eventFolder": {"type": "FoldersFiles", "match": "\\\\winevt\\\\logs\\\\", "itemName": "winevt_logs$"}
+  },
+  "nested": {
+    "mdmCab":     {"file": "^mdmlogs-.*\\.cab$"},
+    "supplement": {"file": "^IntuneTroubleshooter-Autopilot-.+\\.zip$", "schemaVersions": [1]}
+  },
+  "imeLogs": [
+    {"name": "IntuneManagementExtension", "category": "IME"},
+    {"name": "AppWorkload", "category": "Applications"},
+    {"name": "AppActionProcessor", "category": "Applications"},
+    {"name": "AgentExecutor", "category": "Scripts"},
+    {"name": "HealthScripts", "category": "Scripts"},
+    {"name": "ClientHealth", "category": "IME"},
+    {"name": "ClientCertCheck", "category": "IME"},
+    {"name": "DeviceHealthMonitoring", "category": "IME"},
+    {"name": "Sensor", "category": "IME"},
+    {"name": "NotificationInfraLogs", "category": "IME"},
+    {"name": "SignatureValidation", "category": "IME"},
+    {"name": "Win32AppInventory", "category": "Applications"}
+  ],
+  "cabFiles": [
+    {"source": "Registry:MdmDump", "parser": "Registry", "file": "^MdmDiagReport_RegistryDump\\.reg$", "category": "Autopilot"},
+    {"source": "Xml:MDMDiagReport", "parser": "Xml", "file": "^MDMDiagReport\\.xml$", "category": "Configuration"},
+    {"source": "Json:DiagnosticsFrameworkData", "parser": "Json", "file": "^DiagnosticsFrameworkData\\.json$", "category": "Autopilot"},
+    {"source": "Json:AutopilotDDSZTDFile", "parser": "Json", "file": "^AutopilotDDSZTDFile\\.json$", "category": "Autopilot"},
+    {"source": "Json:MdmDiagLogMetadata", "parser": "Json", "file": "^MdmDiagLogMetadata\\.json$", "category": "Device"},
+    {"source": "Text:TpmHliInfo", "parser": "Text", "file": "^TpmHliInfo_Output\\.txt$", "category": "Security"},
+    {"source": "Text:DeviceHash", "parser": "Text", "file": "^DeviceHash_.+\\.csv$", "category": "Autopilot"},
+    {"source": "Text:CertUtilTpmInfo", "parser": "Text", "file": "^CertUtil_tpminfo_Output\\.txt$", "category": "Security"}
+  ],
+  "commands": [
+    {"source": "Command:Dsregcmd", "parser": "Dsregcmd", "match": "\\\\Dsregcmd\\.exe /status", "itemName": "Dsregcmd_exe_status", "category": "Enrollment"},
+    {"source": "Command:WinHttpProxy", "parser": "WinHttpProxy", "match": "\\\\netsh\\.exe winhttp show proxy", "itemName": "netsh_exe_winhttp_show_proxy", "category": "Network"}
+  ],
+  "eventLogCategories": [
+    {"match": "^(application|system)$", "category": "Device"},
+    {"match": "devicemanagement-enterprise-diagnostics-provider", "category": "Configuration"},
+    {"match": "moderndeployment-diagnostics-provider|shell-core|provisioning-diagnostics-provider", "category": "Autopilot"},
+    {"match": "aad|user device registration", "category": "Enrollment"},
+    {"match": "bitlocker|applocker|sense|windows firewall|hello", "category": "Security"},
+    {"match": "appx", "category": "Applications"},
+    {"match": "^setup$|windowsupdateclient", "category": "Updates"}
+  ],
+  "neverExtract": ["^DeviceHash_(?!.+\\.csv$)", "(^|_)CachedHash\\.txt$", "(^|_)CachedTpmEkPub\\.txt$", "\\.etl$"]
+}

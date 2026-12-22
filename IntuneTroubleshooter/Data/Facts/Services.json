@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "version": "2026.12.19",
+  "description": "Windows services that Intune management depends on, checked against the Services section of the msinfo32 report in the package. expect: 'Running' means the service should be running when the logs were gathered; 'NotDisabled' means it starts on demand, so only a Disabled start mode is a problem. Each role and impact is written from the pages in references, read on the date in checked; impact says so where Microsoft does not document it.",
+  "checked": "2026-12-19",
+  "states": ["Stopped", "Start Pending", "Stop Pending", "Running", "Continue Pending", "Pause Pending", "Paused", "Unknown"],
+  "startModes": ["Boot", "System", "Auto", "Manual", "Disabled"],
+  "valuesSource": {"title": "Win32_Service class (State and StartMode values)", "url": "https://learn.microsoft.com/windows/win32/cimwin32prov/win32-service"},
+  "findings": {
+    "Disabled": {"problem": "Windows service is disabled", "problems": "Windows services are disabled", "recommendation": "Find what disabled the service (a policy, a script or the image), set its startup type back and start it."},
+    "NotRunning": {"problem": "Windows service is not running", "problems": "Windows services are not running", "recommendation": "Start the service, and read the System event log for why it stopped."},
+    "Unrecognised": {"problem": "State of a Windows service is not recognised", "problems": "states of Windows services are not recognised", "recommendation": null},
+    "NotListed": {"problem": "Windows service is not listed", "problems": "Windows services are not listed", "recommendation": "Check on the device whether the service is there."}
+  },
+  "services": [
+    {
+      "name": "WpnService",
+      "displayName": "Windows Push Notifications System Service",
+      "expect": "Running",
+      "optional": false,
+      "disabledSeverity": "High",
+      "stoppedSeverity": "Medium",
+      "role": "Hosts the notification platform and the connection between the device and the Windows Push Notification Services (WNS) server. Intune uses WNS to ask a Windows device to check in for device actions and other immediate activities.",
+      "impact": "Without it the device does not receive Intune's push notifications, so remote actions and on-demand syncs wait for the next scheduled check-in.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Guidance on disabling system services on Windows Server 2016 with Desktop Experience (Windows Push Notifications System Service)", "url": "https://learn.microsoft.com/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server"},
+        {"title": "Network endpoints for Microsoft Intune (device actions and other immediate activities require WNS)", "url": "https://learn.microsoft.com/intune/fundamentals/endpoints"},
+        {"title": "Push notification support for device management", "url": "https://learn.microsoft.com/windows/client-management/push-notification-windows-mdm"}
+      ]
+    },
+    {
+      "name": "dmwappushservice",
+      "displayName": "Device Management Wireless Application Protocol (WAP) Push message Routing Service",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "High",
+      "stoppedSeverity": null,
+      "role": "Routes WAP messages, including Windows management messages, and starts and orchestrates management sync sessions with the MDM server. Microsoft says it is required on client devices for Intune management.",
+      "impact": "Microsoft documents that when this service is disabled the device can no longer sync with Intune, and that the fix is to set its startup type to Automatic.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Windows 10 devices can't sync with Intune after enrollment", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-management/cannot-sync-windows-10-devices"},
+        {"title": "Mobile Device Management overview (What is dmwappushsvc?)", "url": "https://learn.microsoft.com/windows/client-management/mdm-overview#frequently-asked-questions"}
+      ]
+    },
+    {
+      "name": "IntuneManagementExtension",
+      "displayName": "Microsoft Intune Management Extension",
+      "expect": "Running",
+      "optional": true,
+      "notInstalled": "The Intune Management Extension installs only when a feature that needs it (such as a PowerShell script, remediation or Win32 app) is assigned to the user or device, so its absence alone is not a fault.",
+      "disabledSeverity": "High",
+      "stoppedSeverity": "High",
+      "role": "Provides Intune's Win32 apps, PowerShell scripts, remediations and platform scripts on the device. Restarting the IntuneManagementExtension service starts a check-in with Intune.",
+      "impact": "Without it Win32 apps, scripts and remediations are not delivered or reported.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Intune Management Extension for Windows", "url": "https://learn.microsoft.com/intune/device-management/tools/management-extension-windows"},
+        {"title": "Win32 app management in Microsoft Intune (prerequisites)", "url": "https://learn.microsoft.com/intune/app-management/deployment/win32#prerequisites"}
+      ]
+    },
+    {
+      "name": "DoSvc",
+      "displayName": "Delivery Optimization",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "Medium",
+      "stoppedSeverity": null,
+      "role": "Performs content delivery optimization tasks. Windows devices can download Intune Win32 app content through Delivery Optimization. Microsoft's guidance for Windows IoT Enterprise says not to disable it.",
+      "impact": "Win32 app content and Windows updates cannot use Delivery Optimization while it is disabled.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Win32 app management in Microsoft Intune (Delivery optimization)", "url": "https://learn.microsoft.com/intune/app-management/deployment/win32"},
+        {"title": "Guidance on disabling system services on Windows IoT Enterprise (Delivery Optimization)", "url": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services"}
+      ]
+    },
+    {
+      "name": "BITS",
+      "displayName": "Background Intelligent Transfer Service",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "Medium",
+      "stoppedSeverity": null,
+      "role": "A Windows Update component that Microsoft's reset procedure stops and restarts with the Windows Update service. The Intune Management Extension article names BITS when a proxy set only for the user stops the extension from downloading.",
+      "impact": "Transfers that use BITS cannot start while it is disabled.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Windows Update - additional resources (Reset Windows Update components manually)", "url": "https://learn.microsoft.com/troubleshoot/windows-client/installing-updates-features-roles/additional-resources-for-windows-update"},
+        {"title": "Intune Management Extension for Windows", "url": "https://learn.microsoft.com/intune/device-management/tools/management-extension-windows"}
+      ]
+    },
+    {
+      "name": "wuauserv",
+      "displayName": "Windows Update",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "Medium",
+      "stoppedSeverity": null,
+      "role": "The Windows Update service. Microsoft's troubleshooting says to make sure it is running and not disabled; error 0x8024002E means it is disabled.",
+      "impact": "Update rings and other Windows Update policies from Intune cannot install updates while it is disabled.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Troubleshoot known issues with Azure Update Manager (0x8024002E)", "url": "https://learn.microsoft.com/azure/update-manager/troubleshoot"},
+        {"title": "Windows Update - additional resources (Reset Windows Update components manually)", "url": "https://learn.microsoft.com/troubleshoot/windows-client/installing-updates-features-roles/additional-resources-for-windows-update"}
+      ]
+    },
+    {
+      "name": "DmEnrollmentSvc",
+      "displayName": "Device Management Enrollment Service",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "Medium",
+      "stoppedSeverity": null,
+      "role": "Performs device enrollment activities for device management. Its default start mode is Manual.",
+      "impact": "Microsoft does not document what happens when it is disabled; enrollment activities depend on it.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Guidance on disabling system services on Windows IoT Enterprise (Device Management Enrollment Service)", "url": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services"}
+      ]
+    }
+  ]
+}

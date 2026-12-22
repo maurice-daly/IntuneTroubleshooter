@@ -203,7 +203,17 @@ does not need, and says so.
 
 ## Examples
 
+Run the first two in PowerShell as administrator.
+
 ```powershell
+# At the device: every item of Intune's Collect diagnostics, the slow ones too, but not its Autopilot and TPM areas
+# (can take half an hour: the two DISM lists took about ten minutes each on a test computer)
+New-IntuneDiagnosticPackage -IncludeDism -IncludeMsInfo -IncludeEnergyReport -IncludePing
+
+# The same, with Intune's Autopilot files and the TPM details
+# (these change the device, so the command lists the changes and asks first; -Force answers yes)
+New-IntuneDiagnosticPackage -IncludeDism -IncludeMsInfo -IncludeEnergyReport -IncludePing -IncludeAutopilot -IncludeTpm
+
 # At the device: report on apps and updates only
 New-IntuneDiagnosticPackage -Mode Applications, Updates
 

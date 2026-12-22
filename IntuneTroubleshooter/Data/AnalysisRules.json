@@ -1,0 +1,423 @@
+{
+  "id": "AnalysisRules",
+  "schemaVersion": 1,
+  "version": "0.1.0",
+  "date": "2026-12-19",
+  "description": "What the analysis engine needs beside the flow definitions (IssueFlows.json): where each pattern's records come from, the named checks behind the flows' 'position' and 'requires' texts, noise, values seen but not used to set a state, code meanings, finding texts, modes and purpose. See ADR-0022 and docs/DEVELOPING.md (Analysis).",
+  "issueFlows": { "file": "IssueFlows.json", "supportedVersions": [ "0.2.0" ] },
+  "resultSchemaVersion": "0.8.0",
+
+  "sources": {
+    "AppActionProcessor*.log": "IME:AppActionProcessor",
+    "AppWorkload*.log": "IME:AppWorkload",
+    "IntuneManagementExtension*.log": "IME:IntuneManagementExtension",
+    "AgentExecutor*.log": "IME:AgentExecutor",
+    "HealthScripts*.log": "IME:HealthScripts",
+    "ClientCertCheck*.log": "IME:ClientCertCheck",
+    "ClientHealth*.log": "IME:ClientHealth",
+    "NotificationInfraLogs*.log": "IME:NotificationInfraLogs",
+    "microsoft-windows-devicemanagement-enterprise-diagnostics-provider-admin.evtx": "EventLog:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin",
+    "microsoft-windows-devicemanagement-enterprise-diagnostics-provider-sync.evtx": "EventLog:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Sync",
+    "microsoft-windows-devicemanagement-enterprise-diagnostics-provider-enrollment.evtx": "EventLog:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Enrollment",
+    "microsoft-windows-devicemanagement-enterprise-diagnostics-provider-autopilot.evtx": "EventLog:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Autopilot",
+    "microsoft-windows-moderndeployment-diagnostics-provider-autopilot.evtx": "EventLog:Microsoft-Windows-ModernDeployment-Diagnostics-Provider/Autopilot",
+    "microsoft-windows-shell-core-operational.evtx": "EventLog:Microsoft-Windows-Shell-Core/Operational",
+    "BootstrapperAgentServiceLogProvider.evtx": "EventLog:BootstrapperAgentServiceLogProvider",
+    "system.evtx": "EventLog:System",
+    "microsoft-windows-windowsupdateclient%4operational.evtx": "EventLog:Microsoft-Windows-WindowsUpdateClient/Operational",
+    "IntuneManagementExtension export": "Registry:HKLM\\Software\\Microsoft\\IntuneManagementExtension",
+    "MDMDiagReport_RegistryDump.reg": "Registry:MdmDump",
+    "ReportingEvents.log": null,
+    "ProvisioningStatus-PageUpdate-ProvisioningSession.log": null
+  },
+  "sourcesNotRead": {
+    "ReportingEvents.log": "Windows Update's ReportingEvents.log is not read by this module version: there is no session source for it yet. The Windows Update flow uses the System and WindowsUpdateClient Operational channels only.",
+    "ProvisioningStatus-PageUpdate-ProvisioningSession.log": "The device preparation progress file in the MDM diagnostics cab is not read by this module version: there is no session source for it yet. Device preparation uses the Shell-Core channel, the IME logs, the BootstrapperAgent channel and the registry."
+  },
+
+  "positions": {
+    "before w32.exec.invoked": "beforeExecInvoked",
+    "after w32.expect": "afterExpect",
+    "after w32.expect, and the install step completed": "afterExpectInstallCompleted",
+    "after the update's wu.sys 43 and before its 19 or 20": "afterUpdateStart",
+    "after that wu.restart and before the update's 19": "afterUpdateRestart"
+  },
+  "requires": {
+    "A web exception (ime.req.webex with a status) on the same thread before it. Without it, set failed on 'download' instead.": "webExceptionOnThread",
+    "The app ID is in the payload array and w32.report.ok follows on the same thread.": "reportSentOnThread",
+    "No ap.profile.ok earlier in the same deployment.": "noEarlierProfileOk",
+    "The value is SkipUserStatusPage.": "valueSkipUserStatusPage",
+    "The value is PageStatus.": "valuePageStatus"
+  },
+
+  "noise": [
+    { "pattern": "csp.cmdfail.fakepolicy", "why": "404 for .../ADMXInstall/.../FakePolicy/Version every few syncs on healthy devices (trap fakepolicy)." },
+    { "pattern": "ap.noise", "why": "Autopilot 100 and 801 on healthy devices." },
+    { "pattern": "ch.heartbeat", "why": "ClientHealth reports say Failed while check-in succeeds (trap heartbeat-failed)." },
+    { "pattern": "ch.unauthorized", "why": "401 from health reporting on healthy devices (trap expected-401)." },
+    { "pattern": "ime.loc.cachemiss", "why": "Location Service cache misses on healthy devices." },
+    { "pattern": "ime.logonuser.fail", "check": "noFailedRequestOnThread", "why": "Frequent on Cloud PCs and for sessions without a signed-in user (trap logonuser)." },
+    { "pattern": "lob.alert.fail", "why": "1928 follows LOB installs whether or not they succeed; its codes are not documented (trap lob-alert)." },
+    { "pattern": "ime.aadtoken.oobe", "why": "Repeats during OOBE before a user signs in (trap oobe-token)." },
+    { "pattern": "esp.whiteglove.noise", "why": "checkForWhiteGloveModeAsync failed at the start of every ESP seen." },
+    { "pattern": "oobe.prefetch.noise", "why": "App launcher postReset failure before enrollment in deployments that succeeded." },
+    { "pattern": "apdp.ba.noise", "why": "BootstrapperAgent 123 at the end of each pass of successful runs." },
+    { "pattern": "w32.exec.simulated", "why": "The simulated handler runs no installer (trap simulated-handler)." },
+    { "pattern": "apdp.reg.tsm", "when": { "eventMessage": "0x8103C00D" }, "why": "TSM 0x8103C00D in deployments that succeeded." },
+    { "pattern": "esp.track", "check": "espSucceeded", "when": { "eventId": "^1311$" }, "why": "1311 for a tracked resource when the ESP still succeeded." }
+  ],
+
+  "knownValues": {
+    "w32.dl.state": { "newState": [ "InProgress", "InProgressDownloadCompleted", "InProgressPendingManagedInstaller", "Success", "Failed", "None", "InProgressDownloading" ] },
+    "w32.exec.state": { "newState": [ "InProgress", "InProgressDownloadCompleted", "Success", "Error", "None", "InProgressInstalling", "InProgressPendingReboot", "SuccessSoftReboot", "SuccessHardReboot" ] },
+    "w32.detect": { "detectionState": [ "Detected", "NotDetected" ] },
+    "w32.applic": { "applicabilityState": [ "Applicable", "NotApplicable", "RequirementsNotMet" ] },
+    "w32.winget.exec": { "result": [ "Ok", "NotDetected", "Detected", "Applicable" ], "executor": [ "Execution", "Detection", "Applicability" ], "phase": [ "Starting", "Completed" ] },
+    "w32.exec.invoked": { "executionType": [ "Install", "Uninstall" ] },
+    "ps.result": { "result": [ "Success", "Failed" ] },
+    "ime.tls": { "success": [ "True", "False" ] },
+    "esp.page": { "name": [ "^CommercialOOBE_ESP" ] },
+    "apdp.page": { "name": [ "^DevicePrepPage_" ], "value": [ "^\\{\"message\":\"DevicePrepPage: Agent completed with AgentProgressState of 5\\.\",\"errorCode\":0\\}$" ] },
+    "reg.esp.firstsync": { "value": [ "^[0-9a-fA-F]{8}$" ] },
+    "apdp.reg.page": { "value": [ "^[0-9a-fA-F]{8}$" ] },
+    "sync.end": { "result": [ "^0x[0-9a-fA-F]+$" ] },
+    "w32.exit.type": { "codeType": [ "Success", "Retry", "SoftReboot", "HardReboot" ] },
+    "oobe.cxid": { "cxid": [ "^\\w+$" ] },
+    "apdp.provider": { "provider": [ "StandardUserProvider", "SldmProvider", "PowerShellProvisioningProvider", "ManagedInstallerProvider", "AppProvisioningProvider" ], "result": [ "ProvisioningComplete", "Skipped", "RebootRequired" ] },
+    "apdp.begin": { "phase": [ "Begin initial provisioning invoked", "has completed" ] },
+    "apdp.orchestrator": { "result": [ "ProvisioningComplete", "RebootRequired" ] },
+    "reg.esp.app": { "state": [ "^0*[1-4]$" ] },
+    "reg.esp.sidecar": { "state": [ "^0*[1-4]$" ] },
+    "wu.sys": { "eventId": [ "43" ] },
+    "ime.req.webex": { "retry": [ "non-retryable", "it's retryable" ] },
+    "ime.cert.count": { "count": [ "^\\d+$" ] },
+    "ime.appcheckin": { "phase": [ "Starting", "End" ] },
+    "ps.dlcount": { "count": [ "^\\d+$" ] },
+    "w32.exec.retry": { "retry": [ "0" ] },
+    "reg.w32.enforcement": { "enforcementState": [ "1000", "2000", "2008", "2009", "2012", "5003" ] },
+    "apdp.sldmhint": { "hint": [ "ExecutingProvisioningHint", "ProvisioningCompleteHint" ] },
+    "apdp.ps.status": { "status": [ "InProgress", "Completed" ] },
+    "hs.remed.exit": { "exitCode": [ "^-?\\d+$" ] }
+  },
+
+  "enforcementStates": {
+    "note": "Values of EnforcementState under Win32Apps in the IME registry. Not documented by Microsoft; the meanings are what the packages showed (docs/ISSUE-FLOWS.md). Any other value is reported as unrecognised.",
+    "values": {
+      "1000": { "outcome": "Installed", "meaning": "Success" },
+      "2000": { "outcome": "InProgress", "meaning": "In progress, content downloading (seen in E12)" },
+      "2008": { "outcome": "Installed", "meaning": "Success, restart needed (seen with 0x80070BC2, 3010)" },
+      "2009": { "outcome": "InProgress", "meaning": "Install started (kept during a 1618 retry loop in E9)" },
+      "2012": { "outcome": "InProgress", "meaning": "Waiting for the managed installer policy (seen in E1-E12)" },
+      "5000": { "outcome": "Failed", "meaning": "Error" },
+      "5003": { "outcome": "Failed", "meaning": "Error downloading content (seen in C with 0x87D30065)" }
+    }
+  },
+
+  "codes": {
+    "note": "Exit codes and HRESULTs whose meaning is stated on a Microsoft page. 'success' codes are never drawn as failures. 'flows' limits a meaning to those flows, for a number that means something else elsewhere (429 is an HTTP status in a check-in and could be any installer's exit code). 'short' is the meaning in a few words, for a table cell; without it the meaning is used. 'action' is what to do about the code, put before the finding rule's own recommendations.",
+    "values": {
+      "0": { "name": "ERROR_SUCCESS", "meaning": "The action completed successfully.", "success": true, "reference": "msiErrors" },
+      "1602": { "name": "ERROR_INSTALL_USEREXIT", "meaning": "The user canceled installation.", "action": "Check that the install command runs silently, so that it cannot be canceled.", "success": false, "reference": "msiErrors" },
+      "1603": { "name": "ERROR_INSTALL_FAILURE", "meaning": "A fatal error occurred during installation.", "action": "Read the installer's own log for the code shown, and test the install command as SYSTEM on a test device.", "success": false, "reference": "msiErrors" },
+      "1618": { "name": "ERROR_INSTALL_ALREADY_RUNNING", "meaning": "Another installation is already in progress.", "action": "Find what else was installing at the time (another app, Windows Update or a user installer).", "success": false, "reference": "msiReturnValues" },
+      "1641": { "name": "ERROR_SUCCESS_REBOOT_INITIATED", "meaning": "Success; the installer started a restart.", "success": true, "reference": "msiErrors" },
+      "3010": { "name": "ERROR_SUCCESS_REBOOT_REQUIRED", "meaning": "Success; a restart is required to complete the install.", "success": true, "reference": "msiErrors" },
+      "0x643": { "name": "ERROR_INSTALL_FAILURE", "meaning": "1603: a fatal error occurred during installation.", "short": "A fatal error occurred during installation.", "action": "Read the installer's own log for the code shown, and test the install command as SYSTEM on a test device.", "success": false, "reference": "msiErrors" },
+      "0xbc2": { "name": "ERROR_SUCCESS_REBOOT_REQUIRED", "meaning": "3010: success; a restart is required.", "success": true, "reference": "msiErrors" },
+      "0x80073d02": { "name": "ERROR_PACKAGES_IN_USE", "meaning": "The package could not be installed because resources it modifies are in use (the app was running).", "short": "The app was in use.", "action": "Close the app and let the update run again.", "success": false, "reference": "appxErrors" },
+      "0x80240016": { "name": "WU_E_INSTALL_NOT_ALLOWED", "meaning": "An install was tried while another installation was in progress or the system was pending a mandatory restart.", "short": "Another installation was running, or a restart was pending.", "action": "Restart the device if a restart is pending, then let the update run again.", "success": false, "reference": "wuErrors" },
+      "429": { "name": "Too Many Requests", "meaning": "The service was reached and turned the request down because too many were sent in a period of time.", "short": "The service was reached, and got too many requests.", "success": false, "reference": "http429", "flows": [ "imeCheckIn" ] },
+      "0x801901ad": { "name": "HTTP_E_STATUS_429_TOO_MANY_REQUESTS", "meaning": "The service was reached and turned the request down because too many were sent in a period of time.", "short": "The service was reached, and got too many requests.", "success": false, "reference": "httpHresults" }
+    }
+  },
+
+  "references": {
+    "win32Add": { "title": "Add, assign, and monitor a Win32 app in Microsoft Intune", "url": "https://learn.microsoft.com/intune/app-management/deployment/add-win32#step-2-program", "checked": "2026-12-19" },
+    "win32Troubleshoot": { "title": "Develop and deliver a working Win32 app through Intune", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/app-management/develop-deliver-working-win32-app-via-intune", "checked": "2026-12-18" },
+    "msiErrors": { "title": "MsiExec.exe and InstMsi.exe error messages", "url": "https://learn.microsoft.com/windows/win32/msi/error-codes", "checked": "2026-12-19" },
+    "msiReturnValues": { "title": "Logging of action return values", "url": "https://learn.microsoft.com/windows/win32/msi/logging-of-action-return-values", "checked": "2026-12-19" },
+    "msi1603": { "title": "Error 1603 when you install a Windows Installer package", "url": "https://learn.microsoft.com/troubleshoot/windows-server/application-management/msi-installation-error-1603", "checked": "2026-12-19" },
+    "platformScripts": { "title": "Use PowerShell scripts on Windows devices in Intune", "url": "https://learn.microsoft.com/intune/device-management/tools/run-powershell-scripts-windows", "checked": "2026-12-19" },
+    "remediations": { "title": "Remediations", "url": "https://learn.microsoft.com/intune/device-management/tools/deploy-remediations", "checked": "2026-12-19" },
+    "appxErrors": { "title": "Troubleshooting packaging, deployment, and query of Windows apps", "url": "https://learn.microsoft.com/windows/win32/appxpkg/troubleshooting#common-error-codes", "checked": "2026-12-19" },
+    "wuErrors": { "title": "Windows Update error codes by component", "url": "https://learn.microsoft.com/windows/deployment/update/windows-update-error-reference", "checked": "2026-12-19" },
+    "espTroubleshoot": { "title": "Troubleshooting the Enrollment Status Page", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/understand-troubleshoot-esp", "checked": "2026-12-19" },
+    "devicePreparationCsp": { "title": "DevicePreparation CSP", "url": "https://learn.microsoft.com/windows/client-management/mdm/devicepreparation-csp", "checked": "2026-12-19" },
+    "devicePreparationKnownIssues": { "title": "Windows Autopilot device preparation known issues", "url": "https://learn.microsoft.com/autopilot/device-preparation/known-issues", "checked": "2026-12-18" },
+    "imeOverview": { "title": "Intune Management Extension for Windows", "url": "https://learn.microsoft.com/intune/device-management/tools/management-extension-windows", "checked": "2026-12-19" },
+    "mdmDiagnose": { "title": "Diagnose MDM failures in Windows", "url": "https://learn.microsoft.com/windows/client-management/diagnose-mdm-failures-in-windows-10", "checked": "2026-12-18" },
+    "http429": { "title": "429 Too Many Requests: what it means and how to handle it", "url": "https://learn.microsoft.com/microsoft-cloud/dev/dev-proxy/concepts/http-429-too-many-requests", "checked": "2026-12-21" },
+    "httpHresults": { "title": "Global HRESULT error codes (0x801901AD: HTTP_E_STATUS_429_TOO_MANY_REQUESTS)", "url": "https://learn.microsoft.com/xbox/playfab/multiplayer/lobby/playfabmultiplayerreference-cpp/pfmultiplayererrors#global-hresult-error-codes", "checked": "2026-12-21", "note": "A list for PlayFab developers. It is the Microsoft page that names this HRESULT; the 0x8019 codes in it hold the HTTP status in their last part, and 0x1AD is 429." },
+    "refreshIntervals": { "title": "Policy refresh intervals", "url": "https://learn.microsoft.com/intune/device-configuration/troubleshoot-device-profiles#policy-refresh-intervals", "checked": "2026-12-21" },
+    "tenantStatus": { "title": "Intune tenant status: service health", "url": "https://learn.microsoft.com/intune/governance/tenant-status#service-health-and-message-center-tab", "checked": "2026-12-21" },
+    "doctorDo": { "title": "DoctorDO (PowerShell Gallery)", "url": "https://www.powershellgallery.com/packages/DoctorDO", "checked": "2026-12-18", "thirdParty": true, "note": "Not from Microsoft. By the same author as IntuneTroubleshooter. IntuneTroubleshooter never installs or runs it." }
+  },
+
+  "furtherChecks": {
+    "network": { "title": "Network configuration", "text": "Check the proxy, DNS, firewall and TLS inspection for the hosts involved. A block there would explain the failure; if they are clear, the network is unlikely to be the cause." },
+    "userToken": { "title": "User sign-in and token", "text": "Check that the user the app is assigned to was signed in when the agent asked for the content, and that the agent could get a token for that user (its 'Failed to Get UserToken' lines). If a token was obtained at that time, a missing token is unlikely to be the cause." },
+    "deliveryOptimization": { "title": "Delivery Optimization", "text": "Check the download mode, peer and cache use, and throttling. A restriction there would explain a slow or stalled download; normal settings make it unlikely." },
+    "doctorDo": { "title": "Further tools", "text": "The DoctorDO PowerShell module diagnoses Delivery Optimization and can confirm or rule out a download problem. It is a third-party tool, not from Microsoft, and is by the same author as this module.", "reference": "doctorDo" }
+  },
+
+  "timeRules": {
+    "nextBatchReport": { "windowMinutes": 15, "why": "Batch reports (w32.report.ok, hs.report.ok) carry no IDs. The first one after the last record of an attempt, within this window, is taken as its report (Possible)." },
+    "insideSyncSession": { "why": "A CSP event between a sync 208 and its 209 is linked to that session (Possible)." },
+    "userTokenBeforeContent": { "windowMinutes": 5, "why": "A content request for an app assigned to a user session that went without a user token failed with 403 and 0x87D30065 (package C, docs/ISSUE-FLOWS.md sequence 4). The token failure (ime.usertoken.fail) and the content failure share no ID: a token failure in the minutes before (or at) a content failure is shown as a Possible cause, with further checks." },
+    "whileRetryLoop": { "linkWords": "possibly kept the agent busy, so", "why": "Win32 apps still waiting at collection while another app was in a retry loop: the loop is a Possible cause (one processing thread, trap pending-managed-installer)." },
+    "imeClockCheck": { "roundMinutes": 15, "toleranceMinutes": 2, "why": "The IME agent keeps the time zone it started with (trap ime-zone-switch). Records that carry a true UTC time beside the agent's local time show the difference: device preparation records (UTC start and duration in the message) and a Win32 app's LastUpdatedTimeUtc in the registry against the app's last state record in AppWorkload. A difference that is a multiple of 15 minutes (within 2 minutes) is the zone difference, and the agent's records near it are corrected by it." }
+  },
+
+  "findingRules": [
+    {
+      "id": "W32-001", "version": 1, "flow": "win32App", "severity": "High",
+      "title": "Win32 app {app} failed at {stepLabel}",
+      "problem": "Win32 app deployment failed", "problems": "Win32 app deployments failed",
+      "whatHappened": "The last deployment attempt of app {app} ended failed at the step '{stepLabel}'{codeText}.",
+      "whyItMatters": "The app is not installed, or not in the state its assignment requires. The agent retries required apps at its next re-evaluation (about every 24 hours).",
+      "recommendations": [ "Read the installer's own log for the code shown, and test the install command as SYSTEM on a test device.", "Check the app's return codes and detection rules in Intune." ],
+      "references": [ "win32Add", "win32Troubleshoot" ]
+    },
+    {
+      "id": "W32-002", "version": 1, "flow": "win32App", "step": "returnCode", "severity": "Medium",
+      "title": "Win32 app {app} is retrying its install{codeText}",
+      "problem": "Win32 app is retrying its install", "problems": "Win32 apps are retrying their install",
+      "whatHappened": "The installer of app {app} returned a code mapped to Retry {count} times in the latest attempt{codeText}, and the attempt had not ended when the logs were collected.",
+      "whyItMatters": "The agent retries the install, five minutes apart, before it reports a failure. Other apps wait while it does.",
+      "recommendations": [ "Find what else was installing at the time (another app, Windows Update or a user installer).", "If the retries end in failure, the app is retried at the next re-evaluation." ],
+      "references": [ "win32Add", "msiReturnValues" ]
+    },
+    {
+      "id": "W32-003", "version": 1, "flow": "win32App", "step": "detectAfter", "severity": "High",
+      "title": "Win32 app {app} installed but is not detected",
+      "problem": "Win32 app installed but is not detected", "problems": "Win32 apps installed but are not detected",
+      "whatHappened": "The installer of app {app} reported success, but the detection rule did not find the app afterwards.",
+      "whyItMatters": "Intune reports the app as failed, and it is installed again at each re-evaluation.",
+      "recommendations": [ "Compare the app's detection rule with what the installer actually writes (path, version, registry value or MSI product code)." ],
+      "references": [ "win32Add" ]
+    },
+    {
+      "id": "W32-004", "version": 1, "flow": "win32App", "step": "download", "severity": "Low",
+      "title": "Win32 app {app} is waiting for the managed installer policy",
+      "problem": "Win32 app is waiting for the managed installer policy", "problems": "Win32 apps are waiting for the managed installer policy",
+      "whatHappened": "App {app} was held before download until the managed installer policy is processed. The agent logs this wait as a failed download; it is not one.",
+      "whyItMatters": "The app installs once the managed installer policy has been processed on the device.",
+      "recommendations": [ "If the wait lasts, check that the managed installer policy is assigned and processed, and whether another app's retries are keeping the agent busy." ],
+      "references": [ "win32Troubleshoot" ]
+    },
+    {
+      "id": "W32-005", "version": 1, "flow": "win32App", "severity": "Informational",
+      "title": "Win32 app {app} was still being deployed at collection ({stepLabel})",
+      "problem": "Win32 app was still being deployed", "problems": "Win32 apps were still being deployed",
+      "whatHappened": "The latest attempt for app {app} had reached '{stepLabel}' and had not ended when the logs were collected.",
+      "whyItMatters": "Nothing has failed. Collect again later if the app does not appear.",
+      "recommendations": [],
+      "references": [ "win32Troubleshoot" ]
+    },
+    {
+      "id": "W32-006", "version": 1, "flow": "win32App", "severity": "High",
+      "title": "Win32 app {app} failed (registry only){codeText}",
+      "problem": "Win32 app deployment failed", "problems": "Win32 app deployments failed",
+      "whatHappened": "The IME registry holds a failed state for app {app}{codeText}, written at {timeText}. The logs for that time are not in the package, so the steps before the failure cannot be shown.",
+      "whyItMatters": "The app is not installed, or not in the state its assignment requires.",
+      "recommendations": [ "Collect diagnostics again soon after the next attempt, while the AppWorkload log still covers it." ],
+      "references": [ "win32Troubleshoot" ]
+    },
+    {
+      "id": "LOB-001", "version": 1, "flow": "lobApp", "step": "install", "severity": "High",
+      "title": "Line-of-business app {app} failed to install{codeText}",
+      "problem": "Line-of-business app did not install", "problems": "line-of-business apps did not install",
+      "whatHappened": "Windows Installer failed to install the MSI delivered as {app}{codeText}{countText}.{duplicateText}",
+      "whyItMatters": "The app is not installed from this delivery.",
+      "recommendations": [ "Read the verbose MSI log named in the failure event ({logPath})." ],
+      "references": [ "msiErrors", "msi1603" ]
+    },
+    {
+      "id": "LOB-002", "version": 1, "flow": "lobApp", "severity": "Informational",
+      "title": "Line-of-business app {app} did not progress after it was received",
+      "problem": "Line-of-business app did not progress", "problems": "line-of-business apps did not progress",
+      "whatHappened": "The MSI delivered as {app} was received (1901) but no download or install followed in the Admin channel.{duplicateText}",
+      "whyItMatters": "If the app is needed, it was not installed from this delivery.",
+      "recommendations": [],
+      "references": [ "mdmDiagnose" ]
+    },
+    {
+      "id": "PS-001", "version": 1, "flow": "platformScript", "step": "run", "severity": "Medium",
+      "title": "Platform script {script} failed",
+      "problem": "Platform script failed", "problems": "platform scripts failed",
+      "whatHappened": "The agent reported platform script {script} as {result}.{stderrText}{maxRunText}",
+      "whyItMatters": "Whatever the script configures may be missing. A failed script is retried at the next three check-ins, then not again until it changes.",
+      "recommendations": [ "Run the script as the account it is assigned to on a test device and read its error output." ],
+      "references": [ "platformScripts" ]
+    },
+    {
+      "id": "HS-001", "version": 1, "flow": "remediation", "step": "postDetect", "severity": "Low",
+      "title": "Remediation {script} ran but the issue remains",
+      "problem": "Remediation ran but the issue remains", "problems": "remediations ran but their issues remain",
+      "whatHappened": "After the remediation script of {script} ran, the detection script still found the issue{countText}.",
+      "whyItMatters": "The condition the package checks for is still there.",
+      "recommendations": [ "Check what the remediation script changes against what the detection script tests." ],
+      "references": [ "remediations" ]
+    },
+    {
+      "id": "HS-002", "version": 1, "flow": "remediation", "step": "remediate", "severity": "Medium",
+      "title": "Remediation script of {script} failed{codeText}",
+      "problem": "Remediation script failed", "problems": "remediation scripts failed",
+      "whatHappened": "The remediation script of {script} ended with exit code {code}{countText}.",
+      "whyItMatters": "The issue the detection script found was not fixed.",
+      "recommendations": [ "Run the remediation script as the account it is assigned to and read its error output." ],
+      "references": [ "remediations" ]
+    },
+    {
+      "id": "HS-003", "version": 1, "flow": "remediation", "step": "detect", "severity": "Medium",
+      "title": "Detection script of {script} could not be read",
+      "problem": "Detection script could not be read", "problems": "detection scripts could not be read",
+      "whatHappened": "The agent could not read the result of the detection script of {script}{countText}.",
+      "whyItMatters": "The remediation did not run on reliable information.",
+      "recommendations": [ "Run the detection script on the device and check that it ends within the timeout." ],
+      "references": [ "remediations" ]
+    },
+    {
+      "id": "CSP-001", "version": 1, "flow": "cspPolicy", "step": "apply", "severity": "Medium",
+      "title": "Setting {key} could not be applied{codeText}",
+      "problem": "Setting could not be applied", "problems": "settings could not be applied",
+      "whatHappened": "Applying {key} failed{codeText}{countText}.",
+      "whyItMatters": "The setting is not in force on the device, so the policy that holds it is reported in error.",
+      "recommendations": [ "Check that the setting applies to this Windows edition and version, and its value in the policy." ],
+      "references": [ "mdmDiagnose" ]
+    },
+    {
+      "id": "SYNC-001", "version": 1, "flow": "mdmSync", "step": "end", "severity": "Medium",
+      "title": "MDM sync failed{codeText}",
+      "problem": "MDM sync failed", "problems": "MDM syncs failed",
+      "whatHappened": "MDM sync sessions ended with a failure{codeText}{countText}.",
+      "whyItMatters": "Policies and apps delivered through the MDM channel are not received while syncs fail.",
+      "recommendations": [ "Check network access to the Intune service and the device's enrollment certificate." ],
+      "references": [ "mdmDiagnose" ]
+    },
+    {
+      "id": "SYNC-002", "version": 1, "flow": "mdmSync", "insteadOf": "SYNC-001", "codes": [ "0x801901ad" ], "severity": "Low",
+      "title": "MDM sync was throttled{codeText}",
+      "problem": "MDM sync was throttled", "problems": "MDM syncs were throttled",
+      "whatHappened": "The service answered MDM sync sessions with HTTP 429, too many requests{countText}. It was reached, so the network and the enrollment certificate are unlikely to be the cause.",
+      "whyItMatters": "Policies and apps delivered through the MDM channel arrive later. Windows syncs again by itself, about every 8 hours.",
+      "recommendations": [ "Wait for the next sync: a request that was turned down for this reason usually succeeds when it is sent again later.", "Look for something that starts syncs too often, such as a script or a scheduled task.", "If it goes on, or many devices show it, check the service health in the Intune admin center (Tenant administration > Tenant status)." ],
+      "references": [ "http429", "refreshIntervals", "tenantStatus" ]
+    },
+    {
+      "id": "IME-001", "version": 1, "flow": "imeCheckIn", "severity": "High",
+      "title": "IME check-in failed at {stepLabel}{codeText}",
+      "problem": "IME check-in failed", "problems": "IME check-ins failed",
+      "whatHappened": "Requests of the Intune Management Extension to the service failed at '{stepLabel}'{codeText}{countText}.",
+      "whyItMatters": "Win32 apps, scripts and remediations are not received or reported while check-ins fail.",
+      "recommendations": [ "Check proxy, DNS, firewall and TLS inspection for the Intune endpoints." ],
+      "references": [ "imeOverview" ]
+    },
+    {
+      "id": "IME-002", "version": 1, "flow": "imeCheckIn", "insteadOf": "IME-001", "codes": [ "429" ], "severity": "Medium",
+      "title": "IME check-in was throttled{codeText}",
+      "problem": "IME check-in was throttled", "problems": "IME check-ins were throttled",
+      "whatHappened": "The service answered requests of the Intune Management Extension with HTTP 429, too many requests{countText}. It was reached, so the proxy, DNS and firewall are unlikely to be the cause.",
+      "whyItMatters": "Win32 apps, scripts and remediations arrive or are reported later. The agent asks again by itself.",
+      "recommendations": [ "Wait for the next check-ins: a request that was turned down for this reason usually succeeds when it is sent again later.", "Look for something that makes the device check in too often, such as a script that keeps restarting the Intune Management Extension service or starting syncs.", "If it goes on, or many devices show it, check the service health in the Intune admin center (Tenant administration > Tenant status)." ],
+      "references": [ "http429", "tenantStatus", "imeOverview" ]
+    },
+    {
+      "id": "ENR-001", "version": 1, "flow": "enrollment", "severity": "Critical",
+      "title": "Enrollment failed at {stepLabel}{codeText}",
+      "problem": "Enrollment failed", "problems": "enrollments failed",
+      "whatHappened": "An enrollment attempt failed at '{stepLabel}'{codeText} and no successful enrollment (72) followed it.",
+      "whyItMatters": "A device that is not enrolled receives no Intune policy or app.",
+      "recommendations": [ "Check network access to the enrollment endpoints and the user's licence and enrollment restrictions." ],
+      "references": [ "mdmDiagnose" ]
+    },
+    {
+      "id": "ENR-002", "version": 1, "flow": "enrollment", "severity": "Low",
+      "title": "Certificate renewal request failed{codeText}",
+      "problem": "Certificate renewal request failed", "problems": "certificate renewal requests failed",
+      "whatHappened": "A certificate request with no enrollment after it (a renewal) failed at '{stepLabel}'{codeText}.",
+      "whyItMatters": "A renewal that keeps failing ends with an expired device certificate, after which check-ins fail.",
+      "recommendations": [ "Check network access to the enrollment endpoints around the time of the failure." ],
+      "references": [ "mdmDiagnose" ]
+    },
+    {
+      "id": "ESP-001", "version": 1, "flow": "autopilotEsp", "severity": "High",
+      "title": "Autopilot Enrollment Status Page failed at {stepLabel}",
+      "problem": "Enrollment Status Page failed", "problems": "Enrollment Status Pages failed",
+      "whatHappened": "The Enrollment Status Page recorded a failure at '{stepLabel}'.",
+      "whyItMatters": "The user is blocked at the ESP or setup could not complete.",
+      "recommendations": [ "Read the IME log for the app or policy the ESP was tracking at the time." ],
+      "references": [ "espTroubleshoot" ]
+    },
+    {
+      "id": "APDP-001", "version": 1, "flow": "autopilotDevicePreparation", "severity": "High",
+      "title": "Autopilot device preparation failed at {stepLabel}",
+      "problem": "Autopilot device preparation failed", "problems": "Autopilot device preparations failed",
+      "whatHappened": "The device preparation run recorded a failure at '{stepLabel}'.",
+      "whyItMatters": "Setup did not complete as configured.",
+      "recommendations": [ "Read PageErrorCode, PageErrorPhase and PageErrorDetails in the DevicePreparation registry key." ],
+      "references": [ "devicePreparationCsp", "devicePreparationKnownIssues" ]
+    },
+    {
+      "id": "APDP-002", "version": 1, "flow": "autopilotDevicePreparation", "step": "desktop", "severity": "Medium",
+      "title": "Device preparation completed but OOBE did not end",
+      "problem": "Device preparation completed but OOBE did not end", "problems": "device preparations completed but OOBE did not end",
+      "whatHappened": "The device preparation page completed, but no OobeExit followed within the Shell-Core window.",
+      "whyItMatters": "Microsoft lists a known issue where the device stays at 100% in OOBE until it is restarted by hand.",
+      "recommendations": [ "See the device preparation known issues page." ],
+      "references": [ "devicePreparationKnownIssues" ]
+    },
+    {
+      "id": "WU-001", "version": 1, "flow": "windowsUpdate", "step": "install", "severity": "Medium",
+      "title": "Update {update} failed to install{codeText}",
+      "problem": "Update did not install", "problems": "updates did not install",
+      "whatHappened": "Windows Update reported that {update} failed to install{codeText}{countText}.",
+      "whyItMatters": "The device is missing this update until a later install succeeds.",
+      "recommendations": [ "Look up the code in the Windows Update error reference." ],
+      "references": [ "wuErrors" ]
+    }
+  ],
+
+  "modes": {
+    "All": [ "enrollment", "imeCheckIn", "mdmSync", "autopilotEsp", "autopilotDevicePreparation", "win32App", "lobApp", "platformScript", "remediation", "cspPolicy", "windowsUpdate", "compliance" ],
+    "Applications": [ "win32App", "lobApp" ],
+    "Scripts": [ "platformScript", "remediation" ],
+    "Policies": [ "cspPolicy", "compliance" ],
+    "Updates": [ "windowsUpdate" ],
+    "IME": [ "imeCheckIn", "win32App", "platformScript", "remediation" ],
+    "Enrollment": [ "enrollment", "mdmSync" ],
+    "Autopilot": [ "enrollment", "autopilotEsp", "autopilotDevicePreparation", "win32App", "lobApp", "platformScript" ]
+  },
+  "outcomes": {
+    "note": "How an instance's outcome is named from its deciding attempt. 'steps': a completed state on any of them means the flow reached its goal. 'completed': the name of that outcome. 'endedCompleted': the name when a rule ended the flow as completed before those steps (for apps: already present). 'statusSteps': steps that send the current status, whatever it is; their record never proves that an earlier step in progress ended.",
+    "win32App": { "steps": [ "detectAfter", "returnCode", "install" ], "completed": "Installed", "endedCompleted": "AlreadyPresent", "statusSteps": [ "report" ] },
+    "lobApp": { "steps": [ "install" ], "completed": "Installed", "endedCompleted": "AlreadyPresent", "statusSteps": [ "report" ] },
+    "platformScript": { "steps": [ "run" ], "completed": "Succeeded", "endedCompleted": "Succeeded", "statusSteps": [ "report" ] },
+    "remediation": { "steps": [ "postDetect", "remediate", "detect" ], "completed": "Succeeded", "endedCompleted": "Succeeded", "statusSteps": [ "report" ] },
+    "cspPolicy": { "steps": [ "apply" ], "completed": "Applied", "endedCompleted": "Applied", "statusSteps": [ "report" ] },
+    "compliance": { "steps": [ "reading" ], "completed": "ReadingsTaken", "endedCompleted": "ReadingsTaken" },
+    "windowsUpdate": { "steps": [ "install" ], "completed": "Installed", "endedCompleted": "Installed" },
+    "imeCheckIn": { "steps": [ "response" ], "completed": "Succeeded", "endedCompleted": "Succeeded" },
+    "mdmSync": { "steps": [ "end" ], "completed": "Succeeded", "endedCompleted": "Succeeded" },
+    "enrollment": { "steps": [ "enrolled" ], "completed": "Enrolled", "endedCompleted": "Enrolled" },
+    "autopilotEsp": { "steps": [ "desktop", "accountSetup" ], "completed": "Completed", "endedCompleted": "Completed" },
+    "autopilotDevicePreparation": { "steps": [ "complete", "desktop" ], "completed": "Completed", "endedCompleted": "Completed" }
+  },
+
+  "notAssessed": [
+    { "area": "Compliance verdict", "why": "Computed in the Intune service; never in the package." },
+    { "area": "Co-management and Configuration Manager", "why": "No flow is defined for them in this module version." },
+    { "area": "Windows Update scan and download through ReportingEvents.log", "why": "The file is not read by this module version." }
+  ],
+
+  "purpose": {
+    "autopilotRecentDays": 7,
+    "note": "Autopilot is included when an enrollment (72) or an Autopilot or device preparation record lies within this many days of the end of the evidence, when an Autopilot flow failed, or with -Mode Autopilot (docs/REPORT-SPEC.md, Purpose)."
+  },
+
+  "limits": {
+    "evidencePerStep": 12,
+    "timelineEntries": 400,
+    "attemptsPerInstance": 50
+  }
+}

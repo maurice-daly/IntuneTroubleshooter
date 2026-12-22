@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "version": "2026.12.21",
+  "description": "What the Delivery Optimization facts read (Get-ITDeliveryOptimizationFact) and what each value means. The values come from Windows' own DeliveryOptimization PowerShell cmdlets, run on the device by New-IntuneDiagnosticPackage and by the Autopilot collector (Get-ITDeliveryOptimization in Collector/Invoke-DeviceTest.ps1). modes, settings and errors are documented by Microsoft (references); provider and mode names are those of the cmdlets' own module, DeliveryOptimizationStatus.psm1 1.0.3.0 (Windows 11 26H2, 21 December 2026). callers: names Get-DeliveryOptimizationStatus gives in PredefinedCallerApplication, seen on a test computer on that day and documented nowhere (Observed). errors.source names the reference; a code that is not listed is shown as not documented, never explained. 0x8019xxxx is an HTTP status (0x80190193 is 403).",
+  "references": {
+    "monitor": {"title": "Monitor Delivery Optimization", "url": "https://learn.microsoft.com/windows/deployment/do/waas-delivery-optimization-monitor", "checked": "2026-12-21"},
+    "settings": {"title": "Delivery Optimization reference", "url": "https://learn.microsoft.com/windows/deployment/do/waas-delivery-optimization-reference", "checked": "2026-12-21"},
+    "faq": {"title": "Frequently asked questions about Delivery Optimization", "url": "https://learn.microsoft.com/windows/deployment/do/waas-delivery-optimization-faq", "checked": "2026-12-21"},
+    "troubleshoot": {"title": "Troubleshoot Delivery Optimization", "url": "https://learn.microsoft.com/windows/deployment/do/delivery-optimization-troubleshoot", "checked": "2026-12-21"},
+    "do": {"title": "Delivery Optimization return values", "url": "https://learn.microsoft.com/windows/win32/delivery_optimization/do-return-values", "checked": "2026-12-21"},
+    "winhttp": {"title": "Error messages (Winhttp.h)", "url": "https://learn.microsoft.com/windows/win32/winhttp/error-messages", "checked": "2026-12-21"},
+    "hresult": {"title": "Common HRESULT values", "url": "https://learn.microsoft.com/windows/win32/seccrypto/common-hresult-values", "checked": "2026-12-21"},
+    "http": {"title": "BITS return values", "url": "https://learn.microsoft.com/windows/win32/bits/bits-return-values", "checked": "2026-12-21"}
+  },
+  "parts": [
+    {"id": "config", "label": "configuration", "cmdlet": "Get-DOConfig"},
+    {"id": "month", "label": "this month's traffic", "cmdlet": "Get-DeliveryOptimizationPerfSnapThisMonth"},
+    {"id": "now", "label": "cache and present state", "cmdlet": "Get-DeliveryOptimizationPerfSnap"},
+    {"id": "files", "label": "files in the cache", "cmdlet": "Get-DeliveryOptimizationStatus"},
+    {"id": "log", "label": "service log", "cmdlet": "Get-DeliveryOptimizationLog"}
+  ],
+  "modes": [
+    {"value": 0, "name": "CdnOnly", "label": "HTTP only", "sources": ["http", "cache"], "text": "Peer-to-peer is off. Content comes over HTTP from its original source or a Microsoft Connected Cache server."},
+    {"value": 1, "name": "Lan", "label": "LAN", "sources": ["http", "cache", "lan"], "text": "Peers on the same network, and HTTP or a Connected Cache server. This is the Windows default."},
+    {"value": 2, "name": "Group", "label": "Group", "sources": ["http", "cache", "lan", "group"], "text": "Peers in the same group, across subnets, and HTTP or a Connected Cache server. LAN peers are tried first and counted as LAN."},
+    {"value": 3, "name": "Internet", "label": "Internet", "sources": ["http", "cache", "lan", "internet"], "text": "Internet peers as well as peers on the network, and HTTP or a Connected Cache server."},
+    {"value": 99, "name": "Simple", "label": "Simple", "sources": ["http", "cache"], "text": "The Delivery Optimization cloud services are not used, so there are no peers. Windows switches to this mode by itself when those services cannot be reached."},
+    {"value": 100, "name": "Bypass", "label": "Bypass", "sources": [], "text": "Delivery Optimization is bypassed and BITS is used.", "advice": "Microsoft says not to use this mode: it is deprecated in Windows 11 and can make some content fail to download (0x80d03002). To turn peers off, use HTTP only (0)."}
+  ],
+  "providers": [
+    {"name": "MdmProvider", "label": "MDM policy (Intune)", "policy": true},
+    {"name": "RegistryProvider", "label": "Group Policy or registry", "policy": true},
+    {"name": "SettingsProvider", "label": "Windows Settings", "policy": false},
+    {"name": "AdminProvider", "label": "Set on the device (PowerShell or WMI)", "policy": false},
+    {"name": "DefaultProvider", "label": "Windows default", "policy": false}
+  ],
+  "settings": [
+    {"property": "DownloadMode", "provider": "DownloadModeProvider", "policy": "DODownloadMode", "label": "Download mode"},
+    {"property": "DownloadForegroundLimitPct", "provider": "DownloadForegroundLimitPctProvider", "policy": "DOPercentageMaxForegroundBandwidth", "label": "Foreground download limit", "unit": "%", "zero": "Adjusts by itself"},
+    {"property": "DownBackLimitPct", "provider": "DownBackLimitPctProvider", "policy": "DOPercentageMaxBackgroundBandwidth", "label": "Background download limit", "unit": "%", "zero": "Adjusts by itself"},
+    {"property": "DownloadForegroundLimitBps", "provider": "DownloadForegroundLimitBpsProvider", "policy": "DOMaxForegroundDownloadBandwidth", "label": "Foreground download limit (fixed)", "unit": "bytes/s", "zero": "None"},
+    {"property": "DownBackLimitBps", "provider": "DownBackLimitBpsProvider", "policy": "DOMaxBackgroundDownloadBandwidth", "label": "Background download limit (fixed)", "unit": "bytes/s", "zero": "None"},
+    {"property": "SetHoursToLimitDownloadForeground", "provider": "SetHoursToLimitDownloadForegroundProvider", "policy": "DOSetHoursToLimitForegroundDownloadBandwidth", "label": "Foreground limit by hours"},
+    {"property": "SetHoursToLimitDownloadBackground", "provider": "SetHoursToLimitDownloadBackgroundProvider", "policy": "DOSetHoursToLimitBackgroundDownloadBandwidth", "label": "Background limit by hours"},
+    {"property": "UploadLimitMonthlyGB", "provider": "UploadLimitMonthlyGBProvider", "policy": "DOMonthlyUploadDataCap", "label": "Monthly upload cap to Internet peers", "unit": "GB", "zero": "None"},
+    {"property": "MaxUploadRatePct", "provider": "MaxUploadRateProvider", "policy": "DOMaxUploadBandwidth", "label": "Upload limit", "unit": "%", "zero": "None"},
+    {"property": "BatteryPctToSeed", "provider": "BatteryPctToSeedProvider", "policy": "DOMinBatteryPercentageAllowedToUpload", "label": "Battery level needed to upload", "unit": "%"},
+    {"property": "MinTotalRAM", "provider": "MinTotalRAMProvider", "policy": "DOMinRAMAllowedToPeer", "label": "Memory needed to use peers", "unit": "GB"},
+    {"property": "MinTotalDiskSize", "provider": "MinTotalDiskSizeProvider", "policy": "DOMinDiskSizeAllowedToPeer", "label": "Disk size needed to use peers", "unit": "GB"},
+    {"property": "VpnPeerCachingAllowed", "provider": "VpnPeerCachingAllowedProvider", "policy": "DOAllowVPNPeerCaching", "label": "Peers while on a VPN"},
+    {"property": "VpnKeywords", "provider": "VpnKeywordsProvider", "policy": "DOVpnKeywords", "label": "Words that mark an adapter as a VPN"},
+    {"property": "WorkingDirectory", "provider": "WorkingDirectoryProvider", "policy": "DOModifyCacheDrive", "label": "Cache folder"}
+  ],
+  "callers": [
+    {"name": "IntuneAppDownload", "label": "Intune apps", "mark": "Observed"},
+    {"name": "WU Client Download", "label": "Windows Update", "mark": "Observed"}
+  ],
+  "errors": [
+    {"code": "0x80d01001", "name": "DO_E_NO_SERVICE", "meaning": "Delivery Optimization was unable to provide the service.", "source": "do"},
+    {"code": "0x80d02002", "name": "DO_E_DOWNLOAD_NO_PROGRESS", "meaning": "Download of a file saw no progress within the defined period.", "source": "do"},
+    {"code": "0x80d02003", "name": "DO_E_JOB_NOT_FOUND", "meaning": "The job was not found.", "source": "do"},
+    {"code": "0x80d02004", "name": "DO_E_JOB_EMPTY", "meaning": "There was no file in the job.", "source": "do"},
+    {"code": "0x80d0200d", "name": "DO_E_LOCALPATH_NOT_SET", "meaning": "There is no local file path specified for this download.", "source": "do"},
+    {"code": "0x80d02010", "name": "DO_E_FILE_NOT_AVAILABLE", "meaning": "No file is available because no URL generated an error.", "source": "do"},
+    {"code": "0x80d02011", "name": "DO_E_UNKNOWN_PROPERTY_ID", "meaning": "A property was read or set with an unknown ID.", "source": "do"},
+    {"code": "0x80d02012", "name": "DO_E_READ_ONLY_PROPERTY", "meaning": "A read-only property cannot be set.", "source": "do"},
+    {"code": "0x80d02013", "name": "DO_E_INVALID_STATE", "meaning": "The action is not allowed in the current job state. The job might have been cancelled or finished.", "source": "do"},
+    {"code": "0x80d02014", "name": "DO_E_ERROR_INFORMATION_UNAVAILABLE", "meaning": "No errors have occurred.", "source": "do"},
+    {"code": "0x80d03002", "name": "DO_E_NO_DOWNLOAD_EXTSETTINGS", "meaning": "Download job not allowed due to user or admin settings. Microsoft links this to download mode 100 (Bypass).", "source": "do"},
+    {"code": "0x80d03801", "name": "DO_E_BLOCKED_BY_COST_TRANSFER_POLICY", "meaning": "The job was paused because of cost policy restrictions (metered network).", "source": "do"},
+    {"code": "0x80d03803", "name": "DO_E_BLOCKED_BY_CELLULAR_POLICY", "meaning": "The job was paused because the device is on a cellular network and policy restricts it.", "source": "do"},
+    {"code": "0x80d03804", "name": "DO_E_BLOCKED_BY_POWER_STATE", "meaning": "The job was paused because the device went onto battery.", "source": "do"},
+    {"code": "0x80d03805", "name": "DO_E_BLOCKED_BY_NO_NETWORK", "meaning": "The job was paused because the network connection was lost.", "source": "do"},
+    {"code": "0x80d03807", "name": "DO_E_BLOCKED_BY_VPN_POLICY", "meaning": "The completed job was paused because a VPN was detected.", "source": "do"},
+    {"code": "0x80d03808", "name": "DO_E_BLOCKED_BY_CRITICAL_MEMORY_USAGE", "meaning": "The completed job was paused because the device was very low on memory.", "source": "do"},
+    {"code": "0x80d05001", "name": "DO_E_HTTP_BLOCKSIZE_MISMATCH", "meaning": "The HTTP server returned data of another size than was requested.", "source": "do"},
+    {"code": "0x80d05010", "name": "DO_E_INVALID_RANGE", "meaning": "The specified byte range is invalid.", "source": "do"},
+    {"code": "0x80d05011", "name": "DO_E_INSUFFICIENT_RANGE_SUPPORT", "meaning": "The server, or a proxy on the way, does not support the Range header that Delivery Optimization requires.", "source": "do"},
+    {"code": "0x80d05012", "name": "DO_E_OVERLAPPING_RANGES", "meaning": "The list of byte ranges contains overlapping ranges, which are not supported.", "source": "do"},
+    {"code": "0x80d06802", "name": "DO_E_FATAL_CORE_ERROR", "meaning": "Fatal error in the Delivery Optimization core.", "source": "do"},
+    {"code": "0x80072ee2", "name": "ERROR_WINHTTP_TIMEOUT", "meaning": "The request has timed out.", "source": "winhttp"},
+    {"code": "0x80072ee7", "name": "ERROR_WINHTTP_NAME_NOT_RESOLVED", "meaning": "The server name cannot be resolved.", "source": "winhttp"},
+    {"code": "0x80072efd", "name": "ERROR_WINHTTP_CANNOT_CONNECT", "meaning": "Connection to the server failed.", "source": "winhttp"},
+    {"code": "0x80072efe", "name": "ERROR_WINHTTP_CONNECTION_ERROR", "meaning": "The connection with the server was reset or ended, or an incompatible TLS version was used.", "source": "winhttp"},
+    {"code": "0x80072f8f", "name": "ERROR_WINHTTP_SECURE_FAILURE", "meaning": "There are errors in the certificate the server sent.", "source": "winhttp"},
+    {"code": "0x80004002", "name": "E_NOINTERFACE", "meaning": "No such interface supported.", "source": "hresult"},
+    {"code": "0x80004005", "name": "E_FAIL", "meaning": "Unspecified failure.", "source": "hresult"},
+    {"code": "0x80070005", "name": "E_ACCESSDENIED", "meaning": "General access denied error.", "source": "hresult"},
+    {"code": "0x8007000e", "name": "E_OUTOFMEMORY", "meaning": "Failed to allocate necessary memory.", "source": "hresult"},
+    {"code": "0x80070057", "name": "E_INVALIDARG", "meaning": "One or more arguments are not valid.", "source": "hresult"}
+  ]
+}

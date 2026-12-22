@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "version": "2026.12.19",
+  "description": "Groups applied settings by product or area for the Settings page (docs/design/SettingsView.md, Grouping by product or area). Policy CSP areas are matched exactly, without regard to case. An ingested ADMX area ({app}~{type}~{category}) is grouped by its app name with the admx rules, first match wins. An area matched by nothing is 'Other Windows settings' with its raw name kept: a product is never guessed.",
+  "areas": {
+    "Update": "Windows Update",
+    "DeliveryOptimization": "Windows Update",
+    "BitLocker": "BitLocker",
+    "Defender": "Microsoft Defender",
+    "WindowsDefenderSecurityCenter": "Microsoft Defender",
+    "SmartScreen": "Microsoft Defender",
+    "AttackSurfaceReduction": "Microsoft Defender",
+    "DeviceGuard": "Device security",
+    "DmaGuard": "Device security",
+    "VirtualizationBasedTechnology": "Device security",
+    "LocalPoliciesSecurityOptions": "Device security",
+    "UserRights": "Device security",
+    "Security": "Device security",
+    "Kerberos": "Device security",
+    "CredentialsDelegation": "Device security",
+    "Authentication": "Accounts and sign-in",
+    "DeviceLock": "Accounts and sign-in",
+    "WindowsLogon": "Accounts and sign-in",
+    "Accounts": "Accounts and sign-in",
+    "System": "Privacy and telemetry",
+    "Privacy": "Privacy and telemetry",
+    "Experience": "Windows experience",
+    "Start": "Windows experience",
+    "Search": "Windows experience",
+    "Settings": "Windows experience",
+    "Notifications": "Windows experience",
+    "Browser": "Microsoft Edge (legacy)"
+  },
+  "admx": [
+    {"match": "(?i)^microsoft_?edge", "product": "Microsoft Edge"},
+    {"match": "(?i)^(access|excel|lync|office|onent|outlk|ppt|proj|pub|visio|word)16(v[0-9]+)?(\\..+)?$", "product": "Microsoft 365 Apps"},
+    {"match": "(?i)^OneDriveNGSC", "product": "OneDrive"},
+    {"match": "(?i)^chrome", "product": "Google Chrome"}
+  ],
+  "importedTemplate": {"match": "^(?<name>.*?)(?<guid>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$", "product": "Imported template: {0}"},
+  "otherAdmx": "ADMX template: {0}",
+  "other": "Other Windows settings"
+}

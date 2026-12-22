@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "version": "2026.12.19",
+  "description": "How the applied settings view (docs/design/SettingsView.md) reads MDMDiagReport.xml, the Admin event log of the MDM provider and Intune's node cache. Every value here was observed in the twenty real packages or is quoted from the page named beside it; marks follow SettingsView.md. An enrollment type, companion, scope or event layout not listed is reported as unrecognised with what was found.",
+  "sources": {
+    "report": "Xml:MDMDiagReport",
+    "registry": "Registry:MdmDump",
+    "adminLog": "EventLog:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin",
+    "nodeCache": "HKLM\\software\\microsoft\\provisioning\\NodeCache\\CSP\\Device\\MS DM Server\\Nodes"
+  },
+  "enrollmentTypes": [
+    {"type": 6, "providerId": "MS DM Server", "windowsName": "MDMDeviceWithAAD", "show": "Intune", "intune": true},
+    {"type": 26, "providerId": "Microsoft Device Management", "windowsName": "MicrosoftManagementPlatformCloud", "show": "Intune (declared configuration)", "intune": true},
+    {"type": 1, "providerId": null, "windowsName": "Provisioning", "show": "Provisioning package", "intune": false},
+    {"type": 2, "providerId": null, "windowsName": "ClassroomManagement", "show": "Classroom management", "intune": false},
+    {"type": 10, "providerId": null, "windowsName": "Default", "show": "Windows default", "intune": false},
+    {"type": 11, "providerId": null, "windowsName": "DMProcessConfigXMLFiltered", "show": "Windows (configuration XML)", "intune": false},
+    {"type": 12, "providerId": "WMI_Bridge_SCCM_Server", "windowsName": "WMIBridge", "show": "WMI Bridge", "intune": false},
+    {"type": 18, "providerId": null, "windowsName": "WindowsUpdate", "show": "Windows Update", "intune": false},
+    {"type": 28, "providerId": "Local Authority", "windowsName": "EnrollmentEnrollTypeWindowsAdminCenter", "show": "Windows Admin Center", "intune": false},
+    {"type": 29, "providerId": null, "windowsName": "EnrollmentEnrollTypeReservedOsConfiguration", "show": "OS configuration", "intune": false},
+    {"type": 30, "providerId": "Deploy Authority", "windowsName": "EnrollmentEnrollTypeAzureDeploymentTool", "show": "Azure deployment", "intune": false},
+    {"type": 31, "providerId": "Cloud Authority", "windowsName": "EnrollmentEnrollTypeAzureSecurityMonitoring", "show": "Azure security monitoring", "intune": false},
+    {"type": 32, "providerId": null, "windowsName": "EnrollmentEnrollTypeUpdatePolicy", "show": "Windows Update policy", "intune": false}
+  ],
+  "companions": ["_ProviderSet", "_WinningProvider", "_ADMXInstanceData", "_LastWrite", "_Dirty"],
+  "listSetSuffix": "_ListSet",
+  "listSeparator": 61440,
+  "excludedAreas": ["knobs"],
+  "deviceScopes": ["device"],
+  "userScopePattern": "^S-1-[0-9]+(-[0-9]+)+$",
+  "cspUri": {
+    "device": "./Device/Vendor/MSFT/Policy/Config/{0}/{1}",
+    "user": "./User/Vendor/MSFT/Policy/Config/{0}/{1}",
+    "pattern": "^\\./(?:(?<scope>Device|User)/)?Vendor/MSFT/Policy/Config/(?<area>[^/]+)/(?<setting>[^/]+)$"
+  },
+  "events": {
+    "404": {"kind": "CommandFailure", "fields": {"enrollment": "Message1", "csp": "Message3", "uri": "Message5", "hresult": "HexInt1"}},
+    "454": {"kind": "CommandFailure", "fields": {"enrollment": "Message1", "csp": "Message3", "uri": "Message5", "hresult": "HexInt1"}},
+    "806": {"kind": "MergeFailure", "fields": {"area": "Message1", "policy": "Message2", "enrollment": "Message3", "hresult": "HRESULT"}},
+    "808": {"kind": "MergeFailure", "fields": {"area": "Message1", "policy": "Message2", "enrollment": "Message3", "hresult": "HRESULT"}},
+    "809": {"kind": "SetFailure", "fields": {"policy": "Message1", "area": "Message2", "enrollment": "Message3", "user": "Message4", "value": "HexInt1", "enrollmentType": "HexInt2", "hresult": "HexInt4"}},
+    "813": {"kind": "Set", "fields": {"policy": "Message1", "area": "Message2", "enrollment": "Message3", "user": "Message4", "value": "HexInt1", "enrollmentType": "HexInt2"}},
+    "814": {"kind": "Set", "fields": {"policy": "Message1", "area": "Message2", "enrollment": "Message3", "user": "Message4", "value": "Message5", "enrollmentType": "HexInt1"}},
+    "817": {"kind": "MergeFailure", "fields": {"area": "Message1", "policy": "Message2", "hresult": "HRESULT"}},
+    "819": {"kind": "Delete", "fields": {"policy": "Message1", "area": "Message2", "enrollment": "Message3", "user": "Message4"}},
+    "820": {"kind": "SetFailure", "fields": {"area": "Message1", "policy": "Message2", "hresult": "HRESULT"}},
+    "821": {"kind": "MergeFailure", "fields": {"policy": "Message1", "area": "Message2", "hresult": "HRESULT"}},
+    "827": {"kind": "LicenceRejected", "fields": {"policy": "Message1", "area": "Message2", "hresult": "HRESULT"}},
+    "4100": {"kind": "UserRightsFailure", "fields": {"right": "Message1", "account": "Message2", "sid": "Message3", "hresult": "HRESULT"}}
+  },
+  "noise": [
+    {"id": 404, "uri": "/Policy/ConfigOperations/ADMXInstall/Receiver/Properties/Policy/FakePolicy/Version$", "hresult": "0x80070002", "label": "ADMX ingestion check (FakePolicy)"},
+    {"id": 454, "uri": "/DMClient/Provider/[^/]+/CertPinning(/|$)", "hresult": null, "label": "DMClient CertPinning"}
+  ],
+  "hresults": {
+    "0x80070002": {"name": "ERROR_FILE_NOT_FOUND", "text": "The system cannot find the file specified.", "url": "https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-"},
+    "0x80070005": {"name": "ERROR_ACCESS_DENIED", "text": "Access is denied.", "url": "https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-"},
+    "0x80070032": {"name": "ERROR_NOT_SUPPORTED", "text": "The request is not supported.", "url": "https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-"}
+  },
+  "userRights": {
+    "area": "UserRights",
+    "reference": {"title": "Policy CSP - UserRights", "url": "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-userrights"},
+    "sidPrefix": "*",
+    "requiredSids": {
+      "ImpersonateClient": ["S-1-5-19", "S-1-5-20"],
+      "BypassTraverseChecking": ["S-1-5-19", "S-1-5-20"],
+      "ReplaceProcessLevelToken": ["S-1-5-19", "S-1-5-20"],
+      "CreateGlobalObjects": ["S-1-5-19", "S-1-5-20"],
+      "AdjustMemoryQuotasForProcess": ["S-1-5-19", "S-1-5-20"],
+      "GenerateSecurityAudits": ["S-1-5-19", "S-1-5-20"],
+      "ChangeSystemTime": ["S-1-5-19"],
+      "ChangeTimeZone": ["S-1-5-19"]
+    },
+    "requiredHResult": "0x80070032",
+    "wellKnownSids": {
+      "S-1-5-19": "Local Service",
+      "S-1-5-20": "Network Service",
+      "S-1-5-32-544": "Administrators",
+      "S-1-5-32-545": "Users",
+      "S-1-5-6": "Service",
+      "S-1-5-18": "Local System",
+      "S-1-1-0": "Everyone"
+    }
+  },
+  "licence": {
+    "text": "Windows rejected the setting through licensing (event 827): it is not allowed for this edition or licence. The setting's page in the Policy CSP reference lists the editions that support it.",
+    "reference": {"title": "Policy CSP", "url": "https://learn.microsoft.com/windows/client-management/mdm/policy-configuration-service-provider"}
+  },
+  "failureFinding": {
+    "minimumCount": 1, "severity": "Medium", "licenceSeverity": "Low",
+    "problem": "Setting could not be applied", "problems": "settings could not be applied",
+    "storedProblem": "Setting is stored but not enforced", "storedProblems": "settings are stored but not enforced",
+    "licenceProblem": "Setting is not allowed for this edition or licence", "licenceProblems": "settings are not allowed for this edition or licence"
+  }
+}

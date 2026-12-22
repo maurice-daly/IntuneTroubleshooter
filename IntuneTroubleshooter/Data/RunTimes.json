@@ -1,0 +1,19 @@
+{
+  "id": "RunTimes",
+  "schemaVersion": 1,
+  "date": "2026-12-21",
+  "description": "Measured run times of Invoke-IntuneTroubleshooter with an HTML report, in whole seconds from the shortest to the longest, for the introduction the commands show. Measure them again when the analysis or the report changes much (docs/DEVELOPING.md, Run times).",
+  "basis": "Measured on 21 December 2026 with packages of 10 to 55 MB; small packages are at the short end.",
+  "largestZipBytes": 55180598,
+  "collection": [8, 30],
+  "modes": {
+    "All": { "windowsPowerShell": [12, 41], "powerShell7": [13, 33] },
+    "Applications": { "windowsPowerShell": [7, 33], "powerShell7": [8, 23] },
+    "Scripts": { "windowsPowerShell": [6, 27], "powerShell7": [7, 20] },
+    "Policies": { "windowsPowerShell": [9, 33], "powerShell7": [12, 26] },
+    "Updates": { "windowsPowerShell": [8, 34], "powerShell7": [8, 25] },
+    "IME": { "windowsPowerShell": [8, 31], "powerShell7": [9, 23] },
+    "Enrollment": { "windowsPowerShell": [7, 26], "powerShell7": [8, 19] },
+    "Autopilot": { "windowsPowerShell": [9, 30], "powerShell7": [10, 23] }
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "version": "2026.12.21",
+  "description": "What the state history reads from the Autopilot collector's registry snapshots (registry/*.json of its ZIP): which keys hold the state of an app, a script or a setup phase, which value holds it, and what each state means. key is matched, ignoring case, against the key path; its named groups are owner (Device, a user SID, or a user ID, where zeros mean the device), id, name and revision. contains is a plain piece of the path that every such key has, used to pass over the other keys quickly. A state that is not listed is reported as unrecognised with what was found, never guessed. finding is the wording of the finding for a failure that is over and that only these snapshots show (Get-ITStateHistoryFinding). basis says where the meanings come from.",
+  "checked": "2026-12-21",
+  "source": "Supplement:RegistrySnapshots",
+  "collectorLimit": 20000,
+  "maxItems": 200,
+  "maxStates": 40,
+  "finding": {
+    "severity": "Informational",
+    "confidence": "Confirmed",
+    "problem": "Deployment failed, then succeeded",
+    "problems": "deployments failed, then succeeded",
+    "summary": "No other finding shows this failure, and neither do the deployments the logs in this package follow. It is over, so there is nothing to fix on this device, but it can have made the setup take longer.",
+    "references": [
+      {"title": "Troubleshooting the Enrollment Status Page", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/understand-troubleshoot-esp"}
+    ]
+  },
+  "kinds": [
+    {
+      "id": "EspPhase",
+      "title": "Setup phase",
+      "contains": "EnrollmentStatusTracking\\",
+      "key": "\\\\EnrollmentStatusTracking\\\\(?<owner>Device|S-1-[0-9-]+)\\\\Setup$",
+      "value": "HasProvisioningCompleted",
+      "read": "flag",
+      "states": {
+        "0": {"outcome": "NotCompleted", "text": "Not completed"},
+        "1": {"outcome": "Completed", "text": "Completed"}
+      },
+      "basis": "Observed: any number other than 0 is read as completed, as the collector does (docs/COLLECTOR.md, Completion)."
+    },
+    {
+      "id": "EspProvider",
+      "title": "Setup provider",
+      "contains": "EnrollmentStatusTracking\\",
+      "key": "\\\\EnrollmentStatusTracking\\\\(?<owner>Device)\\\\DevicePreparation\\\\PolicyProviders\\\\(?<name>[^\\\\]+)$",
+      "value": "InstallationState",
+      "read": "number",
+      "states": {
+        "1": {"outcome": "NotStarted", "text": "Not installed"},
+        "2": {"outcome": "NotRequired", "text": "Not required"},
+        "3": {"outcome": "Completed", "text": "Completed"},
+        "4": {"outcome": "Failed", "text": "Error"}
+      },
+      "basis": "Documented",
+      "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/understand-troubleshoot-esp"
+    },
+    {
+      "id": "EspApp",
+      "title": "App tracked by the Enrollment Status Page",
+      "contains": "EnrollmentStatusTracking\\",
+      "key": "\\\\EnrollmentStatusTracking\\\\(?<owner>Device|S-1-[0-9-]+)\\\\Setup\\\\Apps\\\\Tracking\\\\[^\\\\]+\\\\(?<name>(?:Win32App_(?<id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:_(?<revision>\\d+))?)|[^\\\\]+)$",
+      "value": "InstallationState",
+      "read": "number",
+      "states": {
+        "1": {"outcome": "NotStarted", "text": "Not installed"},
+        "2": {"outcome": "InProgress", "text": "In progress"},
+        "3": {"outcome": "Completed", "text": "Completed"},
+        "4": {"outcome": "Failed", "text": "Error"}
+      },
+      "basis": "Documented",
+      "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/understand-troubleshoot-esp"
+    },
+    {
+      "id": "Win32App",
+      "title": "Win32 app",
+      "contains": "\\EnforcementStateMessage",
+      "key": "\\\\IntuneManagementExtension\\\\Win32Apps\\\\(?<owner>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\\\(?<id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:_(?<revision>\\d+))?\\\\EnforcementStateMessage$",
+      "value": "EnforcementStateMessage",
+      "read": "enforcement",
+      "states": "enforcementStates",
+      "basis": "Observed: not documented by Microsoft; the meanings are enforcementStates in AnalysisRules.json."
+    },
+    {
+      "id": "PlatformScript",
+      "title": "Platform script",
+      "contains": "IntuneManagementExtension\\Policies\\",
+      "key": "\\\\IntuneManagementExtension\\\\Policies\\\\(?<owner>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\\\(?<id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+      "value": "Result",
+      "code": "ErrorCode",
+      "read": "text",
+      "states": {
+        "Success": {"outcome": "Succeeded", "text": "Success"},
+        "Failed": {"outcome": "Failed", "text": "Failed"}
+      },
+      "basis": "Observed: not documented by Microsoft."
+    }
+  ]
+}

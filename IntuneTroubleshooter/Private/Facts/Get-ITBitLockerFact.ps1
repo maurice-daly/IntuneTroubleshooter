@@ -1,8 +1,8 @@
 function Get-ITBitLockerFact {
     <#
     .SYNOPSIS
-        Whether BitLocker saved each drive's recovery key to Microsoft Entra ID, and why it could not be turned on, from the
-        BitLocker Management event log.
+        Whether BitLocker saved each drive's recovery key to Microsoft Entra ID, whether it is on, why it could not be turned
+        on, and how each drive compares with the policy.
     .DESCRIPTION
         Reads Microsoft-Windows-BitLocker/BitLocker Management, from the package and from a collector ZIP in it. What an event
         or a code means is data: Data/Facts/BitLocker.json.
@@ -14,24 +14,33 @@ function Get-ITBitLockerFact {
           unprotected state). When one follows a failed save of the key, with the same code or within a few minutes, it
           belongs to that failure (Linked), as Microsoft describes events 846, 778 and 851 together.
 
+        No event says that a drive is encrypted. How the drives were when the device was read comes from bitlocker.json
+        (Get-ITBitLockerState), which only a package collected on the device has. It gives drives without an event too, the
+        step "Turn on BitLocker", and whether a failure is over (Add-ITBitLockerState). The policy settings come from the
+        settings facts, so a package from Intune has them as well.
+
         Findings: one for each drive whose key was not saved, and one for each other reason BitLocker could not be turned on.
-        One that a saved key follows is Informational. Get-ITFactFindingState gives the state.
+        One that a saved key follows, or for a drive that was protected when it was read, is Informational. Get-ITFactFindingState gives the state.
 
         The names of the event fields are not documented, so a drive and a code are also found by their form, and a drive
         that cannot be told is empty (Drive is null), never guessed. Key protector IDs, other IDs and anything with the form of
         a recovery password are left out of everything this function returns (ADR-0013).
     .PARAMETER Device
         The device facts (Facts.Device), for the Windows build: one code has a known cause on one build only.
+    .PARAMETER Settings
+        The settings facts (Get-ITAppliedSetting), for the BitLocker policy settings.
     .OUTPUTS
-        IntuneTroubleshooter.BitLockerFacts: Evidence (Read, Partial or NoEvidence), Reason, Log, Drives, EndUtc, References,
-        Findings, Problems.
+        IntuneTroubleshooter.BitLockerFacts: Evidence (Read, Partial or NoEvidence), Reason, Log, State (whether the
+        drives were read: Evidence, Reason, ReadUtc, WithoutLetter), Policies, PolicyOthers, Drives, EndUtc, References, Findings,
+        Problems. Evidence, Reason and Log are about the event log.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Session, [AllowNull()] $Device)
+    param([Parameter(Mandatory)] $Session, [AllowNull()] $Device, [AllowNull()] $Settings)
     $problems = New-Object 'System.Collections.Generic.List[object]'
     $result = [ordered]@{
         PSTypeName = 'IntuneTroubleshooter.BitLockerFacts'
-        Evidence = 'NoEvidence'; Reason = $null; Log = $null; Drives = [object[]]@()
+        Evidence = 'NoEvidence'; Reason = $null; Log = $null
+        State = $null; Policies = [object[]]@(); PolicyOthers = [string[]]@(); Drives = [object[]]@()
         EndUtc = $null; References = $null; Findings = [object[]]@(); Problems = [object[]]@()
     }
     $catalog = $null
@@ -75,15 +84,26 @@ function Get-ITBitLockerFact {
     else { $result.Evidence = 'Read' }
     $result.EndUtc = $(if ($Session.PSObject.Properties['CollectedAtUtc'] -and $Session.CollectedAtUtc -is [datetime]) { $Session.CollectedAtUtc } else { $log.LastUtc })
 
+    $state = [pscustomobject]@{ Evidence = 'NoEvidence'; Reason = 'How the drives are encrypted could not be read from the package.'; ReadUtc = $null; WithoutLetter = $null; Drives = [object[]]@() }
+    try { $state = Get-ITBitLockerState -Session $Session -Catalog $catalog -Problems $problems }
+    catch { Add-ITFactProblem -List $problems -Area 'BitLocker' -Source ([string]$catalog.state.source) -Message (Get-ITErrorText $_) }
+    $result.State = [pscustomobject]@{ Evidence = $state.Evidence; Reason = $state.Reason; ReadUtc = $state.ReadUtc; WithoutLetter = $state.WithoutLetter }
+    $policy = [pscustomobject]@{ Rows = [object[]]@(); Others = [string[]]@() }
+    try { $policy = Get-ITBitLockerPolicy -Settings $Settings -Catalog $catalog }
+    catch { Add-ITFactProblem -List $problems -Area 'BitLocker' -Source 'Settings' -Message "The BitLocker policy settings could not be read: $(Get-ITErrorText $_)" }
+    $result.Policies = [object[]]@($policy.Rows | ForEach-Object { [pscustomobject]@{ Setting = $_.Setting; Label = $_.Label; AppliesTo = $_.AppliesTo; Policy = $_.Policy; Source = $_.Source } })
+    $result.PolicyOthers = [string[]]$policy.Others
+
     try {
-        $drives = @(ConvertTo-ITBitLockerDrive -Events $events -Catalog $catalog)
+        $drives = @(ConvertTo-ITBitLockerDrive -Events $events -Catalog $catalog -Letters @($state.Drives | ForEach-Object { $_.Drive }))
+        Add-ITBitLockerState -Drives $drives -State $state -Policy $policy -Catalog $catalog
         $build = [string](Get-ITPropertyValue (Get-ITPropertyValue (Get-ITPropertyValue $Device 'Windows') 'Value') 'Build')
         $result.Findings = [object[]]@(foreach ($drive in $drives) { ConvertTo-ITBitLockerFinding -Drive $drive -Catalog $catalog -Build $build })
         # The findings hold the evidence; the facts keep what tells their state.
         foreach ($drive in $drives) {
             $drive.Failures = [object[]]@(foreach ($failure in $drive.Failures) {
                     $repeat = Measure-ITRepeat -Times $failure.Times -EndUtc $result.EndUtc
-                    [pscustomobject]@{ Key = Get-ITBitLockerFindingKey -Drive $drive -Failure $failure; Code = $failure.Code; EventId = $failure.EventId; Count = $failure.Count; FirstUtc = $repeat.FirstUtc; LastUtc = $repeat.LastUtc; EveryMinutes = $repeat.EveryMinutes; Ongoing = $repeat.Ongoing; SavedUtc = $failure.SavedUtc; Further = $failure.Further }
+                    [pscustomobject]@{ Key = Get-ITBitLockerFindingKey -Drive $drive -Failure $failure; Code = $failure.Code; EventId = $failure.EventId; Count = $failure.Count; FirstUtc = $repeat.FirstUtc; LastUtc = $repeat.LastUtc; EveryMinutes = $repeat.EveryMinutes; Ongoing = $repeat.Ongoing; SavedUtc = $failure.SavedUtc; Further = $failure.Further; Protected = $failure.Protected; ReadUtc = $state.ReadUtc }
                 })
         }
         $result.Drives = [object[]]$drives
@@ -156,10 +176,11 @@ function ConvertTo-ITBitLockerDrive {
     .SYNOPSIS
         The events of the log by drive (IntuneTroubleshooter.BitLockerDrive): whether the key was saved, why BitLocker could
         not be turned on, the two steps with their states, and the last records. Drives in order of their letter; events that name no
-        drive last, with Drive empty.
+        drive last, with Drive empty. A drive of -Letters is there without an event too. State and Compare are for
+        Add-ITBitLockerState.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]] $Events = @(), [Parameter(Mandatory)] $Catalog)
+    param([AllowEmptyCollection()][object[]] $Events = @(), [Parameter(Mandatory)] $Catalog, [AllowEmptyCollection()][string[]] $Letters = @())
     $definitions = @{}
     foreach ($entry in $Catalog.events) { $definitions[[int]$entry.id] = $entry }
     $codes = @{}
@@ -201,6 +222,7 @@ function ConvertTo-ITBitLockerDrive {
         if (-not $groups.ContainsKey($item.Drive)) { $groups[$item.Drive] = New-Object 'System.Collections.Generic.List[object]' }
         $groups[$item.Drive].Add($item)
     }
+    foreach ($letter in $Letters) { if ($letter -and -not $groups.ContainsKey($letter)) { $groups[$letter] = New-Object 'System.Collections.Generic.List[object]' } }
     $names = [string[]]@($groups.Keys | Where-Object { $_ } | Sort-Object)
     if ($groups.ContainsKey('')) { $names += '' }
     foreach ($name in $names) {
@@ -227,12 +249,14 @@ function ConvertTo-ITBitLockerDrive {
             if ($step.id -eq 'saveKey') { if ($state -eq 'Saved') { $stepState = $(if ($failed.Count) { 'completedAfterRetry' } else { 'completed' }) } elseif ($state -eq 'Failed') { $stepState = 'failed' } }
             elseif ($null -ne $last -and -not $further) { $stepState = 'failed' }
             $shown = $stepState -ne 'noEvidence'
-            [pscustomobject]@{ Id = [string]$step.id; Label = [string]$step.label; State = $stepState; FirstUtc = $(if ($shown) { $last.TimeUtc }); LastUtc = $(if ($shown) { $last.TimeUtc }); Code = $(if ($stepState -eq 'failed') { $last.Code }) }
+            [pscustomobject]@{ Id = [string]$step.id; Label = [string]$step.label; State = $stepState; FirstUtc = $(if ($shown) { $last.TimeUtc }); LastUtc = $(if ($shown) { $last.TimeUtc }); Code = $(if ($stepState -eq 'failed') { $last.Code }); Note = $null }
         }
         $keep = [Math]::Min($set.Count, [int]$Catalog.maxRecords)
         [pscustomobject]@{
             PSTypeName     = 'IntuneTroubleshooter.BitLockerDrive'
             Drive          = $(if ($name) { $name })
+            State          = $null
+            Compare        = [object[]]@()
             KeyState       = $state
             KeyAttempts    = $key.Count
             KeyFailures    = $failed.Count
@@ -263,7 +287,7 @@ function ConvertTo-ITBitLockerFailure {
         'setup|<code or event>' for each other reason BitLocker could not be turned on.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Set, [Parameter(Mandatory)][hashtable] $Codes)
+    param([Parameter(Mandatory)][AllowEmptyCollection()] $Set, [Parameter(Mandatory)][hashtable] $Codes)
     $lastSaved = -1
     $savedUtc = $null
     foreach ($item in $Set) { if ($item.Kind -eq 'KeySaved') { $lastSaved = $item.Order; $savedUtc = $item.TimeUtc } }
@@ -281,7 +305,7 @@ function ConvertTo-ITBitLockerFailure {
         $times = [datetime[]]@(foreach ($item in $Items) { if ($item.Kind -eq $Main.Kind -and $null -ne $item.TimeUtc) { $item.TimeUtc } })
         [pscustomobject]@{
             Id = $Id; Code = $Main.Code; EventId = $Main.EventId; Count = @($Items | Where-Object { $_.Kind -eq $Main.Kind }).Count; Times = $times
-            SavedUtc = $savedUtc; EverSaved = $lastSaved -ge 0; Further = $Further
+            SavedUtc = $savedUtc; EverSaved = $lastSaved -ge 0; Further = $Further; Protected = $null
             Reverted = @($Items | Where-Object { $_.Kind -eq 'Reverted' }).Count -gt 0
             Stopped = @($Items | Where-Object { $_.Kind -eq 'SetupFailed' }).Count -gt 0
             Evidence = [object[]]@($Items | Select-Object -Last 4 | ForEach-Object { New-ITBitLockerEvidence -Entry $_ })
@@ -332,6 +356,8 @@ function ConvertTo-ITBitLockerFinding {
             $summary = "$($failure.Definition.text). The log has this $(if ($failure.Count -eq 1) { 'once' } else { "$($failure.Count) times" })$(if ($last) { ",$(if ($failure.Count -gt 1) { ' the last' })$last" })."
             if (-not $Drive.Drive) { $summary += ' The event does not name the drive.' }
             if ($failure.Further) { $summary += ' A recovery key was saved after that, so the setup of BitLocker went further.' }
+            if ($failure.Protected -eq $true) { $summary += $(if ($Drive.Drive) { ' The drive was encrypted and protected when it was read, so BitLocker was turned on after this.' } else { ' Every drive of the device was encrypted and protected when it was read, so BitLocker was turned on after this.' }) }
+            elseif ($failure.Protected -eq $false) { $summary += ' The drive was still not encrypted when it was read.' }
             $actions = @($action)
         }
         $references = @(foreach ($name in @($(if ($null -ne $known) { $known.reference }), $failure.Definition.reference) + @($rule.references) | Select-Object -Unique) {
@@ -344,7 +370,7 @@ function ConvertTo-ITBitLockerFinding {
             Id              = "BitLocker.$($rule.id)$reasonId.$(if ($Drive.Drive) { $Drive.Drive.Substring(0, 1) } else { 'NoDrive' })"
             Category        = 'BitLocker'
             Title           = $title
-            Severity        = $(if ($failure.Further) { 'Informational' } else { [string]$rule.severity })
+            Severity        = $(if ($failure.Protected -eq $true -or ($failure.Further -and $failure.Protected -ne $false)) { 'Informational' } else { [string]$rule.severity })
             Confidence      = [string]$rule.confidence
             Summary         = $summary
             Cause           = $(if ($meaning) { "$(if ($null -ne $known -and $known.name) { "$($known.name): " })$meaning" })

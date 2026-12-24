@@ -32,7 +32,8 @@ function Get-ITFactSet {
         - Entra: sign-in, token and device registration errors with Microsoft Entra ID (Get-ITEntraFact), from their two event
           logs.
         - BitLocker: for each drive, whether its recovery key was saved to Microsoft Entra ID, and why BitLocker could not be
-          turned on (Get-ITBitLockerFact), from the BitLocker Management event log.
+          turned on, from the BitLocker Management event log; how the drive is encrypted now, when the package was collected on
+          the device; and the policy settings beside it (Get-ITBitLockerFact).
         - Identity: whether the device is joined and enrolled in Intune, and whether the tenant's MDM addresses are Intune's
           (Get-ITIdentityFact), from dsregcmd /status and the Enrollments registry key.
         - LocalAdministrators: who is in the local Administrators group and why (Get-ITLocalAdministratorFact), as read on
@@ -116,7 +117,7 @@ function Get-ITFactSet {
     }
     $delivery = & $area 'DeliveryOptimization' { Get-ITDeliveryOptimizationFact -Session $Session -Settings $deliverySettings }
     $entra = & $area 'Entra' { Get-ITEntraFact -Session $Session -Autopilot $(if ($null -ne $autopilot) { $autopilot.Autopilot }) }
-    $bitlocker = & $area 'BitLocker' { Get-ITBitLockerFact -Session $Session -Device $(if ($null -ne $device) { $device.Device }) }
+    $bitlocker = & $area 'BitLocker' { Get-ITBitLockerFact -Session $Session -Device $(if ($null -ne $device) { $device.Device }) -Settings $settings }
     $identity = & $area 'Identity' { Get-ITIdentityFact -Session $Session -Autopilot $(if ($null -ne $autopilot) { $autopilot.Autopilot }) -Entra $entra -Device $(if ($null -ne $device) { $device.Device }) }
     $administrators = & $area 'LocalAdministrators' { Get-ITLocalAdministratorFact -Session $Session -Identity $identity }
     if ($null -ne $autopilot -and $autopilot.PSObject.Properties['Notes']) { foreach ($note in $autopilot.Notes) { if ($note) { $notes.Add([string]$note) } } }

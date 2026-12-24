@@ -193,8 +193,9 @@ function Register-ITSessionSource {
         Supplement:Connectivity because it ran as the signed-in account, not as SYSTEM. Its device details read from
         WMI, IntuneTroubleshooter-LocalCollection/device.json, are the source Local:DeviceInfo, and what Windows'
         Delivery Optimization cmdlets reported, delivery-optimization.json beside it, is Local:DeliveryOptimization. Who
-        is a local administrator, administrators.json, is Local:Administrators. Each is absent in a package from Intune,
-        and in a local package written before it was added (19, 21 and 23 December 2026) or whose file was not written.
+        is a local administrator, administrators.json, is Local:Administrators, and how BitLocker protects each drive,
+        bitlocker.json, is Local:BitLocker. Each is absent in a package from Intune, and in a local package
+        written before it was added (19, 21, 23 and 24 December 2026) or whose file was not written.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Session)
@@ -489,6 +490,12 @@ function Register-ITSessionSource {
     $administratorPath = "$($script:ITLocalRecordFolder)/administrators.json"
     foreach ($file in @($Session.Listing.Files | Where-Object { $_.Path -ceq $administratorPath } | Select-Object -First 1)) {
         Add-ITSourceFile -Source $administrators -File (New-ITFileReference -Origin Package -Entry $file.Location -DisplayPath $file.Path -Length $file.Length)
+    }
+    # How BitLocker protects each drive (Get-ITLocalBitLocker), from 24 December 2026.
+    $drives = Add-ITSessionSource -Session $Session -Record (New-ITSourceRecord -Name 'Local:BitLocker' -Kind 'Local' -Parser 'BitLockerState' -Category 'Security')
+    $drivePath = "$($script:ITLocalRecordFolder)/bitlocker.json"
+    foreach ($file in @($Session.Listing.Files | Where-Object { $_.Path -ceq $drivePath } | Select-Object -First 1)) {
+        Add-ITSourceFile -Source $drives -File (New-ITFileReference -Origin Package -Entry $file.Location -DisplayPath $file.Path -Length $file.Length)
     }
 }
 

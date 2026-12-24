@@ -2072,7 +2072,7 @@ ol.frail>li>.fnode{grid-column:1 / -1;grid-row:3}
 <div class="page" id="pg-apps" data-page="apps" role="region" aria-labelledby="h-pg-apps"><div class="pagebar"><h1 id="h-pg-apps" tabindex="-1">Apps and scripts</h1><p class="pagesub">Autopilot (when it is part of this package's story), applications, scripts and remediations, the Intune Management Extension and the services it needs.</p></div><div class="pgb" id="pb-apps"></div></div>
 <div class="page" id="pg-settings" data-page="settings" role="region" aria-labelledby="h-pg-settings"><div class="pagebar"><h1 id="h-pg-settings" tabindex="-1">Settings</h1><p class="pagesub">A Group Policy results style view of the settings applied to this device from Intune.</p></div><div class="pgb" id="pb-settings"></div></div>
 <div class="page" id="pg-identity" data-page="identity" role="region" aria-labelledby="h-pg-identity"><div class="pagebar"><h1 id="h-pg-identity" tabindex="-1">Identity</h1><p class="pagesub">Whether this device is joined to Microsoft Entra ID, managed by Intune, and able to sign in, and who is an administrator on it.</p></div><div class="pgb" id="pb-identity"></div></div>
-<div class="page" id="pg-security" data-page="security" role="region" aria-labelledby="h-pg-security"><div class="pagebar"><h1 id="h-pg-security" tabindex="-1">Security</h1><p class="pagesub">Whether BitLocker saved the recovery key of each drive, and why it could not be turned on.</p></div><div class="pgb" id="pb-security"></div></div>
+<div class="page" id="pg-security" data-page="security" role="region" aria-labelledby="h-pg-security"><div class="pagebar"><h1 id="h-pg-security" tabindex="-1">Security</h1><p class="pagesub">Whether each drive is encrypted as the policy asks, and whether BitLocker saved its recovery key.</p></div><div class="pgb" id="pb-security"></div></div>
 <div class="page" id="pg-updates" data-page="updates" role="region" aria-labelledby="h-pg-updates"><div class="pagebar"><h1 id="h-pg-updates" tabindex="-1">Updates</h1><p class="pagesub">Windows Update and Store app update activity found in the logs.</p></div><div class="pgb" id="pb-updates"></div></div>
 <div class="page" id="pg-network" data-page="network" role="region" aria-labelledby="h-pg-network"><div class="pagebar"><h1 id="h-pg-network" tabindex="-1">Network</h1><p class="pagesub">Reachability of the Microsoft services from the device (endpoint test), and the network adapters.</p></div><div class="pgb" id="pb-network"></div></div>
 <div class="page" id="pg-delivery" data-page="delivery" role="region" aria-labelledby="h-pg-delivery"><div class="pagebar"><h1 id="h-pg-delivery" tabindex="-1">Delivery Optimization</h1><p class="pagesub">How Windows downloads updates and apps on this device: the configuration, how much came from where, and the errors the service logged.</p></div><div class="pgb" id="pb-delivery"></div></div>
@@ -5586,7 +5586,7 @@ function stripList(flow, steps, dated) {
     var m = has(STRIPST, s.State) ? STRIPST[s.State] : ["off", "i-q", s.State == null ? "state not recorded" : unrec(s.State)], a = msOf(s.FirstUtc), b = msOf(s.LastUtc), sub = [];
     if (a != null) sub.push(tm(s.FirstUtc, k));
     if (a != null && b != null && b - a >= 1000) sub.push(fmtDur(b - a));
-    if (m[2]) sub.push(m[2]);
+    if (s.Note) sub.push(str(s.Note)); else if (m[2]) sub.push(m[2]);
     if (stepBad(s.State) && s.Code != null && s.Code !== "") sub.push("code " + codeText(s.Code).replace(/^.*\((0x[0-9A-F]+)\)$/, "$1")); /* the facts give both forms */
     if (s.ConflictingEvidence === true) sub.push("the records disagree");
     return h("li", { "class": m[0] }, h("span", { "class": "nd" }, icon(m[1])), h("b", { text: str(s.Label) || stepLabel(flow, s.Id) || "Step not named" }), h("span", { "class": "vh", text: ", " + stepStateWord(s.State) }), sub.map(function (x) { return h("span", { "class": "sx" }, x); }));
@@ -6566,6 +6566,15 @@ DTK.admin = { id: "admin", page: "identity", one: "member", many: "members",
   list: function () { return $$('tr[data-dt^="admin:"]:not(.hide-s):not(.cap-h)').map(function (r) { return r.getAttribute("data-dt").split(":")[1]; }); },
   tr: function (no) { return el(dtAddr("admin", no)); },
   make: function (no) { var m = ADM[no - 1]; return m ? adDetail(m) : null; } };
+/* what was installing or running at that moment. The logs name a script by its ID only, so the type comes first and the ID is said to be one. */
+function adRuns(run) {
+  var max = 5, out = run.slice(0, max).map(function (r) {
+    var p = { subject: str(r.Subject), flow: str(r.Flow) }; nameParts(p);
+    return h("div", { "class": "adrun" }, (has(FKIND, p.flow) ? FKIND[p.flow][0] : "Other") + ": " + (p.name || "no name in the logs"), msOf(r.StartUtc) != null || msOf(r.EndUtc) != null ? [", "].concat(rng(r.StartUtc, r.EndUtc)) : null, p.guid ? h("span", { "class": "src" }, "ID ", h("code", { "class": "uwrap", text: p.guid })) : null);
+  });
+  if (run.length > max) out.push(h("div", { text: "and " + (run.length - max) + " more" }));
+  return out.concat(h("span", { "class": "src", text: "A link by time only: possible, not proven." }));
+}
 function adDetail(m) {
   var A = adFacts() || {}, f = adFinding(m), rf = isObj(A.References) ? A.References : {}, L = isObj(A.Laps) ? A.Laps : {}, refs = [], seen = {}, run = arr(m.Running).filter(isObj), local = m.Kind === "Local";
   function ref(u, t) { u = httpsUrl(u); if (u && !has(seen, u)) { seen[u] = 1; refs.push({ u: u, t: str(t) || u }); } }
@@ -6580,7 +6589,7 @@ function adDetail(m) {
     local ? ["Windows LAPS", L.AccountSid && L.AccountSid === m.Sid ? "Manages this account" : str(L.Detail) || null, "which account Windows LAPS manages"] : null,
     local ? ["Created", when(m.CreatedUtc, m.CreatedBy), "when it was created"] : null,
     ["Added to the group", when(m.AddedUtc, m.AddedBy) || (msOf(m.SeenAfterUtc) != null && msOf(m.SeenByUtc) != null ? ["Between ", tm(m.SeenAfterUtc), " and ", tm(m.SeenByUtc)] : null), "when it was added to the group"],
-    run.length ? ["Intune ran at that time", [run.map(function (r) { return str(r.Subject); }).join("; "), h("span", { "class": "src", text: "A link by time only: possible, not proven." })]] : null,
+    run.length ? ["Intune was running", adRuns(run)] : null,
     ["Security identifier", m.Sid ? h("code", { "class": "uwrap", text: str(m.Sid) }) : null, "its security identifier"]]), h("div", { "class": "lbl", text: "Evidence" })];
   if (ev.length) body.push(h("div", { "class": "tablewrap" }, h("table", { "class": "et" }, h("caption", { "class": "vh", text: "Evidence for " + adName(m) }), h("thead", null, h("tr", null, th("Time"), th("Source file"), th("Line or record"), th("Log text"))), h("tbody", null, ev.map(evTr)))));
   else body.push(emptyEl("Read from the list of members" + (msOf(A.CapturedUtc) != null ? " on the device" : "") + ". There is no event about when it was added."));
@@ -6623,13 +6632,31 @@ function renderIdentity() {
   part("Microsoft Entra ID", pb, function () { var e = entraPanel(); if (e) pb.appendChild(e); });
 }
 
-/* ---------- security: drive encryption and the recovery key (result schema 0.9.0) ----------
-   Facts.BitLocker comes from one event log, which says what happened and not how the drive is now: no event says that a
-   drive is encrypted, and a key that was saved may have been deleted since. So a state without an event is "no evidence",
-   never "saved" and never "not encrypted". */
+/* ---------- security: drive encryption and the recovery key (result schema 0.9.0; State, Compare and Policies 0.12.0) ----------
+   The event log says what happened and not how the drive is now: no event says that a drive is encrypted, and a key that was
+   saved may have been deleted since. So without an event the key is "no evidence", never "saved". How the drive is now comes
+   from State, read on the device; a package without it says so and gives no state. */
 var BLKEY = { Failed: ["bad", "Not saved"], Saved: ["q", "Saved"], NoEvidence: ["neu", "No evidence"] };
 var BLSET = { Failed: ["bad", "Failed"], Reverted: ["bad", "Returned to unprotected"], FailedBefore: ["neu", "Failed earlier"], NoEvidence: ["neu", "No evidence"] };
+var BLNOW = { On: 1, ProtectionOff: 1, Encrypting: 1, Decrypting: 1, Paused: 1, NotEncrypted: 1, Unknown: 1 };
+var BLCMP = { Matches: ["q", "Matches"], Differs: ["warn", "Differs"], CannotTell: ["neu", "Cannot tell"] };
 var BLD = [];
+function blState(d) { return isObj(d.State) ? d.State : null; }
+function blCompare(d) { return arr(d.Compare).filter(isObj); }
+function blDiffers(d) { return blCompare(d).filter(function (c) { return c.Verdict === "Differs"; }); }
+/* how the drive is now: amber only when the policy asks for encryption and the drive is not protected */
+function blNowMark(d) {
+  var s = blState(d), w = str(s.Text) || str(s.State);
+  if (!has(BLNOW, s.State)) return unrecMark(s.State);
+  if (s.State === "On") return dotMark("q", w);
+  return blDiffers(d).some(function (c) { return c.Setting === "RequireDeviceEncryption"; }) ? pillMark("c-warn", "i-warn", w) : dotMark("neu", w);
+}
+function blCmpMark(v) { if (!has(BLCMP, v)) return unrecMark(v); return BLCMP[v][0] === "warn" ? pillMark("c-warn", "i-warn", BLCMP[v][1]) : dotMark(BLCMP[v][0], BLCMP[v][1]); }
+/* the name of a policy setting, as a link to its row on the Settings page when it is there */
+function blSetting(name) {
+  var r = SROWS.filter(function (x) { return x.s.Area === "BitLocker" && x.s.Setting === name; })[0];
+  return r && !pageOut("settings") ? h("a", { href: "#settings", "data-setting": r.key, "class": "uwrap", text: str(name) }) : h("span", { "class": "uwrap", text: str(name) || "setting not recorded" });
+}
 function blMark(map, v) { if (v == null) return h("span", { "class": "na", text: "not recorded" }); if (!has(map, v)) return unrecMark(v); return map[v][0] === "bad" ? pillMark("c-bad", "i-crit", map[v][1]) : dotMark(map[v][0], map[v][1]); }
 function blName(d) { return d.Drive ? "Drive " + str(d.Drive) : "Drive not named in the log"; }
 function blSetupBad(d) { return d.SetupState === "Failed" || d.SetupState === "Reverted"; }
@@ -6638,18 +6665,22 @@ function blFindings(d) { var k = (d.Drive ? str(d.Drive) : "?") + "|"; return F.
 function blAt(t) { return msOf(t) == null ? null : [" at ", tm(t)]; }
 /* what the events say about a drive, in one or two sentences */
 function blAnswer(d) {
-  var why = d.Meaning ? " " + bare(str(d.Meaning)) + "." : "";
-  if (d.KeyState === "Failed") return ["The last recorded attempt to save the recovery key to Microsoft Entra ID failed, and no success follows.", d.SetupState === "Reverted" ? " Windows then returned the drive to an unprotected state." : null];
-  if (blSetupBad(d)) return [bare(str(d.SetupText) || "BitLocker could not be turned on"), blAt(d.SetupUtc), ".", why, d.KeyState === "Saved" ? " A recovery key was saved before that." : " The log has no event about a recovery key."];
+  var now = blState(d), say = now && now.Say ? " " + str(now.Say) : null, why = d.Meaning ? " " + bare(str(d.Meaning)) + "." : "";
+  if (d.KeyState === "Failed") return ["The last recorded attempt to save the recovery key to Microsoft Entra ID failed, and no success follows.", d.SetupState === "Reverted" ? " Windows then returned the drive to an unprotected state." : null, say];
+  if (blSetupBad(d)) return [bare(str(d.SetupText) || "BitLocker could not be turned on"), blAt(d.SetupUtc), ".", why, d.KeyState === "Saved" ? " A recovery key was saved before that." : " The log has no event about a recovery key.", say];
+  if (say) return [str(now.Say), d.KeyState === "Saved" ? [" The recovery key was saved", blAt(d.KeySavedUtc), "; the package cannot show whether it is still there."] : " The log does not say whether a recovery key was saved."];
+  if (!d.Drive && d.SetupState === "FailedBefore") return [bare(str(d.SetupText) || "BitLocker could not be turned on"), blAt(d.SetupUtc), ". It was turned on after that."];
   if (d.KeyState === "Saved") return ["The recovery key was saved", blAt(d.KeySavedUtc), ". The package cannot show whether it is still there."];
   return ["The log does not say whether a recovery key was saved."];
 }
-function blRow(d, i) {
-  var no = i + 1, fs = blFindings(d);
-  return h("tr", { "class": blBad(d) ? "rbad" : null, id: "item-drive-" + no, "data-dt": "drive:" + no, "data-s": norm([blName(d), d.Code, d.Name, d.Meaning, d.SetupText, "BitLocker recovery key drive encryption", has(BLKEY, d.KeyState) ? BLKEY[d.KeyState][1] : d.KeyState, fs.map(function (f) { return f.id; }).join(" ")].join(" ")) },
+function blRow(d, i, cols) {
+  var no = i + 1, fs = blFindings(d), now = blState(d), diff = blDiffers(d).length;
+  return h("tr", { "class": blBad(d) ? "rbad" : null, id: "item-drive-" + no, "data-dt": "drive:" + no, "data-s": norm([blName(d), d.Code, d.Name, d.Meaning, d.SetupText, "BitLocker recovery key drive encryption", has(BLKEY, d.KeyState) ? BLKEY[d.KeyState][1] : d.KeyState, now ? [now.Text, now.Method].map(str).join(" ") : "", diff ? "differs from the policy" : "", fs.map(function (f) { return f.id; }).join(" ")].join(" ")) },
     td(h("button", { type: "button", "class": "slink", "aria-haspopup": "dialog", text: blName(d) }), "wrap", "Drive"),
     td([blMark(BLKEY, d.KeyState), msOf(d.KeyUtc) != null ? h("span", { "class": "sub" }, tm(d.KeyUtc)) : null], null, "Recovery key"),
-    td([blMark(BLSET, d.SetupState), msOf(d.SetupUtc) != null ? h("span", { "class": "sub" }, tm(d.SetupUtc)) : null], null, "Turning on BitLocker"),
+    now ? td([blNowMark(d), d.SetupState !== "NoEvidence" ? h("span", { "class": "sub" }, "Setup: ", blMark(BLSET, d.SetupState), msOf(d.SetupUtc) != null ? [" ", tm(d.SetupUtc)] : null) : null], null, "BitLocker")
+      : td([blMark(BLSET, d.SetupState), msOf(d.SetupUtc) != null ? h("span", { "class": "sub" }, tm(d.SetupUtc)) : null], null, cols.now ? "BitLocker" : "Turning on BitLocker"),
+    cols.policy ? td(!blCompare(d).length ? h("span", { "class": "na", text: "not compared" }) : diff ? pillMark("c-warn", "i-warn", diff === 1 ? "1 setting differs" : diff + " settings differ") : blCompare(d).every(function (c) { return c.Verdict === "Matches"; }) ? dotMark("q", "Matches") : dotMark("neu", "Not all compared"), null, "Policy") : null,
     td(d.Code ? [h("code", { text: str(d.Code) }), d.Meaning ? h("span", { "class": "sub", text: str(d.Meaning) }) : null] : (d.Meaning && blBad(d) ? str(d.Meaning) : h("span", { "class": "na", text: "none" })), "wrap", "Error"),
     td(fs.length ? fs.map(function (f, j) { return [j ? ", " : "", goLink(f, "See finding " + (fs.length > 1 ? j + 1 : ""))]; }) : "none", null, "Finding"));
 }
@@ -6658,26 +6689,50 @@ DTK.drive = { id: "drive", page: "security", one: "drive", many: "drives",
   tr: function (no) { return el(dtAddr("drive", no)); },
   make: function (no) { var d = BLD[no - 1]; return d ? blDetail(d) : null; } };
 function blDetail(d) {
-  var fs = blFindings(d), refs = [], seen = {}, rf = FX && isObj(FX.BitLocker) && isObj(FX.BitLocker.References) ? FX.BitLocker.References : {}, n = num(d.KeyAttempts), bad = num(d.KeyFailures), ev = arr(d.Records).filter(isObj).map(evRow);
+  var fs = blFindings(d), refs = [], seen = {}, B = FX && isObj(FX.BitLocker) ? FX.BitLocker : {}, rf = isObj(B.References) ? B.References : {}, now = blState(d), n = num(d.KeyAttempts), bad = num(d.KeyFailures), ev = arr(d.Records).filter(isObj).map(evRow);
   function ref(u, t) { u = httpsUrl(u); if (u && !has(seen, u)) { seen[u] = 1; refs.push({ u: u, t: str(t) || u }); } }
   fs.forEach(function (f) { f.refs.forEach(function (r) { ref(r.Url, r.Title); }); });
   if (!fs.length) ["events", "backupLog", "recoveryKeys"].forEach(function (k) { if (isObj(rf[k])) ref(rf[k].url, rf[k].title); });
+  if (now) ["csp", "protection"].forEach(function (k) { if (isObj(rf[k])) ref(rf[k].url, rf[k].title); });
+  var prot = now ? arr(now.Protectors).filter(isObj) : [], nowUtc = isObj(B.State) ? B.State.ReadUtc : null;
   var body = [h("p", { "class": "danswer" }, blAnswer(d)), h("div", { "class": "lbl", text: "Steps" }), stripList("bitLocker", arr(d.Steps).filter(isObj)), h("div", { "class": "lbl", text: "Facts" }), factList([
+    now ? ["BitLocker now", [blNowMark(d), msOf(nowUtc) != null ? h("span", { "class": "src" }, "Read on the device, ", tm(nowUtc)) : null]] : null,
+    now && now.State !== "NotEncrypted" ? ["Encryption method", now.Method ? [str(now.Method), now.UsedSpaceOnly === true ? ", used space only" : now.UsedSpaceOnly === false ? ", full encryption" : null, num(now.Percentage) != null && num(now.Percentage) < 100 ? h("span", { "class": "src", text: fmtN(now.Percentage) + "% encrypted" }) : null] : null, "the encryption method"] : null,
+    now && now.State !== "NotEncrypted" ? ["Key protectors", Array.isArray(now.Protectors) ? (prot.length ? prot.map(function (p) { return str(p.Label) + (num(p.Count) > 1 ? " (" + fmtN(p.Count) + ")" : ""); }).join(", ") : "None") : null, "the key protectors"] : null,
     blBad(d) ? ["Error code", d.Code ? [str(d.Code), d.Name || d.Meaning ? h("span", { "class": "src", text: [d.Name, d.Meaning].filter(Boolean).map(str).join(": ") }) : null] : null, "error code"] : null,
     ["Attempts to save the key", n ? fmtN(n) + (bad ? ", " + (bad === n ? "all" : fmtN(bad)) + " failed" : "") : null, "an attempt to save the key"],
     ["Key last saved", msOf(d.KeySavedUtc) != null ? tm(d.KeySavedUtc) : null, "a key that was saved"],
     num(d.SetupFailures) ? ["Failures to turn on BitLocker", [fmtN(d.SetupFailures), h("span", { "class": "src" }, "Last: " + str(d.SetupText), msOf(d.SetupUtc) != null ? [", ", tm(d.SetupUtc)] : null)]] : null,
     ["Events", rng(d.FirstUtc, d.LastUtc)],
-    ["Encrypted now", null, "whether the drive is encrypted now"]]), h("div", { "class": "lbl", text: "Evidence" })];
+    now ? null : ["Encrypted now", null, "whether the drive is encrypted now"]]), blPolicy(d, B), h("div", { "class": "lbl", text: "Evidence" })];
   if (ev.length) {
     var tb = h("tbody"), bar = capList(tb, ev.map(evTr), 20, "evidence records");
     body.push(h("div", { "class": "tablewrap" }, h("table", { "class": "et" }, h("caption", { "class": "vh", text: "Evidence for " + blName(d) }), h("thead", null, h("tr", null, th("Time"), th("Source file"), th("Line or record"), th("Log text"))), tb)), bar);
     if (num(d.RecordsOmitted)) body.push(h("p", { "class": "tbl-note", text: pluralN(d.RecordsOmitted, "older event is", "older events are") + " not listed." }));
-  } else body.push(emptyEl("The result holds no event for this drive."));
+  } else body.push(emptyEl(now ? "Read on the device. The log has no event about this drive." : "The result holds no event for this drive."));
+  if (now && arr(now.Errors).length) body.push(noteEl([h("p", { text: "Not read: " + arr(now.Errors).map(str).join(" ") })], true));
   body.push(h("p", { "class": "tbl-note", text: "Recovery passwords and key IDs are left out." }));
   if (refs.length) body.push(h("div", { "class": "lbl", text: "References" }), h("ul", { "class": "docs" }, refs.map(function (r) { return h("li", null, h("a", { "class": "sddoc", href: r.u, target: "_blank", rel: "noopener noreferrer" }, r.t, icon("i-ext"))); })));
-  return { name: blName(d), say: "recovery key " + (has(BLKEY, d.KeyState) ? BLKEY[d.KeyState][1].toLowerCase() : "state not known"), body: body,
-    sub: h("p", { "class": "sdr dtr" }, h("span", null, h("span", { "class": "dty", text: "Recovery key: " }), blMark(BLKEY, d.KeyState)), blSetupBad(d) ? h("span", null, h("span", { "class": "dty", text: "Turning on BitLocker: " }), blMark(BLSET, d.SetupState)) : null, fs.map(function (f) { return goLink(f, "See finding " + f.id); })) };
+  return { name: blName(d), say: (now ? str(now.Text).toLowerCase() + ", " : "") + "recovery key " + (has(BLKEY, d.KeyState) ? BLKEY[d.KeyState][1].toLowerCase() : "state not known"), body: body,
+    sub: h("p", { "class": "sdr dtr" }, now ? h("span", null, h("span", { "class": "dty", text: "BitLocker: " }), blNowMark(d)) : null, h("span", null, h("span", { "class": "dty", text: "Recovery key: " }), blMark(BLKEY, d.KeyState)), blSetupBad(d) ? h("span", null, h("span", { "class": "dty", text: "Turning on BitLocker: " }), blMark(BLSET, d.SetupState)) : null, fs.map(function (f) { return goLink(f, "See finding " + f.id); })) };
+}
+/* the policy beside the drive; without the state of the drive, the policy and why it cannot be compared */
+function blPolicy(d, B) {
+  var out = [], c = blCompare(d), pol = arr(B.Policies).filter(isObj), oth = arr(B.PolicyOthers), st = isObj(B.State) ? B.State : null;
+  function name(x) { return td([h("strong", { text: str(x.Label) || "Setting" }), h("span", { "class": "sub" }, blSetting(x.Setting))], "wrap", "Setting"); }
+  function set(x) { return td([str(x.Policy) || "not recorded", x.Source ? h("span", { "class": "sub", text: "Set by " + str(x.Source) + ", not Intune" }) : null], "wrap", "Policy"); }
+  if (!st || !d.Drive) return out;
+  if (!c.length && !pol.length && !oth.length) return out.concat(h("div", { "class": "lbl", text: "Policy and drive" }), emptyEl(factOutOfMode("Settings") ? "The policy settings are not in this report, because it is limited to " + LIM.text + "." : "The package has no BitLocker policy setting to compare with the drive."));
+  out.push(h("div", { "class": "lbl", text: c.length ? "Policy and drive" : "Policy" }));
+  if (c.length) {
+    out.push(tableEl("Policy and drive", ["Setting", "Policy", "This drive", "Result"], c.map(function (x) { return h("tr", null, name(x), set(x), td(x.Drive ? str(x.Drive) : h("span", { "class": "na", text: "not read" }), "wrap", "This drive"), td(blCmpMark(x.Verdict), null, "Result")); }), "blcmp"));
+    if (blDiffers(d).length) out.push(h("p", { "class": "tbl-note", text: "Windows uses these settings when encryption starts. A drive that was encrypted before the policy came, or before it changed, keeps what it had." }));
+  } else if (pol.length) {
+    out.push(tableEl("Policy", ["Setting", "Policy", "Applies to"], pol.map(function (x) { return h("tr", null, name(x), set(x), td(str(x.AppliesTo), "wrap", "Applies to")); }), "blcmp"));
+    out.push(emptyEl(blState(d) ? "None of these settings is about this drive." : st.Evidence !== "NoEvidence" ? "The drive was not there when the drives were read." : str(st.Reason) || "The package does not say how this drive is encrypted, so the policy cannot be compared with it."));
+  }
+  if (oth.length) out.push(h("p", { "class": "tbl-note" }, "Also set, with nothing on a drive to compare: ", oth.map(function (x, i) { return [i ? ", " : "", blSetting(x)]; }), "."));
+  return out;
 }
 function drivesPanel() {
   var title = "Drive encryption and recovery key", B = FX && isObj(FX.BitLocker) ? FX.BitLocker : null;
@@ -6689,13 +6744,19 @@ function drivesPanel() {
   if (!known) body.push(emptyEl("BitLocker event log: " + unrec(B.Evidence) + "."));
   if (B.Evidence === "NoEvidence") body.push(emptyEl((str(B.Reason) || "The BitLocker event log was not read, and the result gives no reason.") + " So the report cannot say whether a recovery key was saved."));
   if (B.Evidence === "Partial" && B.Reason) body.push(noteEl([h("p", { text: str(B.Reason) })], true));
+  var S = isObj(B.State) ? B.State : null, now = BLD.filter(blState), on = now.filter(function (d) { return blState(d).State === "On"; }).length, dif = BLD.reduce(function (n, d) { return n + blDiffers(d).length; }, 0);
+  var cols = { now: now.length > 0, policy: BLD.some(function (d) { return blCompare(d).length > 0; }) };
   if (BLD.length) {
     var d = bad[0], f = d ? blFindings(d)[0] : null;
     if (d) body.push(h("p", { "class": "lead" }, h("strong", { style: "color:var(--ink)", text: blName(d).replace(/:$/, "") + ": " }), blAnswer(d), f ? [" ", goLink(f, "See what to do"), "."] : null, bad.length > 1 ? " " + (bad.length === 2 ? "One more drive has" : bad.length - 1 + " more drives have") + " a problem." : null), stripList("bitLocker", arr(d.Steps).filter(isObj)));
-    else body.push(h("p", { "class": "lead", text: "The log has no open problem." }));
-    body.push(tableEl("Drives", ["Drive", "Recovery key", "Turning on BitLocker", "Error", "Finding"], BLD.map(blRow)));
+    else body.push(h("p", { "class": "lead" }, now.length ? h("strong", { style: "color:var(--ink)", text: now.length === 1 ? blName(now[0]) + ": " + str(blState(now[0]).Text).toLowerCase() + ". " : (on === now.length ? "All " + on : on + " of " + now.length) + " drives are encrypted and protected. " }) : null,
+      log.Read === true ? "The log has no open problem." : null, dif ? (dif === 1 ? " One setting differs" : " " + dif + " settings differ") + " from the policy; select the drive to see " + (dif === 1 ? "it." : "them.") : null));
+    body.push(tableEl("Drives", ["Drive", "Recovery key", cols.now ? "BitLocker" : "Turning on BitLocker", cols.policy ? "Policy" : null, "Error", "Finding"].filter(Boolean), BLD.map(function (d, i) { return blRow(d, i, cols); })));
   } else if (B.Evidence === "Read" || B.Evidence === "Partial") body.push(emptyEl("The log has no event about saving a recovery key, and none about a failure to turn on BitLocker. That does not show that a key was saved: older events may be gone."));
-  if (B.Evidence === "Read" || B.Evidence === "Partial") body.push(h("p", { "class": "tbl-note" }, "From the BitLocker event log", msOf(log.FirstUtc) != null ? [", ", rng(log.FirstUtc, log.LastUtc)] : null, ". It does not say whether a drive is encrypted now. Recovery passwords and key IDs are never shown."));
+  var logRead = B.Evidence === "Read" || B.Evidence === "Partial";
+  if (logRead || now.length) body.push(h("p", { "class": "tbl-note" }, logRead ? ["From the BitLocker event log", msOf(log.FirstUtc) != null ? [", ", rng(log.FirstUtc, log.LastUtc)] : null, ". "] : null,
+    now.length ? ["How the drives are encrypted was read on the device", msOf(S && S.ReadUtc) != null ? [", ", tm(S.ReadUtc)] : null, ". "] : S && S.Reason ? str(S.Reason) + " " : "It does not say whether a drive is encrypted now. ", "Recovery passwords and key IDs are never shown."));
+  if (now.length && S && S.Evidence === "Partial" && S.Reason) body.push(noteEl([h("p", { text: str(S.Reason) })], true));
   arr(B.Problems).forEach(function (p) { body.push(h("p", { "class": "unrec", text: "Problem reading the BitLocker event log: " + probText(p) })); });
   return panel("drives", title, null, body);
 }
@@ -6747,6 +6808,7 @@ function cvModel() {
     if (isObj(FX.Identity)) { var Id = FX.Identity; factC("mgmt", "Join and enrollment (dsregcmd, Enrollments key)", "entra", Id.Evidence === "NoEvidence" ? "missing" : Id.Evidence === "Partial" ? "partly" : evSt(Id.Evidence), Id.Evidence === "Read" ? "Join state and enrollments read." : str(Id.Reason) || "Not read."); }
     if (isObj(FX.LocalAdministrators)) { var Ad2 = FX.LocalAdministrators; factC("adm", "Local administrators, read on the device", "laptop", Ad2.Evidence === "NoEvidence" ? "absent" : Ad2.Evidence === "Partial" ? "partly" : evSt(Ad2.Evidence), Ad2.Evidence === "Read" ? plural(arr(Ad2.Members).length, "member", "members") + " read." : str(Ad2.Reason) || "Not read."); }
     if (isObj(FX.BitLocker)) { var Bl = FX.BitLocker, BlL = isObj(Bl.Log) ? Bl.Log : {}; factC("bl", "BitLocker event log", "laptop", Bl.Evidence === "NoEvidence" ? "missing" : Bl.Evidence === "Partial" ? "partly" : evSt(Bl.Evidence), Bl.Evidence === "Read" ? plural(num(BlL.Records) || 0, "record", "records") + " read." : str(Bl.Reason) || "Not read."); }
+    if (isObj(FX.BitLocker) && isObj(FX.BitLocker.State)) { var Bs = FX.BitLocker.State, bsN = arr(FX.BitLocker.Drives).filter(function (d) { return isObj(d) && isObj(d.State); }).length; factC("bls", "Drive encryption, read on the device", "laptop", Bs.Evidence === "NoEvidence" ? "absent" : Bs.Evidence === "Partial" ? "partly" : evSt(Bs.Evidence), Bs.Evidence === "Read" ? plural(bsN, "drive", "drives") + " read." : str(Bs.Reason) || "Not read."); }
     if (isObj(FX.DeliveryOptimization)) { var Do = FX.DeliveryOptimization; factC("do", "Delivery Optimization cmdlets", "cloud", Do.Evidence === "NoEvidence" ? "absent" : Do.Evidence === "Partial" ? "partly" : evSt(Do.Evidence), Do.Evidence === "Read" ? "Configuration, traffic, cache and log read." : arr(Do.NotRead).length ? plural(arr(Do.NotRead).length, "cmdlet", "cmdlets") + " could not be read." : "What the cmdlets report is not in the package.", arr(Do.NotRead).filter(isObj).map(function (p) { return str(p.Cmdlet) || str(p.Part); })); }
   }
   var L = [];
@@ -6771,6 +6833,7 @@ function cvModel() {
     if (has(fx, "entra")) factA("Microsoft Entra ID sign-in and registration", "entra", ["entra"], "The Microsoft Entra ID table on the Identity page.");
     if (has(fx, "mgmt")) factA("Join and enrollment", "entra", ["mgmt"], "The path and the MDM addresses on the Identity page.");
     if (has(fx, "adm")) factA("Local administrators", "laptop", ["adm"], "The members of the group on the Identity page.");
+    if (has(fx, "bls")) factA("Drive encryption now", "laptop", ["bls"], "The drives and the policy on the Security page.");
     if (has(fx, "bl")) factA("Drive encryption and recovery key", "laptop", ["bl"], "The table on the Security page.");
     factA("Network reachability", "globe", ["ep"].concat(arr(FX.Collection && FX.Collection.Collections).length ? ["zip"] : []), "The network map and timeline on the Network page.");
     factA("Network adapters", "net", ["ip"], "The adapter table on the Network page.");

@@ -250,8 +250,9 @@ function Get-ITFactFindingState {
         A BitLocker finding (Category BitLocker), from Facts.BitLocker: a recovery key that was not saved is stillPresent when
         the whole log was read, because Windows logs a success there too and none follows; cannotTell when the log was read only
         in part. A failure to turn BitLocker on is stillPresent when it repeats and the last one is within one period of the end
-        of the evidence (Measure-ITRepeat); anything else is cannotTell, because no documented event says that a drive was
-        encrypted.
+        of the evidence (Measure-ITRepeat). When the package says how the drive was at collection, that decides: recovered when it was
+        encrypted and protected, stillPresent when it was not encrypted. Anything else is cannotTell, because no documented event
+        says that a drive was encrypted.
         An Identity finding (Category Identity), from Facts.Identity, is one snapshot at collection: stillPresent, or
         cannotTell when the device joined so shortly before that enrollment may not have finished.
         A finding about a local administrator (Category LocalAdministrators), from Facts.LocalAdministrators, is one snapshot
@@ -449,6 +450,10 @@ function Get-ITFactFindingState {
             if ([string](Get-ITPropertyValue $bitlocker 'Evidence') -ne 'Read') { return & $state 'cannotTell' "The last recorded attempt$(& $at $last) failed, but the log was read only in part, so a later success may be missing." }
             return & $state 'stillPresent' "The last recorded attempt$(& $at $last) failed. Windows logs a success too (event 845), and none follows up to the end of the log."
         }
+        $protected = Get-ITPropertyValue $failure 'Protected'
+        $read = Get-ITPropertyValue $failure 'ReadUtc'
+        if ($protected -eq $true) { return & $state 'recovered' "$(if ($key -like '[?]|*') { 'Every drive of the device' } else { 'The drive' }) was encrypted and protected when it was read$(& $at $read), after the last failure$(& $at $last)." }
+        if ($protected -eq $false) { return & $state 'stillPresent' "The drive was not encrypted when it was read$(& $at $read), after the last failure$(& $at $last)." }
         if ((Get-ITPropertyValue $failure 'Further') -eq $true) { return & $state 'cannotTell' "A recovery key was saved later$(& $at (Get-ITPropertyValue $failure 'SavedUtc')), so the setup of BitLocker went further after this. No event says whether the drive was then encrypted." }
         if ((Get-ITPropertyValue $failure 'Ongoing') -eq $true) { return & $state 'stillPresent' "It failed again about every $([Math]::Max(1, [int](Get-ITPropertyValue $failure 'EveryMinutes'))) minutes, and the last one$(& $at $last) is within that time of the end of the evidence." }
         return & $state 'cannotTell' "$(if ($last -is [datetime]) { "The last one is$(& $at $last)." } else { 'It is logged without a time.' }) No event says whether the drive was encrypted after that."

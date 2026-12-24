@@ -1,6 +1,6 @@
 @{
     RootModule           = 'IntuneTroubleshooter.psm1'
-    ModuleVersion        = '1.0.0'
+    ModuleVersion        = '1.0.1'
     GUID                 = 'd44d10ef-de75-4c5c-b86c-4fbd7bf21b02'
     Author               = 'Maurice Daly'
     Copyright            = '(c) 2026 Maurice Daly. All rights reserved.'
@@ -18,7 +18,7 @@
             LicenseUri   = 'https://polyformproject.org/licenses/shield/1.0.0'
             ProjectUri   = 'https://github.com/maurice-daly/IntuneTroubleshooter'
             IconUri      = 'https://raw.githubusercontent.com/maurice-daly/IntuneTroubleshooter/main/assets/logo-128.png'
-            ReleaseNotes = 'First release. New since 0.1.0-preview1, which held Get-IntuneDiagnosticSummary only: New-IntuneDiagnosticPackage collects the items of Intune''s Collect diagnostics on the device itself, in the same layout, tests the Microsoft endpoints, makes sure the IME logs name the apps, analyses it all and opens the report, with its phases and problems in colour and the run time at the end. Invoke-IntuneTroubleshooter analyses a package and returns one versioned result: findings with evidence, issue maps, every app and script deployment with its outcome, coverage and limits, and the device facts; with -ReportPath and -PdfPath it writes the HTML and PDF report, which Export-IntuneTroubleshooterReport also writes from a saved result.'
+            ReleaseNotes = 'New in 1.0.1: a Security page with BitLocker findings, how each drive is encrypted now, and how that compares with the BitLocker policy from Intune; an Identity page with findings about the MDM addresses; who is a local administrator, with a finding for an unexpected one and what Intune was running when it was made; and one detail pop-up in the report for apps, scripts and settings. New-IntuneDiagnosticPackage now also reads the local administrators and how BitLocker protects the drives, read only, and never a password or a recovery key.'
         }
     }
 }

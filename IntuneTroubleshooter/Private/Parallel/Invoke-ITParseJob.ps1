@@ -19,6 +19,7 @@ function Invoke-ITParseJob {
             'Connectivity' { Read-ITConnectivityCheck @arguments }
             'DeliveryOptimization' { Read-ITDeliveryOptimization @arguments }
             'Administrators' { Read-ITAdministratorRecord @arguments }
+            'BitLockerState' { Read-ITBitLockerRecord @arguments }
             'Json' { Read-ITJsonFile @arguments }
             'Xml' { Read-ITXmlFile @arguments }
             'Text' { Read-ITTextDocument @arguments }
@@ -63,7 +64,7 @@ function Invoke-ITParallel {
     }
     else {
         $names = 'Invoke-ITParseJob', 'Read-ITCmTraceLog', 'Read-ITEventLogFile', 'Read-ITRegistryFile', 'Read-ITRegistrySnapshot',
-        'Read-ITNetworkSnapshot', 'Read-ITConnectivityCheck', 'Read-ITDeliveryOptimization', 'Read-ITAdministratorRecord', 'Resolve-ITCapturedUtc', 'Format-ITFoundValue',
+        'Read-ITNetworkSnapshot', 'Read-ITConnectivityCheck', 'Read-ITDeliveryOptimization', 'Read-ITAdministratorRecord', 'Read-ITBitLockerRecord', 'Resolve-ITCapturedUtc', 'Format-ITFoundValue',
         'Read-ITJsonFile', 'Read-ITXmlFile', 'Read-ITTextDocument', 'Read-ITCommandFile', 'ConvertFrom-ITDsregcmd',
         'ConvertFrom-ITWinHttpProxy', 'ConvertTo-ITUtcValue', 'Get-ITPropertyValue', 'Get-ITTextEncoding', 'Read-ITTextFile',
         'ConvertFrom-ITXml', 'ConvertFrom-ITJson', 'ConvertFrom-ITJsonNumber', 'ConvertFrom-ITJsonDate', 'Get-ITJsonArray'

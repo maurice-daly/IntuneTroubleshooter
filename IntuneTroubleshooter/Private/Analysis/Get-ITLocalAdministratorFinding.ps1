@@ -8,6 +8,9 @@ function Get-ITLocalAdministratorFinding {
         phases (Get-ITSetupPhase) and the runs of apps and scripts known. It fills When, WhenText and Running of
         Facts.LocalAdministrators.Members, and Setup (Finished, InProgress or Unknown).
 
+        Running holds only what was installing or executing at that moment (Get-ITActiveRun), not what Intune checked
+        then, and nothing when the Security log names another account than SYSTEM as the one that made it.
+
         That something ran when the account was made is a link by time only, so the cause is Possible. That the account is a
         member is Confirmed; that it is not the LAPS account is as sure as the LAPS policy makes it, so the finding is High
         confidence when the LAPS account was recognised by a name pattern.
@@ -62,10 +65,11 @@ function Get-ITLocalAdministratorFinding {
 
         if ($member.Assessment -ne 'Unexpected') { continue }
         # What Intune ran at that time. The events are written to the second.
-        if ($points.Count) {
+        $bySystem = $(if ($verb -eq 'created') { $member.CreatedBySystem } else { $member.AddedBySystem })
+        if ($points.Count -and -not ($by -and $bySystem -eq $false)) {
             $member.Running = [object[]]@(foreach ($instance in $Instances) {
-                    foreach ($run in @(Get-ITPropertyList $instance 'Results')) {
-                        if ($null -eq $run -or $run.StartUtc -isnot [datetime] -or $run.EndUtc -isnot [datetime] -or $run.StartUtc.AddSeconds(-2) -gt $points[-1] -or $run.EndUtc.AddSeconds(2) -lt $points[0]) { continue }
+                    foreach ($run in @(Get-ITActiveRun -Instance $instance -Patterns $catalog.runs)) {
+                        if ($run.StartUtc.AddSeconds(-2) -gt $points[-1] -or $run.EndUtc.AddSeconds(2) -lt $points[0]) { continue }
                         [pscustomobject]@{ Flow = [string]$instance.Flow.Id; Key = [string]$instance.Key; Subject = [string]$instance.Label; StartUtc = $run.StartUtc; EndUtc = $run.EndUtc }
                         break
                     }
@@ -78,10 +82,16 @@ function Get-ITLocalAdministratorFinding {
         $summary = "The local account $shown is an administrator on this device, and nothing in this package explains why: it is not the built-in account, Windows LAPS does not manage it, and no policy adds it. $state $($member.WhenText)$(if ($laps.Detail) { " $($laps.Detail)" })"
         $cause = $null
         if ($member.Running.Count) {
-            $names = @($member.Running | Select-Object -First 3 | ForEach-Object { $_.Subject })
-            $cause = "$($names -join '; ')$(if ($member.Running.Count -gt 3) { " and $($member.Running.Count - 3) more" }) from Intune ran at the time it was $verb. This is a link by time only, not proof."
+            # A subject is 'Name (ID)', or the ID alone: the logs do not name scripts.
+            $names = @($member.Running | Select-Object -First 3 | ForEach-Object {
+                    $kind = [string](Get-ITPropertyValue $catalog.runKinds $_.Flow)
+                    if ($_.Subject -match '^(.+?) \([0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\)$') { "the $kind $($Matches[1])" }
+                    elseif ($_.Subject -match '^\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?$') { "the $kind with the ID $($_.Subject)" }
+                    else { "the $kind $($_.Subject)" }
+                })
+            $cause = "Intune was running this at the time it was ${verb}: $($names -join '; ')$(if ($member.Running.Count -gt 3) { "; and $($member.Running.Count - 3) more" }). This is a link by time only, not proof."
         }
-        elseif ($(if ($verb -eq 'created') { $member.CreatedBySystem } else { $member.AddedBySystem })) { $cause = 'The SYSTEM account made it. Intune runs apps and scripts as SYSTEM, and so do installers and Windows itself.' }
+        elseif ($bySystem) { $cause = 'The SYSTEM account made it. Intune runs apps and scripts as SYSTEM, and so do installers and Windows itself.' }
         $file = [string]$Administrators.Source
         $evidence = @(
             New-ITAutopilotEvidence -SourceFile $file -Record $null -Excerpt "Member of $($Administrators.Group): $shown ($($member.Sid)); $(if ($member.Enabled -eq $false) { 'disabled' } elseif ($member.Enabled) { 'enabled' } else { 'enabled or not: not known' })"
@@ -113,5 +123,48 @@ function Get-ITLocalAdministratorFinding {
             Problem         = New-ITFindingProblem ([string]$rule.title) ([string]$rule.many)
             ErrorCode       = $null
         }
+    }
+}
+
+function Get-ITActiveRun {
+    <#
+    .SYNOPSIS
+        When an app or script was really installing or executing, per attempt: from the first to the last log record of the
+        run itself.
+    .DESCRIPTION
+        An attempt (Measure-ITFlowAttempt) is longer than that. It starts with the policy, the detection or the schedule
+        checks and ends with the report to Intune, so an attempt of a remediation that runs once a day covers the whole
+        day. The patterns that belong to a run are data (runs in LocalAdministrators.json). An attempt without one of them
+        ran nothing and gives nothing. A detection script logs only its end, so a remediation starts at the record that
+        opened the attempt; a run whose end is not in the log lasts to the end of the attempt.
+    .OUTPUTS
+        Objects with StartUtc and EndUtc.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] $Instance, [Parameter(Mandatory)] $Patterns)
+    $set = Get-ITPropertyValue $Patterns ([string]$Instance.Flow.Id)
+    if ($null -eq $set) { return }
+    foreach ($result in @(Get-ITPropertyList $Instance 'Results')) {
+        if ($null -eq $result) { continue }
+        $times = [System.Collections.Generic.List[datetime]]::new()
+        $last = $null
+        foreach ($step in $result.Steps) {
+            foreach ($hit in $step.Hits) {
+                $match = $hit.Item.M
+                if ($match.PatternId -notin $set.records -or $match.TimeUtc -isnot [datetime]) { continue }
+                $times.Add($match.TimeUtc)
+                if ($null -eq $last -or $match.TimeUtc -ge $last.TimeUtc) { $last = [pscustomobject]@{ TimeUtc = $match.TimeUtc; State = [string]$hit.Rule.State } }
+            }
+        }
+        if ($times.Count -eq 0) { continue }
+        $opens = [string](Get-ITPropertyValue $set 'opens')
+        if ($opens) {
+            $attempt = Find-ITItemById -List $Instance.Attempts -Value $result.Index -Property 'Index'
+            if ($null -ne $attempt) { foreach ($item in $attempt.Items) { if ($item.M.PatternId -eq $opens -and $item.M.TimeUtc -is [datetime]) { $times.Add($item.M.TimeUtc) } } }
+        }
+        if ($last.State -eq 'inProgress' -and $result.EndUtc -is [datetime]) { $times.Add($result.EndUtc) }
+        $times.Sort()
+        [pscustomobject]@{ StartUtc = $times[0]; EndUtc = $times[$times.Count - 1] }
     }
 }

@@ -227,6 +227,13 @@ function Invoke-ITAnalysis {
     }
     $timings['FactsMs'] = $clock.ElapsedMilliseconds
 
+    # The phases of Windows setup: the local administrators are placed beside them, and they go into the Autopilot view.
+    $setupPhases = $null
+    if ($flowIds -contains 'autopilotEsp' -or $flowIds -contains 'autopilotDevicePreparation') {
+        try { $setupPhases = Get-ITSetupPhase -Context $context -HasFlow (@(@($instancesByFlow['autopilotEsp']) + @($instancesByFlow['autopilotDevicePreparation']) | Where-Object { $null -ne $_ }).Count -gt 0) }
+        catch { $limits.Add("How long the setup phases took could not be worked out: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)") }
+    }
+
     # A failure that only the collector's registry snapshots show (Get-ITStateHistoryFinding): it can be told only here,
     # where the flows' findings and instances are known.
     if ($null -ne $facts) {
@@ -236,6 +243,15 @@ function Invoke-ITAnalysis {
             if ($historyFindings.Count) { $facts.Findings = [object[]]@(@($facts.Findings) + $historyFindings) }
         }
         catch { $limits.Add("Failures that only the Autopilot collector saw could not be looked for: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_)). They are still in Facts.StateHistory.") }
+        # Local administrators nothing explains (Get-ITLocalAdministratorFinding), beside setup and what Intune ran then.
+        if ($null -ne (Get-ITPropertyValue $facts 'LocalAdministrators')) {
+            try {
+                $ran = @(foreach ($flowId in 'win32App', 'lobApp', 'platformScript', 'remediation') { if ($instancesByFlow.Contains($flowId)) { foreach ($instance in $instancesByFlow[$flowId]) { if ($null -ne $instance) { $instance } } } })
+                $administratorFindings = @(Get-ITLocalAdministratorFinding -Administrators $facts.LocalAdministrators -Setup $setupPhases -Instances $ran)
+                if ($administratorFindings.Count) { $facts.Findings = [object[]]@(@($facts.Findings) + $administratorFindings) }
+            }
+            catch { $limits.Add("The findings about local administrators could not be made: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_)). The members are still in Facts.LocalAdministrators.") }
+        }
         # The app content the IME log says came through Delivery Optimization, with the names the apps have by now.
         if ($null -ne $facts.DeliveryOptimization) {
             try {
@@ -325,11 +341,6 @@ function Invoke-ITAnalysis {
     $applications = $applications.ToArray()
     $scripts = $scripts.ToArray()
     $updates = $updates.ToArray()
-    $setupPhases = $null
-    if ($flowIds -contains 'autopilotEsp' -or $flowIds -contains 'autopilotDevicePreparation') {
-        try { $setupPhases = Get-ITSetupPhase -Context $context -HasFlow (@(@($instancesByFlow['autopilotEsp']) + @($instancesByFlow['autopilotDevicePreparation']) | Where-Object { $null -ne $_ }).Count -gt 0) }
-        catch { $limits.Add("How long the setup phases took could not be worked out: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)") }
-    }
     $autopilot = [pscustomobject]@{
         PSTypeName        = 'IntuneTroubleshooter.AutopilotView'
         Included          = $purpose.Autopilot

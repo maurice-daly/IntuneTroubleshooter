@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.12.19",
+  "version": "2026.12.23",
   "description": "How the applied settings view (docs/design/SettingsView.md) reads MDMDiagReport.xml, the Admin event log of the MDM provider and Intune's node cache. Every value here was observed in the twenty real packages or is quoted from the page named beside it; marks follow SettingsView.md. An enrollment type, companion, scope or event layout not listed is reported as unrecognised with what was found.",
   "sources": {
     "report": "Xml:MDMDiagReport",
@@ -56,7 +56,27 @@
   "hresults": {
     "0x80070002": {"name": "ERROR_FILE_NOT_FOUND", "text": "The system cannot find the file specified.", "url": "https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-"},
     "0x80070005": {"name": "ERROR_ACCESS_DENIED", "text": "Access is denied.", "url": "https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-"},
-    "0x80070032": {"name": "ERROR_NOT_SUPPORTED", "text": "The request is not supported.", "url": "https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-"}
+    "0x80070032": {"name": "ERROR_NOT_SUPPORTED", "text": "The request is not supported.", "url": "https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-"},
+    "0x8028400f": {"name": "TBS_E_TPM_NOT_FOUND", "text": "A compatible Trusted Platform Module (TPM) could not be found on this computer.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310018": {"name": "FVE_E_TPM_NOT_OWNED", "text": "The TPM must be initialized before BitLocker can use it.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310020": {"name": "FVE_E_OS_NOT_PROTECTED", "text": "The operating system drive is not protected by BitLocker.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310030": {"name": "FVE_E_BOOTABLE_CDDVD", "text": "BitLocker found bootable media (a CD or DVD) in the computer.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x8031003f": {"name": "FVE_E_TPM_DISABLED", "text": "The TPM is disabled. It must be enabled and initialized before BitLocker can use it.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310048": {"name": "FVE_E_FIRMWARE_TYPE_NOT_SUPPORTED", "text": "BitLocker cannot be turned on for the operating system drive with this firmware. Microsoft gives legacy BIOS mode as the reason: silent encryption needs UEFI.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310059": {"name": "FVE_E_VOLUME_HANDLE_OPEN", "text": "BitLocker is already working on this drive.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x8031005b": {"name": "FVE_E_INVALID_STARTUP_OPTIONS", "text": "The policy settings for BitLocker's startup options are in conflict and cannot be applied.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x8031005c": {"name": "FVE_E_POLICY_RECOVERY_PASSWORD_NOT_ALLOWED", "text": "Policy does not permit a recovery password.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310061": {"name": "FVE_E_POLICY_STARTUP_PIN_REQUIRED", "text": "Policy requires a PIN at startup.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310063": {"name": "FVE_E_POLICY_STARTUP_KEY_REQUIRED", "text": "Policy requires a startup key.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310065": {"name": "FVE_E_POLICY_STARTUP_PIN_KEY_REQUIRED", "text": "Policy requires a startup key and PIN.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310087": {"name": "FVE_E_POLICY_CONFLICT_RO_AND_STARTUP_KEY_REQUIRED", "text": "Policy settings conflict: a USB startup key cannot be required while writing to drives without BitLocker is denied.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310088": {"name": "FVE_E_CONV_RECOVERY_FAILED", "text": "Policy settings for the recovery options of operating system drives conflict: saving the key cannot be required when recovery passwords are not permitted.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310090": {"name": "FVE_E_POLICY_CONFLICT_OSV_RP_OFF_ADB_ON", "text": "Policy settings for the recovery options of operating system drives conflict: saving the key cannot be required when recovery passwords are not permitted.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x80310091": {"name": "FVE_E_POLICY_CONFLICT_FDV_RP_OFF_ADB_ON", "text": "Policy settings for the recovery options of fixed data drives conflict: saving the key cannot be required when recovery passwords are not permitted.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x803100c5": {"name": "FVE_E_DE_FIXED_DATA_NOT_SUPPORTED", "text": "This PC cannot support device encryption because it has fixed data drives that are not encrypted.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x803100c6": {"name": "FVE_E_DE_HARDWARE_NOT_COMPLIANT", "text": "This PC does not meet the hardware requirements for device encryption.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x803100c7": {"name": "FVE_E_DE_WINRE_NOT_CONFIGURED", "text": "This PC cannot support device encryption because the Windows Recovery Environment (WinRE) is not properly configured.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"},
+    "0x803100c9": {"name": "FVE_E_DE_OS_VOLUME_NOT_PROTECTED", "text": "This PC is not provisioned to support device encryption.", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6"}
   },
   "userRights": {
     "area": "UserRights",

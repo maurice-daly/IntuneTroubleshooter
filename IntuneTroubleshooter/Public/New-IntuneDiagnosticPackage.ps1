@@ -44,6 +44,13 @@ function New-IntuneDiagnosticPackage {
         source, its cache and the errors in its log. Intune's collection has none of this. Of a download address only the
         server's name is kept. It takes a few seconds, with a limit of 60.
 
+        Who is an administrator on this device is read (read-only) into
+        IntuneTroubleshooter-LocalCollection/administrators.json: the members of the local Administrators group, the local
+        accounts (name, SID, disabled or not), the settings of the Windows LAPS policy that say which account it manages,
+        the last event of the LAPS log about it (10020), and the policies that set the group's members. In an elevated session
+        also two events of the Security log, and nothing else of that log: an account was created (4720) and an account was
+        added to this group (4732), with when and by whom. No password is read. The report shows these account names.
+
         The collection runs as the signed-in account, not as SYSTEM as Intune's does. These outputs differ from Intune's:
         certutil -store -user my lists this account's certificates (run with -silent, so a key that would ask this
         account for a PIN or gesture fails its test instead of waiting); dsregcmd /status shows this account's user state;
@@ -342,7 +349,7 @@ function New-IntuneDiagnosticPackage {
     $what = "Run $($plan.Run.Count) of the $($items.Count) items of Intune's Collect diagnostics on this device as $($account.Account)$(if ($account.Elevated) { ' (elevated)' } else { ' (not elevated)' })" +
         $(if ($changes.Count) { " ($(($changes | ForEach-Object { "item $($_.Number) with the arguments -$($_.Switches -join ' -') set$(if ($_.Switches.Count -eq 1) { 's' })" }) -join ', '), which change this device; see the help of $(if ($changeSwitches.Count -eq 1) { 'that switch' } else { 'those switches' }))" } else { '' }) +
         $(if (-not $SkipAppNameRefresh -and $account.Elevated) { ', restart the Intune Management Extension if its logs hold no app list (so the report can name the apps)' } else { '' }) +
-        ', read the device details from WMI and what Delivery Optimization reports' +
+        ', read the device details from WMI, what Delivery Optimization reports and who is a local administrator' +
         $(if (-not $SkipEndpointTest) { ', test the Microsoft endpoints' } else { '' }) +
         $(if ($keep) { ", keep the package in '$outputFolder'" } else { ', keep no package' }) +
         $(if ($reports) { ", analyse it (mode $($chosenMode.Text)) and write the report to '$reportFolder'" } else { '' })
@@ -525,6 +532,27 @@ function New-IntuneDiagnosticPackage {
             Write-Warning $delivery.reason
         }
 
+        # Who is a local administrator (Get-ITLocalAdministrator), with the same handling of a part that fails.
+        Write-Progress -Activity 'Collecting diagnostics on this device' -Status 'Reading the local administrators' -PercentComplete 98
+        $administrators = [ordered]@{ written = $false; file = $null; summary = $null; reason = $null; errors = @() }
+        try {
+            $administratorRead = Get-ITLocalAdministrator
+            $administrators.summary = $administratorRead.Summary
+            $administrators.errors = @($administratorRead.Errors)
+            foreach ($failed in $administratorRead.Errors) { Write-Warning "The local administrators' part '$($failed.part)' could not be read: $($failed.message)$(if ($failed.part -eq 'accountEvents' -and -not $account.Elevated) { ' The Security log needs an elevated session.' })" }
+            Write-ITLocalRecord -Path (Join-Path $recordFolder 'administrators.json') -Record $administratorRead.Document
+            $administrators.written = $true
+            $administrators.file = 'administrators.json'
+            Write-ITStatus "  Local administrators: $($administratorRead.Summary)"
+        }
+        catch {
+            $administrators.reason = "administrators.json could not be written: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+            $partial = Join-Path $recordFolder 'administrators.json'
+            try { if ([System.IO.File]::Exists($partial)) { [System.IO.File]::Delete($partial) } }
+            catch { $administrators.reason += " The part written could not be removed: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" }
+            Write-Warning $administrators.reason
+        }
+
         $endpoint = [ordered]@{ ran = $false; file = $null; summary = $null; reason = $null; notes = @() }
         if ($SkipEndpointTest) { $endpoint.reason = '-SkipEndpointTest was used.'; Write-ITStatus 'Collection 4 of 6: the endpoint test is skipped (-SkipEndpointTest).' -Kind Phase }
         else {
@@ -585,6 +613,7 @@ function New-IntuneDiagnosticPackage {
             options       = [ordered]@{ skipEndpointTest = [bool]$SkipEndpointTest; includeDism = [bool]$IncludeDism; includeMsInfo = [bool]$IncludeMsInfo; includeEnergyReport = [bool]$IncludeEnergyReport; includePing = [bool]$IncludePing; includeAutopilot = [bool]$IncludeAutopilot; includeTpm = [bool]$IncludeTpm; skipAppNameRefresh = [bool]$SkipAppNameRefresh; keepFolder = [bool]$KeepFolder; zip = [bool]$Zip }
             deviceInfo    = $deviceInfo
             deliveryOptimization = $delivery
+            localAdministrators = $administrators
             appNames      = $appNames
             endpointTest  = $endpoint
             items         = $outcomes.ToArray()

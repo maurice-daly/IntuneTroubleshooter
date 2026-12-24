@@ -2,9 +2,11 @@ function Merge-ITFactFinding {
     <#
     .SYNOPSIS
         Joins the fact findings (Facts.Findings: settings that failed or were not applied, services disabled or not
-        running, the Autopilot registration's tenant and TPM, sign-ins and joins Microsoft Entra ID did not accept, failures
-        only the Autopilot collector saw) to the analysis findings, each with a state from its own evidence, and folds a setting's fact finding
-        into the policy flow's finding for the same setting when the evidence ties the two (owner decision of
+        running, the Autopilot registration's tenant and TPM, sign-ins and joins Microsoft Entra ID did not accept,
+        BitLocker recovery keys that were not saved and drives it could not be turned on for, a joined device that is not
+        enrolled in Intune or has a wrong MDM address, local administrators nothing explains, failures only the Autopilot
+        collector saw) to the analysis findings, each with a state from its own evidence, and folds a setting's fact
+        finding into the policy flow's finding for the same setting when the evidence ties the two (owner decision of
         20 December 2026, docs/adr/0022-analysis-engine.md, Fact findings).
     .DESCRIPTION
         State: Get-ITFactFindingState, in the flows' vocabulary (stillPresent, recovered, cannotTell), from the evidence
@@ -245,6 +247,15 @@ function Get-ITFactFindingState {
         when it is not joined. A sign-in or token error is stillPresent when it repeats and the last one is within one period
         of the end of the evidence (Measure-ITRepeat); anything else is cannotTell, because a sign-in that succeeds is not
         logged there.
+        A BitLocker finding (Category BitLocker), from Facts.BitLocker: a recovery key that was not saved is stillPresent when
+        the whole log was read, because Windows logs a success there too and none follows; cannotTell when the log was read only
+        in part. A failure to turn BitLocker on is stillPresent when it repeats and the last one is within one period of the end
+        of the evidence (Measure-ITRepeat); anything else is cannotTell, because no documented event says that a drive was
+        encrypted.
+        An Identity finding (Category Identity), from Facts.Identity, is one snapshot at collection: stillPresent, or
+        cannotTell when the device joined so shortly before that enrollment may not have finished.
+        A finding about a local administrator (Category LocalAdministrators), from Facts.LocalAdministrators, is one snapshot
+        too: stillPresent, or cannotTell while Windows setup was not finished, when policies can still be on their way.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Fact, [AllowNull()] $Facts, $EvidenceEndUtc)
@@ -426,7 +437,44 @@ function Get-ITFactFindingState {
         }
         return & $state 'cannotTell' "The last one is$(& $at $last). $silent"
     }
-    New-ITFactState -State 'cannotTell' -Why "The fact finding's category '$(Format-ITFoundValue $category)' is not one this module version gives a state (Configuration, Services, Autopilot, StateHistory, Entra)." -Unrecognised @(& $unknown 'Category' $category)
+    if ($category -eq 'BitLocker') {
+        $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
+        $bitlocker = Get-ITPropertyValue $Facts 'BitLocker'
+        $failure = $null
+        foreach ($drive in @(Get-ITPropertyList $bitlocker 'Drives')) { foreach ($entry in @(Get-ITPropertyList $drive 'Failures')) { if ($null -ne $entry -and $key -and [string](Get-ITPropertyValue $entry 'Key') -eq $key) { $failure = $entry } } }
+        if ($null -eq $failure) { return New-ITFactState -State 'cannotTell' -Why "The BitLocker facts have no failure '$(Format-ITFoundValue $key)', so the finding's state cannot be told." -Unrecognised @(& $unknown 'InstanceKey' $key) }
+        $last = Get-ITPropertyValue $failure 'LastUtc'
+        $state = { param([string] $State, [string] $Why) New-ITFactState -State $State -Why $Why -FirstSeenUtc (Get-ITPropertyValue $failure 'FirstUtc') -LastSeenUtc $last -Occurrences (Get-ITPropertyValue $failure 'Count') }
+        if ($key -like '*|key') {
+            if ([string](Get-ITPropertyValue $bitlocker 'Evidence') -ne 'Read') { return & $state 'cannotTell' "The last recorded attempt$(& $at $last) failed, but the log was read only in part, so a later success may be missing." }
+            return & $state 'stillPresent' "The last recorded attempt$(& $at $last) failed. Windows logs a success too (event 845), and none follows up to the end of the log."
+        }
+        if ((Get-ITPropertyValue $failure 'Further') -eq $true) { return & $state 'cannotTell' "A recovery key was saved later$(& $at (Get-ITPropertyValue $failure 'SavedUtc')), so the setup of BitLocker went further after this. No event says whether the drive was then encrypted." }
+        if ((Get-ITPropertyValue $failure 'Ongoing') -eq $true) { return & $state 'stillPresent' "It failed again about every $([Math]::Max(1, [int](Get-ITPropertyValue $failure 'EveryMinutes'))) minutes, and the last one$(& $at $last) is within that time of the end of the evidence." }
+        return & $state 'cannotTell' "$(if ($last -is [datetime]) { "The last one is$(& $at $last)." } else { 'It is logged without a time.' }) No event says whether the drive was encrypted after that."
+    }
+    if ($category -eq 'Identity') {
+        $identity = Get-ITPropertyValue $Facts 'Identity'
+        $enrollment = [string](Get-ITPropertyValue (Get-ITPropertyValue $identity 'Enrollment') 'State')
+        $state = { param([string] $State, [string] $Why, [object[]] $Values = @()) New-ITFactState -State $State -Why $Why -FirstSeenUtc $null -LastSeenUtc $null -Occurrences 1 -Unrecognised $Values }
+        $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
+        if ($null -eq $identity -or $key -notin 'enrollment|none', 'enrollment|address') { return & $state 'cannotTell' "The identity facts have nothing for '$(Format-ITFoundValue $key)', so the finding's state cannot be told." @(& $unknown 'InstanceKey' $key) }
+        $soon = $(try { Test-ITIdentityJustJoined -Identity $identity -Catalog (Get-ITFactCatalog -Name Identity) } catch { $false })
+        if ($enrollment -eq 'None' -and $soon) { return & $state 'cannotTell' "The device joined$(& $at (Get-ITPropertyValue (Get-ITPropertyValue $identity 'Join') 'LastJoinUtc')), shortly before the collection, so enrollment may not have finished." }
+        $what = $(if ($key -eq 'enrollment|none') { 'the device was joined, had no enrollment in Intune, and dsregcmd /status showed no MDM address' } else { "dsregcmd /status showed an address that is not Intune's$(if ($enrollment -eq 'None') { ', and the device had no enrollment in Intune' })" })
+        return & $state 'stillPresent' "At collection, $what. It is one snapshot, so a change made in the tenant since then may not show here."
+    }
+    if ($category -eq 'LocalAdministrators') {
+        $administrators = Get-ITPropertyValue $Facts 'LocalAdministrators'
+        $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
+        $member = @(foreach ($entry in (Get-ITPropertyList $administrators 'Members')) { if ($key -and [string](Get-ITPropertyValue $entry 'Sid') -eq $key) { $entry } })
+        if ($member.Count -eq 0) { return New-ITFactState -State 'cannotTell' -Why "The facts have no local administrator '$(Format-ITFoundValue $key)', so the finding's state cannot be told." -Unrecognised @(& $unknown 'InstanceKey' $key) }
+        $first = $(if ($member[0].AddedUtc -is [datetime]) { $member[0].AddedUtc } else { $member[0].CreatedUtc })
+        $read = Get-ITPropertyValue $administrators 'CapturedUtc'
+        if ([string](Get-ITPropertyValue $administrators 'Setup') -eq 'InProgress') { return New-ITFactState -State 'cannotTell' -Why "The account was an administrator when the list was read$(& $at $read), but Windows setup was not finished, so a policy or Windows LAPS may still explain it." -FirstSeenUtc $first -LastSeenUtc $read -Occurrences 1 }
+        return New-ITFactState -State 'stillPresent' -Why "The account was an administrator when the list was read$(& $at $read)." -FirstSeenUtc $first -LastSeenUtc $read -Occurrences 1
+    }
+    New-ITFactState -State 'cannotTell' -Why "The fact finding's category '$(Format-ITFoundValue $category)' is not one this module version gives a state (Configuration, Services, Autopilot, StateHistory, Entra, BitLocker, Identity, LocalAdministrators)." -Unrecognised @(& $unknown 'Category' $category)
 }
 
 function ConvertTo-ITFactEvidence {
@@ -481,11 +529,13 @@ function ConvertTo-ITFactCause {
     <#
     .SYNOPSIS
         A fact finding's causes as likely causes: a setting's documented causes one by one, else the finding's Cause.
-        Each keeps the finding's confidence, as the report showed it before, and says in Basis how it is known.
+        Each keeps the finding's confidence, as the report showed it before, and says in Basis how it is known. A finding
+        whose cause is less certain than what it says has CauseConfidence.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Fact)
-    $confidence = [string](Get-ITPropertyValue $Fact 'Confidence')
+    $confidence = [string](Get-ITPropertyValue $Fact 'CauseConfidence')
+    if (-not $confidence) { $confidence = [string](Get-ITPropertyValue $Fact 'Confidence') }
     $basisOf = {
         param($Mark)
         switch ([string]$Mark) {

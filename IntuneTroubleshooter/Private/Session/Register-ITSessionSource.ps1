@@ -192,9 +192,9 @@ function Register-ITSessionSource {
         IntuneTroubleshooter-LocalCollection/connectivity/: that is the source Local:Connectivity, kept apart from
         Supplement:Connectivity because it ran as the signed-in account, not as SYSTEM. Its device details read from
         WMI, IntuneTroubleshooter-LocalCollection/device.json, are the source Local:DeviceInfo, and what Windows'
-        Delivery Optimization cmdlets reported, delivery-optimization.json beside it, is Local:DeliveryOptimization. Each
-        is absent in a package from Intune, and in a local package written before it was added (19 and 21 December 2026)
-        or whose file was not written.
+        Delivery Optimization cmdlets reported, delivery-optimization.json beside it, is Local:DeliveryOptimization. Who
+        is a local administrator, administrators.json, is Local:Administrators. Each is absent in a package from Intune,
+        and in a local package written before it was added (19, 21 and 23 December 2026) or whose file was not written.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Session)
@@ -435,6 +435,7 @@ function Register-ITSessionSource {
         [pscustomobject]@{ Pattern = '^network/[^/]+\.json$'; Source = (Add-ITSessionSource -Session $Session -Record (New-ITSourceRecord -Name 'Supplement:NetworkSnapshots' -Kind 'Supplement' -Parser 'NetworkSnapshot' -Category 'Network')) }
         [pscustomobject]@{ Pattern = '^connectivity/[^/]+\.json$'; Source = (Add-ITSessionSource -Session $Session -Record (New-ITSourceRecord -Name 'Supplement:Connectivity' -Kind 'Supplement' -Parser 'Connectivity' -Category 'Network')) }
         [pscustomobject]@{ Pattern = '^delivery-optimization/[^/]+\.json$'; Source = (Add-ITSessionSource -Session $Session -Record (New-ITSourceRecord -Name 'Supplement:DeliveryOptimization' -Kind 'Supplement' -Parser 'DeliveryOptimization' -Category 'Network')) }
+        [pscustomobject]@{ Pattern = '^administrators/[^/]+\.json$'; Source = (Add-ITSessionSource -Session $Session -Record (New-ITSourceRecord -Name 'Supplement:Administrators' -Kind 'Supplement' -Parser 'Administrators' -Category 'Identity')) }
     )
     foreach ($supplement in $supplements) {
         $collector.Files.Add("$($supplement.DisplayPath)/collector.json")
@@ -482,6 +483,12 @@ function Register-ITSessionSource {
     $deliveryPath = "$($script:ITLocalRecordFolder)/delivery-optimization.json"
     foreach ($file in @($Session.Listing.Files | Where-Object { $_.Path -ceq $deliveryPath } | Select-Object -First 1)) {
         Add-ITSourceFile -Source $delivery -File (New-ITFileReference -Origin Package -Entry $file.Location -DisplayPath $file.Path -Length $file.Length)
+    }
+    # Who is a local administrator, and which account Windows LAPS manages (Get-ITLocalAdministrator), from 23 December 2026.
+    $administrators = Add-ITSessionSource -Session $Session -Record (New-ITSourceRecord -Name 'Local:Administrators' -Kind 'Local' -Parser 'Administrators' -Category 'Identity')
+    $administratorPath = "$($script:ITLocalRecordFolder)/administrators.json"
+    foreach ($file in @($Session.Listing.Files | Where-Object { $_.Path -ceq $administratorPath } | Select-Object -First 1)) {
+        Add-ITSourceFile -Source $administrators -File (New-ITFileReference -Origin Package -Entry $file.Location -DisplayPath $file.Path -Length $file.Length)
     }
 }
 

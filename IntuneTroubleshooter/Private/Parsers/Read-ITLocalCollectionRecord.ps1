@@ -15,7 +15,8 @@ function Read-ITLocalCollectionRecord {
         deviceInfo (whether device.json, the device details read from WMI, was written, and why not) was added on
         19 December 2026 and is read when present: DeviceInfo says what it records, and a record without it, written
         before, has DeviceInfo empty and no note. deliveryOptimization (the same, for delivery-optimization.json) was
-        added on 21 December 2026 and is read the same way into DeliveryOptimization. options records the switches the run was given (skipSlowItems in
+        added on 21 December 2026 and is read the same way into DeliveryOptimization, and localAdministrators (for
+        administrators.json) on 24 December 2026 into LocalAdministrators. options records the switches the run was given (skipSlowItems in
         records written before 19 December 2026, includeMsInfo and the other switches after); only
         options.includeAutopilot and options.includeTpm are read (both added 20 December 2026): IncludeAutopilot and
         IncludeTpm are true or false when the record has them, empty when it does not (written before), and a value that
@@ -45,6 +46,7 @@ function Read-ITLocalCollectionRecord {
         IncludeTpm    = $null
         DeviceInfo    = $null
         DeliveryOptimization = $null
+        LocalAdministrators = $null
         Items         = @()
         Unrecognised  = @()
         Error         = $null
@@ -105,8 +107,9 @@ function Read-ITLocalCollectionRecord {
         }
 
         # Optional: records written before 19 December 2026 have no deviceInfo, and before 21 December 2026 no
-        # deliveryOptimization. Both say whether their file was written, and what in it could not be read.
-        foreach ($part in @(@{ Field = 'deviceInfo'; Property = 'DeviceInfo'; Key = 'class' }, @{ Field = 'deliveryOptimization'; Property = 'DeliveryOptimization'; Key = 'part' })) {
+        # deliveryOptimization, and before 23 December 2026 no localAdministrators. Each says whether its file was written,
+        # and what in it could not be read.
+        foreach ($part in @(@{ Field = 'deviceInfo'; Property = 'DeviceInfo'; Key = 'class' }, @{ Field = 'deliveryOptimization'; Property = 'DeliveryOptimization'; Key = 'part' }, @{ Field = 'localAdministrators'; Property = 'LocalAdministrators'; Key = 'part' })) {
             if ($null -eq $document.PSObject.Properties[$part.Field]) { continue }
             $device = Get-ITPropertyValue $document $part.Field
             if ($device -is [System.Management.Automation.PSCustomObject]) {

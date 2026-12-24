@@ -37,7 +37,7 @@ param(
     [string] $Test = 'network,connectivity,delivery-optimization'
 )
 
-$script:ITVersion = '0.7.0'   # with the collector's version; it is in the user agent and in result.json
+$script:ITVersion = '0.8.0'   # with the collector's version; it is in the user agent and in result.json
 $script:ITConfig = @{
     EndpointBudgetSeconds       = 45   # hard limit for one run; endpoints not reached by then are listed as not tested
     EndpointParallel            = 32   # endpoints tested at the same time

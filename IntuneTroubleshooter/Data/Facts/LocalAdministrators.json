@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "version": "2026.12.23",
+  "description": "How the members of the local Administrators group are sorted, and the words of the finding about one that nothing in the package explains. Read by Get-ITLocalAdministratorFact from administrators.json (New-IntuneDiagnosticPackage and the Autopilot collector). The account LAPS uses by default and the six digits it adds are documented on the page lapsPolicy; that Windows setup uses the account name in setupAccounts is not documented by Microsoft (Unverified), so such an account is shown and not judged.",
+  "group": "S-1-5-32-544",
+  "setupAccounts": [
+    "defaultuser0"
+  ],
+  "lapsDefaultName": "WLapsAdmin",
+  "lapsRandomDigits": 6,
+  "lapsRoots": {
+    "Csp": "Intune (LAPS CSP)",
+    "GroupPolicy": "Group Policy",
+    "Local": "the local LAPS configuration",
+    "Legacy": "the legacy Microsoft LAPS policy"
+  },
+  "parts": [
+    {
+      "id": "members",
+      "label": "the members of the group"
+    },
+    {
+      "id": "accounts",
+      "label": "the local accounts"
+    },
+    {
+      "id": "laps",
+      "label": "the Windows LAPS policy"
+    },
+    {
+      "id": "lapsEvents",
+      "label": "the Windows LAPS event log"
+    },
+    {
+      "id": "policy",
+      "label": "the policies that set the members"
+    },
+    {
+      "id": "accountEvents",
+      "label": "the account events of the Security log"
+    }
+  ],
+  "finding": {
+    "id": "LocalAdministrators.Unexpected",
+    "title": "Unexpected local administrator",
+    "many": "unexpected local administrators",
+    "enabledSeverity": "High",
+    "disabledSeverity": "Low",
+    "causeConfidence": "Possible",
+    "recommendations": [
+      "Ask whether someone in your team expects this account. An app, a script, a provisioning package or the Windows image can make one.",
+      "If nobody expects it, remove it from the local Administrators group or disable it, and find what made it: otherwise it can come back on this device and on others.",
+      "If it is meant for support, let Windows LAPS manage it: name it in the LAPS policy, so its password is different on every device and changes by itself.",
+      "To decide who is in this group on every device, use an Account protection policy in Intune (local user group membership). With Replace, members that the policy does not list are removed, so list the built-in Administrator too."
+    ],
+    "hybrid": "This device is hybrid joined. If the user who set it up did not get administrator rights, an account like this one can be the reason: Microsoft says not to create another administrator account until Windows Autopilot is complete.",
+    "references": [
+      "joined",
+      "lapsPolicy",
+      "groups"
+    ]
+  },
+  "references": {
+    "joined": {
+      "title": "Manage local administrators on Microsoft Entra joined devices",
+      "url": "https://learn.microsoft.com/entra/identity/devices/assign-local-admin#how-it-works",
+      "checked": "2026-12-23"
+    },
+    "lapsPolicy": {
+      "title": "Configure policy settings for Windows LAPS",
+      "url": "https://learn.microsoft.com/windows-server/identity/laps/laps-management-policy-settings",
+      "checked": "2026-12-23"
+    },
+    "lapsEvents": {
+      "title": "Use Windows LAPS event logs",
+      "url": "https://learn.microsoft.com/windows-server/identity/laps/laps-management-event-log#key-events",
+      "checked": "2026-12-23"
+    },
+    "groups": {
+      "title": "Policy CSP: LocalUsersAndGroups",
+      "url": "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-localusersandgroups#configure",
+      "checked": "2026-12-23"
+    },
+    "autopilot": {
+      "title": "Windows Autopilot known issues: administrator rights in hybrid deployments",
+      "url": "https://learn.microsoft.com/autopilot/known-issues#windows-autopilot-user-driven-hybrid-microsoft-entra-deployments-dont-grant-users-administrator-rights-even-when-specified-in-the-windows-autopilot-profile",
+      "checked": "2026-12-23"
+    },
+    "created": {
+      "title": "Event 4720: a user account was created",
+      "url": "https://learn.microsoft.com/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4720",
+      "checked": "2026-12-23"
+    },
+    "added": {
+      "title": "Event 4732: a member was added to a security-enabled local group",
+      "url": "https://learn.microsoft.com/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4732",
+      "checked": "2026-12-23"
+    }
+  }
+}

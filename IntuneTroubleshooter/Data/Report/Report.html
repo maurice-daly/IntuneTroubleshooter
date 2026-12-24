@@ -1427,7 +1427,8 @@ ul.rprod{list-style:none;margin:0;padding:0;columns:3 290px;column-gap:34px}
 .rsum .r-ok{background:var(--c-recovered)}.rsum .r-bad{background:var(--c-present)}.rsum .r-na{background:var(--c-att)}.rsum .r-unk{background:var(--c-unknown)}
 .rsum .r-ov{background:repeating-linear-gradient(135deg,var(--c-att) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px var(--c-att)}
 .swrap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
-/* the setting detail: a dialog over the page, wide enough to read long values and CSP paths on one line */
+/* the standard detail pop-up (owner decision, 23 December 2026): one dialog over the page for every table whose rows hold
+   more, wide enough to read long values and CSP paths on one line */
 dialog.sdetail{width:min(1080px,calc(100vw - 48px));max-width:none;max-height:calc(100vh - 64px);margin:auto;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 24px 64px rgba(8,16,26,.32),0 2px 8px rgba(8,16,26,.12);overflow:hidden}
 dialog.sdetail[open]{display:flex;flex-direction:column}
 dialog.sdetail::backdrop{background:rgba(12,21,32,.5)}
@@ -1438,14 +1439,14 @@ dialog.sdetail::backdrop{background:rgba(12,21,32,.5)}
 .sdh h3:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .sdh .sdr{margin:6px 0 0}
 .sdh .btn{flex:none}
-/* previous and next move through the settings in the order the page shows them (owner request, 20 December 2026) */
+/* previous and next move through the rows in the order the page shows them (owner request, 20 December 2026) */
 .sdtools{display:flex;align-items:center;gap:8px;flex:none}
 .sdnav{display:inline-flex;align-items:center;gap:4px}
 .sdpos{font-size:13px;color:var(--muted);min-width:64px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 #sdPrev svg{transform:rotate(180deg)}
 a.sddoc{display:inline-flex;align-items:center;gap:4px;overflow-wrap:anywhere}
 a.sddoc svg{width:14px;height:14px;flex:none}
-.sdb{overflow:auto;padding:4px 20px 20px;overscroll-behavior:contain}
+.sdb{overflow:auto;padding:4px 20px 20px;overscroll-behavior:contain;container:fp/inline-size}
 .sdetail .kv{grid-template-columns:minmax(140px,200px) minmax(0,1fr);gap:0 20px;font-size:14px}
 .sdetail .kv dt,.sdetail .kv dd{padding:9px 0;border-bottom:1px solid var(--line)}
 .sdetail .kv dt{padding-top:11px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:600;color:var(--muted)}
@@ -1453,8 +1454,40 @@ a.sddoc svg{width:14px;height:14px;flex:none}
 .sdetail pre{white-space:pre-wrap;font-size:13px;margin:6px 0 0}
 .sdetail .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin-top:16px}
 .sdr{font-size:14px}
+.sdh .sdr.dtr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.dtr .dty{color:var(--muted);font-size:13px}
+.danswer{font-size:15px;margin:12px 0 4px;overflow-wrap:anywhere}
+.dmiss{font-size:13px;color:var(--muted);margin:10px 0 0;overflow-wrap:anywhere}
+.sdetail .tablewrap{margin-top:6px;max-height:none}
+.sdetail ul.docs{margin:4px 0 0;padding:0;list-style:none;font-size:14px}
+.sdetail ul.docs li{padding:3px 0}
+/* the step strip: a small form of the numbered rail. It stands upright where the steps would not fit side by side */
+.dstrip{list-style:none;display:flex;margin:10px 0 6px;padding:0}
+.dstrip.few{max-width:760px}
+.dstrip li{position:relative;flex:1 1 0;min-width:min-content;padding:0 8px 0 0;font-size:13px;line-height:1.35}
+.dstrip li::before{content:"";position:absolute;left:20px;right:0;top:9px;border-top:2px solid var(--line)}
+.dstrip li:last-child::before{display:none}
+.dstrip li.off::before{border-top-style:dashed}
+.dstrip .nd{position:relative;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--card);margin-bottom:6px;color:var(--muted)}
+.dstrip .nd svg{width:18px;height:18px}
+.dstrip .ok .nd{color:var(--ok-a)}.dstrip .bad .nd{color:var(--bad-a)}
+.dstrip b{display:block;font-weight:600;overflow-wrap:break-word}
+.dstrip .bad b,.dstrip .bad .sx{color:var(--bad)}
+.dstrip .off b{font-weight:400;color:var(--muted)}
+.dstrip .sx{display:block;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@container fp (max-width:980px){
+  .dstrip.many{display:block}.dstrip.many li{padding:0 0 12px 30px}.dstrip.many li::before{left:9px;right:auto;top:20px;bottom:0;border-top:0;border-left:2px solid var(--line)}.dstrip.many li.off::before{border-left-style:dashed}.dstrip.many .nd{position:absolute;left:0;top:0}
+}
+@container fp (max-width:700px){
+  .dstrip{display:block}.dstrip li{padding:0 0 12px 30px}.dstrip li::before{left:9px;right:auto;top:20px;bottom:0;border-top:0;border-left:2px solid var(--line)}.dstrip li.off::before{border-left-style:dashed}.dstrip .nd{position:absolute;left:0;top:0}
+}
+/* a row that opens the pop-up */
+tr[data-dt]{cursor:pointer}
+tr[data-dt]:not(.selrow):hover>td{background:var(--blue-tint)}
+table.itbl tr[data-dt] .slink{font-weight:700}
+@media (max-width:760px){table.itbl tr[data-dt]>td:first-child{min-width:132px}}
 .slink{font:inherit;background:none;border:0;padding:0;margin:0;text-align:left;color:var(--blue);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.slink[aria-pressed=true]{font-weight:700}
+tr.selrow .slink{font-weight:700}
 tr.selrow td{background:var(--blue-soft)}
 .sgh .badge{font-size:12px}
 .sgh>button.ph{flex-wrap:wrap}
@@ -1688,12 +1721,12 @@ table.apst td .src{display:block;font-size:12px;color:var(--muted)}
 .apreg .apsubs{margin-top:14px}
 .apreg .apsub>h4:first-child{margin-top:0}
 @media (max-width:640px){
-  table.apst,table.apst tbody,table.apst tr,table.apst td{display:block;width:100%}
-  table.apst thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  table.apst thead .sortb{visibility:hidden}
-  table.apst tr{border-bottom:1px solid var(--line);padding:6px 4px}
-  table.apst td{border:0;padding:2px 6px}
-  table.apst td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12px}
+  table.apst,table.apst tbody,table.apst tr,table.apst td,table.mdma,table.mdma tbody,table.mdma tr,table.mdma td{display:block;width:100%}
+  table.apst thead,table.mdma thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  table.apst thead .sortb,table.mdma thead .sortb{visibility:hidden}
+  table.apst tr,table.mdma tr{border-bottom:1px solid var(--line);padding:6px 4px}
+  table.apst td,table.mdma td{border:0;padding:2px 6px}
+  table.apst td[data-l]::before,table.mdma td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12px}
   .apreg .apsub .kv{grid-template-columns:1fr}.apreg .apsub .kv dt{margin-top:6px}
 }
 /* end of the Autopilot registration card */
@@ -1875,6 +1908,8 @@ ol.frail>li>.fnode{grid-column:1 / -1;grid-row:3}
 <symbol id="pg-i-st" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" style="fill:var(--card,#fff)"/><circle cx="15.5" cy="12" r="2" style="fill:var(--card,#fff)"/><circle cx="8" cy="17" r="2" style="fill:var(--card,#fff)"/></g></symbol>
 <symbol id="pg-i-up" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5v5.5h-5.5"/></g></symbol>
 <symbol id="pg-i-nw" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g></symbol>
+<symbol id="pg-i-id" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.9"/><path d="M5.6 15.8c.5-1.5 1.5-2.2 2.9-2.2s2.4.7 2.9 2.2M14.5 10H18M14.5 14H18"/></g></symbol>
+<symbol id="pg-i-sec" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g></symbol>
 <symbol id="pg-i-do" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="18.5" cy="6.5" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 6.5h8M6.8 8.7l3.9 7M17.2 8.7l-3.9 7"/></g></symbol>
 <symbol id="pg-i-cv" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.6-7 9.3-4.1-1.7-7-4.9-7-9.3V5.8z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></g></symbol>
 <symbol id="pg-i-bar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></g></symbol>
@@ -2015,6 +2050,8 @@ ol.frail>li>.fnode{grid-column:1 / -1;grid-row:3}
     <li class="ng"><button type="button" class="grpb" data-g="evidence" aria-expanded="true"><svg aria-hidden="true"><use href="#i-chev"/></svg><span class="t">Evidence</span></button><ul>
       <li><a class="pl" href="#apps" data-page="apps"><svg class="ic" aria-hidden="true"><use href="#pg-i-ap"/></svg><span class="lbl">Apps and scripts</span></a></li>
       <li><a class="pl" href="#settings" data-page="settings"><svg class="ic" aria-hidden="true"><use href="#pg-i-st"/></svg><span class="lbl">Settings</span></a></li>
+      <li><a class="pl" href="#identity" data-page="identity"><svg class="ic" aria-hidden="true"><use href="#pg-i-id"/></svg><span class="lbl">Identity</span></a></li>
+      <li><a class="pl" href="#security" data-page="security"><svg class="ic" aria-hidden="true"><use href="#pg-i-sec"/></svg><span class="lbl">Security</span></a></li>
       <li><a class="pl" href="#updates" data-page="updates"><svg class="ic" aria-hidden="true"><use href="#pg-i-up"/></svg><span class="lbl">Updates</span></a></li>
       <li><a class="pl" href="#network" data-page="network"><svg class="ic" aria-hidden="true"><use href="#pg-i-nw"/></svg><span class="lbl">Network</span></a></li>
       <li><a class="pl" href="#delivery" data-page="delivery"><svg class="ic" aria-hidden="true"><use href="#pg-i-do"/></svg><span class="lbl">Delivery Optimization</span></a></li></ul></li>
@@ -2032,15 +2069,17 @@ ol.frail>li>.fnode{grid-column:1 / -1;grid-row:3}
 <div class="page pp" id="pg-overview" data-page="overview" role="region" aria-labelledby="h-pg-overview"><div class="pagebar"><h1 id="h-pg-overview" tabindex="-1">Overview</h1><p class="pagesub">The device, the main issue found and a short summary of everything else in this report.</p></div><div class="pgb" id="pb-overview"></div></div>
 <div class="page pp" id="pg-findings" data-page="findings" role="region" aria-labelledby="h-pg-findings"><div class="pagebar"><h1 id="h-pg-findings" tabindex="-1">Findings</h1><p class="pagesub">Cause chains first, then every finding in full. Select a step in a chain or a row of the table to open a finding.</p></div><div class="pgb" id="pb-findings"></div></div>
 <div class="page pp" id="pg-timeline" data-page="timeline" role="region" aria-labelledby="h-pg-timeline"><div class="pagebar"><h1 id="h-pg-timeline" tabindex="-1">Timeline</h1><p class="pagesub">What each source covers, and when the steps of each flow were recorded.</p></div><div class="pgb" id="pb-timeline"></div></div>
-<div class="page" id="pg-apps" data-page="apps" role="region" aria-labelledby="h-pg-apps"><div class="pagebar"><h1 id="h-pg-apps" tabindex="-1">Apps and scripts</h1><p class="pagesub">Autopilot (when it is part of this package's story), applications, scripts and remediations, the Intune Management Extension, the services it needs, and the device's sign-ins to Microsoft Entra ID.</p></div><div class="pgb" id="pb-apps"></div></div>
+<div class="page" id="pg-apps" data-page="apps" role="region" aria-labelledby="h-pg-apps"><div class="pagebar"><h1 id="h-pg-apps" tabindex="-1">Apps and scripts</h1><p class="pagesub">Autopilot (when it is part of this package's story), applications, scripts and remediations, the Intune Management Extension and the services it needs.</p></div><div class="pgb" id="pb-apps"></div></div>
 <div class="page" id="pg-settings" data-page="settings" role="region" aria-labelledby="h-pg-settings"><div class="pagebar"><h1 id="h-pg-settings" tabindex="-1">Settings</h1><p class="pagesub">A Group Policy results style view of the settings applied to this device from Intune.</p></div><div class="pgb" id="pb-settings"></div></div>
+<div class="page" id="pg-identity" data-page="identity" role="region" aria-labelledby="h-pg-identity"><div class="pagebar"><h1 id="h-pg-identity" tabindex="-1">Identity</h1><p class="pagesub">Whether this device is joined to Microsoft Entra ID, managed by Intune, and able to sign in, and who is an administrator on it.</p></div><div class="pgb" id="pb-identity"></div></div>
+<div class="page" id="pg-security" data-page="security" role="region" aria-labelledby="h-pg-security"><div class="pagebar"><h1 id="h-pg-security" tabindex="-1">Security</h1><p class="pagesub">Whether BitLocker saved the recovery key of each drive, and why it could not be turned on.</p></div><div class="pgb" id="pb-security"></div></div>
 <div class="page" id="pg-updates" data-page="updates" role="region" aria-labelledby="h-pg-updates"><div class="pagebar"><h1 id="h-pg-updates" tabindex="-1">Updates</h1><p class="pagesub">Windows Update and Store app update activity found in the logs.</p></div><div class="pgb" id="pb-updates"></div></div>
 <div class="page" id="pg-network" data-page="network" role="region" aria-labelledby="h-pg-network"><div class="pagebar"><h1 id="h-pg-network" tabindex="-1">Network</h1><p class="pagesub">Reachability of the Microsoft services from the device (endpoint test), and the network adapters.</p></div><div class="pgb" id="pb-network"></div></div>
 <div class="page" id="pg-delivery" data-page="delivery" role="region" aria-labelledby="h-pg-delivery"><div class="pagebar"><h1 id="h-pg-delivery" tabindex="-1">Delivery Optimization</h1><p class="pagesub">How Windows downloads updates and apps on this device: the configuration, how much came from where, and the errors the service logged.</p></div><div class="pgb" id="pb-delivery"></div></div>
 <div class="page" id="pg-coverage" data-page="coverage" role="region" aria-labelledby="h-pg-coverage"><div class="pagebar"><h1 id="h-pg-coverage" tabindex="-1">Coverage and limits</h1><p class="pagesub">What the package covered, what was not assessed, and the limits of this report.</p></div><div class="pgb" id="pb-coverage"></div></div>
 <div class="page" id="pg-links" data-page="links" role="region" aria-labelledby="h-pg-links"><div class="pagebar"><h1 id="h-pg-links" tabindex="-1">Useful links</h1><p class="pagesub">Tools from the author of IntuneTroubleshooter first, then Microsoft's documentation by topic. Each link opens in a new tab.</p></div><div class="pgb" id="pb-links"></div></div>
 </div>
-<p class="printnote">The full detail (apps and scripts, settings, updates, network, Delivery Optimization, coverage and limits, useful links) is in the HTML report.</p>
+<p class="printnote">The full detail (apps and scripts, settings, identity, security, updates, network, Delivery Optimization, coverage and limits, useful links) is in the HTML report.</p>
 <footer id="foot"></footer>
 </main>
 </div>
@@ -3476,7 +3515,19 @@ function presenceMark(v) { return has(PRESENCE, v) ? dotMark(PRESMARK[v], PRESEN
 /* ---------- labels from the data ---------- */
 var FLOWTITLE = {}, STEPLABEL = {};
 function flowTitle(f) { return has(FLOWTITLE, f) ? FLOWTITLE[f] : (f == null || f === "" ? "No flow named" : str(f)); }
-function stepLabel(flow, id) { if (id == null || id === "") return ""; var m = STEPLABEL[flow]; return m && has(m, id) ? m[id] : str(id); }
+/* The result names a step only in issue maps and the timeline, so a device without a problem can hold steps with no name.
+   These are the labels of Data/IssueFlows.json for the flows whose every step is shown; run-report-tests.js compares them. */
+var STEPNAME = {
+  win32App: { policy: "Assignment received", dependencies: "Dependencies", detectBefore: "Detect (before)", requirements: "Requirements", content: "Content location", download: "Download", unpack: "Verify and unzip", install: "Install", returnCode: "Return code", detectAfter: "Detect (after)", report: "Status reported" },
+  lobApp: { policy: "Policy received", download: "Download (BITS)", install: "Install", report: "Status reported" },
+  platformScript: { policy: "Script received", prepare: "Decrypt and prepare", run: "Run script", report: "Result reported" },
+  remediation: { policy: "Script received", schedule: "Schedule", detect: "Detection script", remediate: "Remediation script", postDetect: "Detection again", report: "Result reported" }
+};
+function stepLabel(flow, id) {
+  if (id == null || id === "") return "";
+  var m = STEPLABEL[flow], n = has(STEPNAME, flow) ? STEPNAME[flow] : null;
+  return m && has(m, id) ? m[id] : (n && has(n, id) ? n[id] : str(id));
+}
 function learnLabels() {
   arr(isObj(R.Coverage) ? R.Coverage.Flows : null).forEach(function (f) { if (isObj(f) && f.Flow != null && f.Title) FLOWTITLE[f.Flow] = str(f.Title); });
   function addMap(m) { if (!isObj(m)) return; if (m.Flow != null && m.FlowTitle && !has(FLOWTITLE, m.Flow)) FLOWTITLE[m.Flow] = str(m.FlowTitle); var t = STEPLABEL[m.Flow] = STEPLABEL[m.Flow] || {}; arr(m.Steps).forEach(function (s) { if (isObj(s) && s.Id != null && s.Label) t[s.Id] = str(s.Label); }); }
@@ -3491,7 +3542,7 @@ function learnLabels() {
    about it is not shown, so nothing left out reads as "none found". An older result limits its flows only and still has
    every fact, so all its pages stay. */
 var LIM = { on: false, text: "", out: {}, flows: [] };
-var FLOWPAGES = { win32App: ["apps", "delivery"], lobApp: ["apps", "delivery"], platformScript: ["apps"], remediation: ["apps"], imeCheckIn: ["apps"], enrollment: ["apps"], autopilotEsp: ["apps"], autopilotDevicePreparation: ["apps"], cspPolicy: ["settings"], compliance: ["settings"], windowsUpdate: ["updates", "delivery"] };
+var FLOWPAGES = { win32App: ["apps", "delivery"], lobApp: ["apps", "delivery"], platformScript: ["apps"], remediation: ["apps"], imeCheckIn: ["apps", "identity"], enrollment: ["apps", "identity"], autopilotEsp: ["apps", "identity"], autopilotDevicePreparation: ["apps", "identity"], cspPolicy: ["settings", "security"], compliance: ["settings", "security"], windowsUpdate: ["updates", "delivery"] };
 function limitModel() {
   var mode = str(R.Mode), fl = arr(isObj(R.Coverage) ? R.Coverage.Flows : null).filter(function (c) { return isObj(c) && c.Flow != null; });
   if (!mode || mode === "All" || (FX && !Array.isArray(FX.LeftOut)) || !fl.some(function (c) { return c.InMode === true; }) || !fl.some(function (c) { return c.InMode === false; })) return;
@@ -3499,7 +3550,7 @@ function limitModel() {
   fl.forEach(function (c) { if (c.InMode !== false) (has(FLOWPAGES, c.Flow) ? FLOWPAGES[c.Flow] : ["apps"]).forEach(function (p) { if (c.Flow !== "mdmSync") keep[p] = 1; }); });
   LIM.on = true; LIM.text = mode.split(/\s*,\s*/).filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1");
   LIM.flows = fl.filter(function (c) { return c.InMode === false; }).map(function (c) { return str(c.Title) || str(c.Flow); });
-  ["apps", "settings", "updates", "delivery"].forEach(function (p) { if (!has(keep, p)) LIM.out[p] = 1; });
+  ["apps", "settings", "identity", "security", "updates", "delivery"].forEach(function (p) { if (!has(keep, p)) LIM.out[p] = 1; });
 }
 function pageOut(p) { return has(LIM.out, p); }
 /* whether any of these flows was followed; always, unless the mode limits the report */
@@ -3524,14 +3575,14 @@ function pageOfFinding(f) {
   return f.flow === "mdmSync" && !pageOut("apps") ? "apps" : "findings"; /* a limited report shows the syncs with the other flows */
 }
 function findingPage(f) {
-  if (f.kind === "fact") return f.category === "Services" || f.category === "StateHistory" || f.category === "Entra" ? "apps" : (f.category === "Autopilot" ? "findings" : "settings");
+  if (f.kind === "fact") return f.category === "Services" || f.category === "StateHistory" ? "apps" : f.category === "Entra" || f.category === "Identity" || f.category === "LocalAdministrators" ? "identity" : (f.category === "Autopilot" ? "findings" : (f.category === "BitLocker" ? "security" : "settings"));
   if (f.zone === "network") return "network";
   if (has(APPFLOWS, f.flow)) return "apps";
   if (f.flow === "windowsUpdate") return "updates";
   if (f.flow === "cspPolicy" || f.flow === "mdmSync" || f.flow === "compliance") return "settings";
   return "findings";
 }
-var CATNAME = { StateHistory: "Collector state history", Entra: "Microsoft Entra ID" };
+var CATNAME = { StateHistory: "Collector state history", Entra: "Microsoft Entra ID", BitLocker: "Drive encryption", Identity: "Join and enrollment", LocalAdministrators: "Local administrators" };
 function catName(c) { return has(CATNAME, c) ? CATNAME[c] : str(c); }
 function evRow(e) {
   e = isObj(e) ? e : {};
@@ -3547,7 +3598,7 @@ function evRow(e) {
    page does not know is "Other" with its name as found. */
 var FKIND = { win32App: ["Win32 app", "apm-i-pkg"], lobApp: ["Line-of-business app", "apm-i-pkg"], cspPolicy: ["Policy setting", "pg-i-st"], Configuration: ["Policy setting", "pg-i-st"], compliance: ["Compliance", "pg-i-st"], windowsUpdate: ["Update", "pg-i-up"],
   platformScript: ["Platform script", "apm-i-terminal"], remediation: ["Remediation", "apm-i-terminal"], Entra: ["Sign-in", "apm-i-entra"], Services: ["Windows service", "i-win"], mdmSync: ["MDM sync", "apm-i-mdm"], imeCheckIn: ["IME check-in", "apm-i-ime"], enrollment: ["Enrollment", "apm-i-plane"],
-  autopilotEsp: ["Enrollment Status Page", "apm-i-esp"], autopilotDevicePreparation: ["Device preparation", "apm-i-plane"], Autopilot: ["Autopilot", "apm-i-plane"], StateHistory: ["Device setup", "apm-i-esp"] };
+  autopilotEsp: ["Enrollment Status Page", "apm-i-esp"], autopilotDevicePreparation: ["Device preparation", "apm-i-plane"], Autopilot: ["Autopilot", "apm-i-plane"], StateHistory: ["Device setup", "apm-i-esp"], BitLocker: ["Drive encryption", "pg-i-sec"], Identity: ["Enrollment", "pg-i-id"], LocalAdministrators: ["Local administrator", "pg-i-id"] };
 /* flows with one item each: what they concern is the type itself, so there is no name to show */
 var SOLOFLOW = { mdmSync: 1, imeCheckIn: 1, enrollment: 1, autopilotEsp: 1, autopilotDevicePreparation: 1 };
 function typeOf(f) { var k = f.flow != null && f.flow !== "" ? str(f.flow) : f.category; return has(FKIND, k) ? { w: FKIND[k][0], ic: FKIND[k][1] } : { w: k ? "Other (" + k + ")" : "Other", ic: "i-doc", oth: true }; }
@@ -3626,7 +3677,7 @@ function buildFindings() {
   list.forEach(function (f, i) {
     /* a finding id is used as its address only when it cannot clash with the page's own ids (they have no "-" or ".", or
        start with one of the prefixes below) */
-    var safe = /^[A-Za-z][A-Za-z0-9_.:-]*$/.test(f.id) && /[-.]/.test(f.id) && !has(used, f.id) && !el(f.id) && !/^(tl-e-|fchain-|pg-|h-|pb-|fh-|nm-|rt-|cv-|apm-|chain|finding-|tz|sb-|E-1$|x\d)/i.test(f.id);
+    var safe = /^[A-Za-z][A-Za-z0-9_.:-]*$/.test(f.id) && /[-.]/.test(f.id) && !has(used, f.id) && !el(f.id) && !/^(tl-e-|fchain-|pg-|h-|pb-|fh-|nm-|rt-|cv-|apm-|chain|finding-|item-|tz|sb-|E-1$|x\d)/i.test(f.id);
     f.dom = safe ? f.id : "finding-" + (i + 1); used[f.dom] = 1;
     f.page = pageOfFinding(f); f.flowT = f.flow != null ? flowTitle(f.flow) : (f.kind === "fact" ? (catName(f.category) || "Device facts") : "No flow named");
     f.type = typeOf(f); nameParts(f);
@@ -3722,7 +3773,7 @@ function devHead() {
   row("Windows", fv(devFact("Windows"), winText));
   row("Connection", ct.ok ? [ci ? icon(ci, "ci") : null, h("span", { text: ct.t }), h("span", { "class": "q" + (ci ? " qi" : ""), text: "at collection" })] : fv(devFact("Connection"), connText));
   row("Last signed in", fv(devFact("LastSignedInUser"), userText));
-  apIdRows(row);
+  apIdRows(row); idMgmtRow(row);
   row("Collected", [colIso && msOf(colIso) != null ? tm(colIso, "dt") : h("span", { "class": "na", text: "not recorded" }), hs ? ", " + hs : ""]);
   return h("section", { "class": "ovtop", id: "devhead", "aria-label": "Device" },
     h("div", { "class": "idc" }, h("div", { "class": "dn", text: name.ok ? name.t : "Device name " + name.t.toLowerCase() }), dl),
@@ -4822,6 +4873,12 @@ function apIdRows(row) {
   if (dom) row("Tenant", [h("span", { text: dom }), st.k === "differ" ? h("span", { "class": "q", text: "in the Autopilot profile; joined to " + (str(tc.JoinedTenantName) || str(tc.JoinedTenantId) || "another tenant") }) : null]);
   row("Autopilot", h("a", { href: "#apreg", "data-goto": "apreg", text: st.k === "none" ? "Not registered" : (str(dt.Text) || "see the Autopilot registration card") }));
 }
+/* and whether it is enrolled, when the result knows, with the way to the Identity page */
+function idMgmtRow(row) {
+  var I = FX && isObj(FX.Identity) ? FX.Identity : null, e = I && isObj(I.Enrollment) ? I.Enrollment : null;
+  if (!e || pageOut("identity") || !has(IDENR, e.State) || e.State === "Unknown") return;
+  row("Enrollment", h("a", { href: "#mgmt", "data-goto": "mgmt", text: IDENR[e.State] }));
+}
 function renderOverview() {
   var pb = el("pb-overview");
   ovTipInit();
@@ -4858,12 +4915,14 @@ function checksBox(list, refs, ratedWord) {
         link ? h("span", { "class": "lk" }, link) : null);
     })));
 }
+/* one evidence record as a table row: in a finding and in the detail pop-up */
+function evTr(e) {
+  var bad = !!e.time && msOf(e.time) == null, tcell = bad ? h("span", { text: fmtT(e.time) }) : e.time ? tm(e.time) : h("span", { "class": "na", text: e.basis === "Snapshot" ? "Snapshot, no time" : "No time recorded" });
+  return h("tr", null, h("td", { "class": bad ? "m" : "m tcell", "data-l": "Time" }, tcell), h("td", { "class": "m fl", "data-l": "Source file", title: e.file || null }, basename(e.file) || e.src || "not recorded", e.src && e.file ? h("span", { "class": "sub", text: e.src }) : null),
+    h("td", { "class": "m", "data-l": "Line or record", text: e.rec || "not recorded" }), h("td", { "class": "m lt", "data-l": "Log text" }, e.text || h("span", { "class": "na", text: "No excerpt recorded" }), e.note ? h("span", { "class": "sub", text: "Note: " + e.note }) : null));
+}
 function evTable(f) {
-  var rows = f.ev.map(function (e) {
-    var tcell = e.time ? tm(e.time) : h("span", { "class": "na", text: e.basis === "Snapshot" ? "Snapshot, no time" : "No time recorded" });
-    return h("tr", null, h("td", { "class": "m tcell", "data-l": "Time" }, tcell), h("td", { "class": "m fl", "data-l": "Source file", title: e.file || null }, basename(e.file) || e.src || "not recorded", e.src && e.file ? h("span", { "class": "sub", text: e.src }) : null),
-      h("td", { "class": "m", "data-l": "Line or record", text: e.rec || "not recorded" }), h("td", { "class": "m lt", "data-l": "Log text" }, e.text || h("span", { "class": "na", text: "No excerpt recorded" }), e.note ? h("span", { "class": "sub", text: "Note: " + e.note }) : null));
-  });
+  var rows = f.ev.map(evTr);
   var tb = h("tbody"), cap = capList(tb, rows, 10, "evidence records");
   return h("div", { "class": "fev" }, h("h4", { text: "Evidence (" + plural(f.ev.length, "record)", "records)") }), h("p", { "class": "cap", text: f.ev.length ? "Log text as recorded; the times are converted to the zone chosen in the header." : "The result holds no evidence record for this finding." }),
     f.ev.length ? h("div", { "class": "tablewrap" }, h("table", { "class": "et" }, h("caption", { "class": "vh", text: "Evidence for " + f.id }), h("thead", null, h("tr", null, th("Time"), th("Source file"), th("Line or record"), th("Log text"))), tb)) : null, cap);
@@ -5414,6 +5473,126 @@ function renderEvents() {
 /* ===== REPORT: OVERVIEW, FINDINGS, TIMELINE (end) ===== */
 
 /* ===== REPORT: APPS, SETTINGS, UPDATES, NETWORK, COVERAGE (begin) ===== */
+/* ---------- the standard detail pop-up (owner decision, 23 December 2026; docs/REPORT-SPEC.md) ----------
+   One dialog for every table whose rows hold more than the table shows. A kind of row gives:
+     one     the word for one row, as in "Previous setting"
+     page    the page its table is on
+     list()  the numbers of its rows in the order on screen, with the current sorting, search and filters
+     tr(no)  its row, or null when the row is not drawn
+     make(no) { name, sub, say, body }: the title, the line under it, the state in words, and the parts, always in the
+             order answer, picture, facts, evidence, links; or null when there is no such row
+     go(no)  optional: brings the row into view (a folded group is opened)
+   A row carries data-dt="<kind>:<number>" and its first cell a button. Its address is #item-<kind>-<number>, so a finding
+   can link to it and Back closes it. A pop-up never opens over another: a link to another row redraws this one. */
+var DT = { kind: null, no: null, how: "user" }, DTK = {};
+function dtIs(kind, no) { return DT.kind === kind && DT.no === no; }
+function dtAddr(kind, no) { return "item-" + kind + "-" + no; }
+function dtParse(id) { var m = /^item-([a-z]+)-(\d+)$/.exec(id); return m && has(DTK, m[1]) ? { kind: m[1], no: m[2] } : null; }
+function dtBox() {
+  var box = el("sdetail"); if (box) return box;
+  box = h("dialog", { id: "sdetail", "class": "sdetail", "aria-labelledby": "sdTitle" });
+  // Escape closes the dialog itself; its close event comes later, as a task, when another row may be open already
+  box.addEventListener("close", function () { if (!box.open) dtAfter(); });
+  box.addEventListener("click", function (e) { if (e.target === box) dtClose("user"); });
+  // Left and Right arrows move to the previous and next row, except while typing in a field
+  box.addEventListener("keydown", function (e) {
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault(); dtStep(e.key === "ArrowLeft" ? -1 : 1);
+  });
+  box.appendChild(h("p", { id: "sdLive", "class": "vh", "aria-live": "polite" }));
+  D.body.appendChild(box);
+  return box;
+}
+function dtDraw() {
+  var k = DTK[DT.kind], m = k.make(DT.no), box = dtBox(), live = el("sdLive"), list = k.list(), pos = list.indexOf(DT.no), n = list.length;
+  box.textContent = "";
+  box.appendChild(h("div", { "class": "sdh" }, h("div", null, h("h3", { id: "sdTitle", tabindex: "-1", text: m.name }), m.sub),
+    h("div", { "class": "sdtools" },
+      h("div", { "class": "sdnav", role: "group", "aria-label": "Move between " + k.many },
+        h("button", { type: "button", "class": "btn ic", id: "sdPrev", "aria-label": "Previous " + k.one, title: "Previous " + k.one + " (Left arrow)", disabled: pos <= 0, onclick: function () { dtStep(-1); } }, icon("i-chev")),
+        h("span", { "class": "sdpos", text: pos >= 0 ? (pos + 1) + " of " + n : "" }),
+        h("button", { type: "button", "class": "btn ic", id: "sdNext", "aria-label": "Next " + k.one, title: "Next " + k.one + " (Right arrow)", disabled: pos < 0 || pos >= n - 1, onclick: function () { dtStep(1); } }, icon("i-chev"))),
+      h("button", { type: "button", "class": "btn", id: "sdClose", onclick: function () { dtClose("user"); } }, "Close"))));
+  box.appendChild(h("div", { "class": "sdb" }, m.body));
+  box.appendChild(live);
+  return m;
+}
+/* the row behind the dialog is marked, so Close lands where the reader is */
+function dtMark() { var at = DT.kind ? DT.kind + ":" + DT.no : ""; $$("tr[data-dt]").forEach(function (r) { r.classList.toggle("selrow", r.getAttribute("data-dt") === at); }); }
+function dtOpen(kind, no) {
+  var k = DTK[kind]; if (!k || !k.make(no)) return false;
+  var was = DT.kind != null, box = dtBox(), a = "#" + dtAddr(kind, no);
+  DT.kind = kind; DT.no = no; DT.how = "user";
+  dtDraw(); dtMark();
+  if (!box.open) { try { box.showModal(); } catch (e) { box.setAttribute("open", ""); } }
+  el("sdTitle").focus();
+  /* one address is added for a visit to the pop-up, however many rows are looked at: Back then closes it. The address left
+     by a pop-up that was closed is used again, so Back does not have to be pressed once for each of them */
+  if (location.hash !== a) {
+    var st = history.state, used = st && st.itrClosed === 1 && location.hash === "#" + k.page;
+    if (was || used) history.replaceState(null, "", a); else history.pushState(null, "", a);
+  }
+  return true;
+}
+/* move to the previous (-1) or next (1) row; focus stays on the control that was used */
+function dtStep(d) {
+  if (!DT.kind) return;
+  var k = DTK[DT.kind], list = k.list(), i = list.indexOf(DT.no), j = i + d; if (i < 0 || j < 0 || j >= list.length) return;
+  var a = D.activeElement, keep = a && a.id ? a.id : "";
+  dtOpen(DT.kind, list[j]); dtScroll();
+  var f = keep ? el(keep) : null; if (!f || f.disabled) f = el("sdTitle"); f.focus();
+  var m = k.make(list[j]); el("sdLive").textContent = k.one.charAt(0).toUpperCase() + k.one.slice(1) + " " + (j + 1) + " of " + list.length + ": " + m.name + ", " + m.say + ".";
+}
+function dtScroll() { var k = DTK[DT.kind]; if (k.go) k.go(DT.no); var r = k.tr(DT.no); if (r) r.scrollIntoView({ block: "center", behavior: "instant" }); }
+/* "user": the reader closed it, so the address goes back to the page's and focus to the row; "nav": the page moves on */
+function dtClose(how) { var box = el("sdetail"); if (!box || !DT.kind) return; DT.how = how; if (box.open) { if (typeof box.close === "function") box.close(); else box.removeAttribute("open"); } dtAfter(); }
+function dtAfter() {
+  if (!DT.kind) return;
+  var k = DTK[DT.kind], no = DT.no, how = DT.how; DT.kind = DT.no = null; DT.how = "user"; dtMark();
+  if (how !== "user") return;
+  if (dtParse(hashId())) history.replaceState({ itrClosed: 1 }, "", "#" + k.page);
+  var r = k.tr(no), b = r && $("button.slink", r); if (b) b.focus();
+}
+/* an address with a row in it: shows the page, clears a filter that hides the row, and opens the pop-up */
+function dtGo(it, o) {
+  var k = DTK[it.kind]; if (pageOut(k.page) || !k.make(it.no)) return false;
+  show(k.page, o); if (k.ready) k.ready(it.no);
+  var r = k.tr(it.no); if (r && r.classList.contains("hide-s")) clearAll();
+  if (r) reveal(r);
+  dtOpen(it.kind, it.no); dtScroll(); return true;
+}
+/* the whole row opens it, not only the name; a link or button in the row keeps its own work, and so does selecting text */
+function dtInit() {
+  D.addEventListener("click", function (e) {
+    var r = e.target.closest ? e.target.closest("tr[data-dt]") : null; if (!r || e.button) return;
+    var c = e.target.closest("a,button"); if (c && !c.classList.contains("slink")) return;
+    if (!c && String(window.getSelection ? window.getSelection() : "")) return;
+    var p = r.getAttribute("data-dt").split(":"); dtOpen(p[0], p[1]);
+  });
+}
+/* facts: a label and a value each. A fact without a value (null) goes on one line at the end, not on a row of its own */
+function kvList(pairs) { var dl = h("dl", { "class": "kv" }); pairs.forEach(function (p) { if (!p) return; dl.appendChild(h("dt", { text: p[0] })); dl.appendChild(h("dd", null, p[1])); }); return dl; }
+function factList(pairs) {
+  var miss = pairs.filter(function (p) { return p && p[1] === null; });
+  return [kvList(pairs.filter(function (p) { return p && p[1] !== null; })), miss.length ? h("p", { "class": "dmiss", text: "Not recorded: " + miss.map(function (p) { return p[2] || p[0].charAt(0).toLowerCase() + p[0].slice(1); }).join(", ") + "." }) : null];
+}
+/* the steps of one attempt, side by side, each with its state, time and, where it failed, its code */
+var STRIPST = { completed: ["ok", "i-ok"], completedImplied: ["ok", "i-ok", "implied by a later step"], completedAfterRetry: ["ok", "i-ok", "after a retry"], failed: ["bad", "i-crit"], repeating: ["bad", "i-crit", "repeating"], inProgress: ["run", "i-part", "in progress"], notReached: ["off", "i-na", "not reached"], skipped: ["off", "i-skip", "skipped"], noEvidence: ["off", "i-na", "no evidence"] };
+function stripList(flow, steps, dated) {
+  var t = []; steps.forEach(function (s) { [s.FirstUtc, s.LastUtc].forEach(function (x) { var m = msOf(x); if (m != null) t.push(m); }); });
+  var k = !dated && t.length && sameDay(Math.min.apply(null, t), Math.max.apply(null, t)) ? "time" : "short";
+  return h("ol", { "class": "dstrip" + (steps.length < 5 ? " few" : (steps.length > 7 ? " many" : "")), "aria-label": "Steps" }, steps.map(function (s) {
+    var m = has(STRIPST, s.State) ? STRIPST[s.State] : ["off", "i-q", s.State == null ? "state not recorded" : unrec(s.State)], a = msOf(s.FirstUtc), b = msOf(s.LastUtc), sub = [];
+    if (a != null) sub.push(tm(s.FirstUtc, k));
+    if (a != null && b != null && b - a >= 1000) sub.push(fmtDur(b - a));
+    if (m[2]) sub.push(m[2]);
+    if (stepBad(s.State) && s.Code != null && s.Code !== "") sub.push("code " + codeText(s.Code).replace(/^.*\((0x[0-9A-F]+)\)$/, "$1")); /* the facts give both forms */
+    if (s.ConflictingEvidence === true) sub.push("the records disagree");
+    return h("li", { "class": m[0] }, h("span", { "class": "nd" }, icon(m[1])), h("b", { text: str(s.Label) || stepLabel(flow, s.Id) || "Step not named" }), h("span", { "class": "vh", text: ", " + stepStateWord(s.State) }), sub.map(function (x) { return h("span", { "class": "sx" }, x); }));
+  }));
+}
+
 /* ---------- instance views (applications, scripts, updates, other flows) ---------- */
 var INST = {};
 function instIndex() {
@@ -5436,15 +5615,16 @@ function instSort(list, newest) {
   });
 }
 function instName(v) { return str(v.Subject) || str(v.Key) || "Not named"; }
-function instRow(v, appCol) {
+/* with a kind ("app" or "script") and its number, the row opens the detail pop-up: the name is a button */
+function instRow(v, appCol, kind, no) {
   var fs = instFindings(v), loops = arr(v.Loops).filter(isObj);
   var step = v.FailingStep ? ["Stopped at ", h("b", { text: stepLabel(v.Flow, v.FailingStep) })] : (v.CurrentStep ? ["Last step: " + stepLabel(v.Flow, v.CurrentStep)] : [h("span", { "class": "na", text: "not recorded" })]);
   var subs = [str(v.Type) && v.Type !== v.Flow ? str(v.Type) : "", v.Variant ? str(v.Variant) : "", arr(v.Duplicates).length ? plural(arr(v.Duplicates).length, "duplicate", "duplicates") : ""].filter(Boolean).join(" \u00B7 ");
   var att = num(v.Attempts) != null ? String(v.Attempts) : (v.Attempts == null ? "not recorded" : unrec(v.Attempts));
   var attSub = num(v.AttemptsEvaluated) != null && v.AttemptsEvaluated !== v.Attempts ? v.AttemptsEvaluated + " evaluated" : "";
   if (num(v.DecidingAttempt) != null && num(v.Attempts) > 1) attSub = (attSub ? attSub + ", " : "") + "attempt " + v.DecidingAttempt + " decides";
-  var tr = h("tr", { "class": outcomeOf(v.Outcome).cls === "c-bad" ? "rbad" : null, "data-app": appCol && v.Subject ? norm(v.Subject) : null, "data-s": norm([instName(v), v.Type, v.Variant, outcomeOf(v.Outcome).w, presenceWord(v.Presence), v.PresenceWhy, stepLabel(v.Flow, v.FailingStep || v.CurrentStep), v.Code, fs.map(function (f) { return f.id; }).join(" ")].join(" ")) },
-    td([h("strong", { "class": "wrapname", text: instName(v) }), subs ? h("span", { "class": "sub", text: subs }) : null], "wrap", "Name"),
+  var tr = h("tr", { "class": outcomeOf(v.Outcome).cls === "c-bad" ? "rbad" : null, "data-app": appCol && v.Subject ? norm(v.Subject) : null, "data-s": norm([instName(v), v.Type, v.Variant, outcomeOf(v.Outcome).w, presenceWord(v.Presence), v.PresenceWhy, stepLabel(v.Flow, v.FailingStep || v.CurrentStep), v.Code, codeText(v.Code), fs.map(function (f) { return f.id; }).join(" "), kind ? instWords(v, fs) : ""].join(" ")), id: kind ? "item-" + kind + "-" + no : null, "data-dt": kind ? kind + ":" + no : null },
+    td([kind ? h("button", { type: "button", "class": "slink wrapname", "aria-haspopup": "dialog", text: instName(v) }) : h("strong", { "class": "wrapname", text: instName(v) }), subs ? h("span", { "class": "sub", text: subs }) : null], "wrap", "Name"),
     td([outcomeMark(v.Outcome), v.RegistryState != null && v.RegistryState !== "" ? h("span", { "class": "sub", text: "Registry state " + str(v.RegistryState) }) : null], null, "Outcome"),
     td([presenceMark(v.Presence), v.PresenceWhy ? h("span", { "class": "sub", text: str(v.PresenceWhy) }) : null], "wrap", "State"),
     td([att, attSub ? h("span", { "class": "sub", text: attSub }) : null], "num", "Attempts"),
@@ -5453,10 +5633,89 @@ function instRow(v, appCol) {
     td(fs.length ? fs.map(function (f, i) { return [i ? ", " : "", goLink(f)]; }) : "none", null, "Finding"));
   return tr;
 }
-function instTable(cap, list, n, what, appCol, newest) {
-  var rows = instSort(list, newest).map(function (v) { return instRow(v, appCol); }), tb = h("tbody");
+function instTable(cap, list, n, what, appCol, newest, kind) {
+  if (kind) { ITEMS[kind] = list; instFindingLinks(kind); }
+  var rows = instSort(list, newest).map(function (v) { return instRow(v, appCol, kind, list.indexOf(v) + 1); }), tb = h("tbody");
   var bar = capList(tb, rows, n, what);
   return [h("div", { "class": "tablewrap" }, h("table", { "class": "itbl" }, h("caption", { "class": "vh", text: cap }), h("thead", null, h("tr", null, th("Name"), th("Outcome"), th("State"), th("Attempts", "num"), th("Step"), th("When"), th("Finding"))), tb)), bar];
+}
+/* ---------- the detail pop-up of an application, a script or a remediation ---------- */
+var ITEMS = { app: [], script: [] };
+function itemKind(one, many) {
+  return { page: "apps", one: one, many: many,
+    list: function () { return $$('tr[data-dt^="' + this.id + ':"]:not(.hide-s):not(.cap-h)').map(function (r) { return r.getAttribute("data-dt").split(":")[1]; }); },
+    tr: function (no) { return el(dtAddr(this.id, no)); },
+    make: function (no) { var v = ITEMS[this.id][no - 1]; return v ? instDetail(v, this.id) : null; } };
+}
+DTK.app = itemKind("application", "applications"); DTK.app.id = "app";
+DTK.script = itemKind("script", "scripts"); DTK.script.id = "script";
+function isGuid(s) { return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(str(s)); }
+function instMaps(v) {
+  var im = isObj(R.IssueMaps) ? R.IssueMaps : {};
+  return v.Key == null ? [] : [im.Main].concat(arr(im.Others)).filter(function (m) { return isObj(m) && m.Flow === v.Flow && m.InstanceKey === v.Key; });
+}
+/* the log records the result keeps for this item: those of its findings and of its issue maps, each once, oldest first */
+function instEvidence(v, fs) {
+  var seen = {}, out = [];
+  function add(e) { var k = [e.src, e.file, e.rec, e.time, e.text].join("|"); if (has(seen, k)) return; seen[k] = 1; out.push(e); }
+  fs.forEach(function (f) { f.ev.forEach(add); });
+  instMaps(v).forEach(function (m) { arr(m.Steps).filter(isObj).forEach(function (s) { arr(s.Evidence).filter(isObj).forEach(function (e) { add(evRow(e)); }); }); });
+  return out.map(function (e, i) { return { e: e, i: i, t: msOf(e.time) }; }).sort(function (a, b) { return (a.t == null) - (b.t == null) || (a.t || 0) - (b.t || 0) || a.i - b.i; }).map(function (x) { return x.e; });
+}
+/* what a finding of this item knows about the item's own code */
+function instCode(v, fs) {
+  if (v.Code == null || v.Code === "") return null;
+  var c = norm(codeText(v.Code));
+  return fs.map(function (f) { return f.code; }).filter(function (x) { return x && (x.code === str(v.Code) || (x.hex && c.indexOf(norm(x.hex)) >= 0)); })[0] || null;
+}
+/* words the pop-up shows and the row does not, for the report search */
+function instWords(v, fs) {
+  var c = instCode(v, fs);
+  return [v.Key, v.RegistryState, arr(v.Duplicates).join(" "), arr(v.OtherNames).map(function (o) { return isObj(o) ? o.Name : ""; }).join(" "), c ? c.name + " " + c.meaning : "", arr(v.Steps).map(function (s) { return isObj(s) ? codeText(s.Code) : ""; }).join(" ")].map(str).join(" ");
+}
+/* one sentence that says more than the state does, or nothing */
+function instAnswer(v, fs) {
+  var c = instCode(v, fs), why = c ? c.brief || c.meaning : "", n = num(v.Attempts), d = num(v.DecidingAttempt);
+  if (v.FailingStep) return "Stopped at " + stepLabel(v.Flow, v.FailingStep) + (n > 1 && d != null ? " on attempt " + d + " of " + n : "") + (why ? ": " + bare(why) : "") + ".";
+  if ((v.Outcome === "InProgress" || v.Outcome === "NoOutcome" || v.Outcome == null) && v.CurrentStep) return "The last step in the logs is " + stepLabel(v.Flow, v.CurrentStep) + ". No result is recorded after it.";
+  return v.Presence !== "none" && v.PresenceWhy ? str(v.PresenceWhy) : "";
+}
+function instDetail(v, kind) {
+  var fs = instFindings(v), o = outcomeOf(v.Outcome), code = instCode(v, fs), steps = arr(v.Steps).filter(isObj), n = num(v.Attempts), d = num(v.DecidingAttempt), ev = instEvidence(v, fs), answer = instAnswer(v, fs);
+  var type = [flowTitle(v.Flow)]; [v.Type, v.Variant].forEach(function (x) { if (str(x) && x !== v.Flow && norm(type.join(" ")).indexOf(norm(x)) < 0) type.push(str(x)); });
+  var ns = isObj(v.NameSource) ? evRow(v.NameSource) : null, others = arr(v.OtherNames).map(function (x) { return isObj(x) ? str(x.Name) : str(x); }).filter(Boolean), dup = arr(v.Duplicates).map(str).filter(Boolean);
+  var refs = [], seen = {}; fs.forEach(function (f) { f.refs.forEach(function (r) { var u = httpsUrl(r.Url); if (u && !has(seen, u)) { seen[u] = 1; refs.push({ u: u, t: str(r.Title) || u, tp: r.ThirdParty === true }); } }); });
+  var body = [answer ? h("p", { "class": "danswer", text: answer }) : null];
+  if (steps.length) body.push(h("div", { "class": "lbl", text: "Steps" + (n > 1 && d != null ? " of attempt " + d + ", which decides the result" : "") }), stripList(v.Flow, steps));
+  body.push(h("div", { "class": "lbl", text: "Facts" }), factList([
+    [o.cls === "c-bad" ? "Error code" : "Code", v.Code != null && v.Code !== "" ? [codeText(v.Code), code && (code.name || code.meaning) ? h("span", { "class": "src", text: [code.name, code.meaning].filter(Boolean).join(": ") }) : null] : (o.cls === "c-bad" ? null : undefined)],
+    ["Attempts", n != null ? [String(n), num(v.AttemptsEvaluated) != null && v.AttemptsEvaluated !== n ? h("span", { "class": "src", text: v.AttemptsEvaluated + " evaluated" }) : null] : (v.Attempts == null ? null : unrec(v.Attempts))],
+    arr(v.Loops).filter(isObj).length ? ["Repeated", arr(v.Loops).filter(isObj).map(function (l) { return h("div", { text: (str(l.StepLabel) || stepLabel(v.Flow, l.Step)) + (num(l.Count) != null ? ", " + l.Count + " times" : "") + (l.Code ? ", code " + codeText(l.Code) : "") }); })] : null,
+    ["State now", [presenceMark(v.Presence), v.PresenceWhy && str(v.PresenceWhy) !== answer ? h("span", { "class": "src", text: str(v.PresenceWhy) }) : null]],
+    ["When", v.FirstUtc == null && v.LastUtc == null ? null : rng(v.FirstUtc, v.LastUtc), "times"],
+    v.RegistryState != null && v.RegistryState !== "" ? ["Registry state", str(v.RegistryState)] : null,
+    [isGuid(v.Key) ? (kind === "app" ? "App ID" : "Script ID") : "Key in the logs", v.Key != null && v.Key !== "" ? str(v.Key) : null, "ID"],
+    ns ? ["Name read from", [basename(ns.file) || ns.src || "a log", ns.rec ? ", " + ns.rec : "", ns.time ? [", ", tm(ns.time)] : null]] : (v.NameReason ? ["Name", str(v.NameReason)] : null),
+    others.length ? ["Earlier names", others.join("; ")] : null,
+    dup.length ? ["Duplicates", dup.join("; ")] : null,
+    steps.length ? null : ["Steps", null]].filter(function (p) { return p && p[1] !== undefined; })));
+  body.push(h("div", { "class": "lbl", text: "Evidence" }));
+  if (ev.length) {
+    var tb = h("tbody"), bar = capList(tb, ev.map(evTr), 20, "evidence records");
+    body.push(h("div", { "class": "tablewrap" }, h("table", { "class": "et" }, h("caption", { "class": "vh", text: "Evidence for " + instName(v) }), h("thead", null, h("tr", null, th("Time"), th("Source file"), th("Line or record"), th("Log text"))), tb)), bar);
+  } else body.push(emptyEl(fs.length ? "The finding holds no log line for this " + DTK[kind].one + "." : "Log lines are kept for problems only."));
+  if (refs.length) body.push(h("div", { "class": "lbl", text: "References" }), h("ul", { "class": "docs" }, refs.map(function (r) { return h("li", null, h("a", { "class": "sddoc", href: r.u, target: "_blank", rel: "noopener noreferrer" }, r.t, icon("i-ext")), r.tp ? [" ", h("span", { "class": "badge c-neutral" }, icon("i-info"), "Third-party, not from Microsoft")] : null); })));
+  return { name: instName(v), say: norm(o.w), body: body,
+    sub: h("p", { "class": "sdr dtr" }, h("span", null, outcomeMark(v.Outcome)), h("span", { "class": "dty", text: type.join(", ") }), fs.map(function (f) { return goLink(f, "See finding " + f.id); })) };
+}
+/* a finding about an application or script links to its pop-up */
+function instFindingLinks(kind) {
+  ITEMS[kind].forEach(function (v, i) {
+    instFindings(v).forEach(function (f) {
+      var sec = el(f.dom), more = sec && $(".fmore", sec), a = dtAddr(kind, i + 1); if (!more) return;
+      more.appendChild(h("p", { "class": "xl" }, "Every step with its time: ", h("a", { href: "#" + a, "data-goto": a, text: instName(v) })));
+    });
+  });
 }
 function outcomeLine(list) {
   var c = {}, order = []; list.forEach(function (v) { var w = outcomeOf(v.Outcome).w; if (!has(c, w)) { c[w] = 0; order.push(w); } c[w]++; });
@@ -5592,7 +5851,7 @@ function renderApps() {
     var apps = arr(R.Applications).filter(isObj);
     var body = [h("p", { "class": "lead", text: (apps.length ? plural(apps.length, "application", "applications") + ": " + outcomeLine(apps) + ". Failures first. " : "") + (covLine(["win32App", "lobApp"]) || "") })];
     if (!apps.length) body.push(emptyEl("No application deployment was found in the available evidence."));
-    else { body = body.concat(instTable("Applications", apps, 50, "applications", true)); if (apps.every(function (v) { return /^[0-9a-f-]{36}$/i.test(str(v.Subject)); })) body.push(h("p", { "class": "tbl-note", text: "The logs name these applications by their Intune app ID only; the result holds no display names." })); }
+    else { body = body.concat(instTable("Applications", apps, 50, "applications", true, false, "app")); if (apps.every(function (v) { return /^[0-9a-f-]{36}$/i.test(str(v.Subject)); })) body.push(h("p", { "class": "tbl-note", text: "The logs name these applications by their Intune app ID only; the result holds no display names." })); }
     pb.appendChild(panel("apps", "Applications", "deployments seen in the logs", body));
   });
   part("State history", pb, function () { var s = historyPanel(); if (s) pb.appendChild(s); });
@@ -5608,7 +5867,7 @@ function renderApps() {
     var scr = arr(R.Scripts).filter(isObj);
     var body = [h("p", { "class": "lead", text: (scr.length ? plural(scr.length, "script or remediation", "scripts and remediations") + ": " + outcomeLine(scr) + ". " : "") + (covLine(["platformScript", "remediation"]) || "") + " Script bodies are not read." })];
     if (!scr.length) body.push(emptyEl("No script or remediation run was found in the available evidence."));
-    else body = body.concat(instTable("Scripts and remediations", scr, 30, "scripts", false));
+    else body = body.concat(instTable("Scripts and remediations", scr, 30, "scripts", false, false, "script"));
     pb.appendChild(panel("scripts", "Scripts and remediations", null, body));
   });
   if (inMode(["imeCheckIn"])) part("IME", pb, function () {
@@ -5621,7 +5880,6 @@ function renderApps() {
     pb.appendChild(panel("ime", "Intune Management Extension", null, body));
   });
   part("Windows services", pb, function () { pb.appendChild(servicesPanel()); });
-  part("Microsoft Entra ID", pb, function () { var e = entraPanel(); if (e) pb.appendChild(e); });
   part("Other flows", pb, function () {
     /* the MDM sync is on the Settings page; a report without that page shows it here */
     var other = arr(R.Flows).filter(function (v) { return isObj(v) && !has({ imeCheckIn: 1, cspPolicy: 1, mdmSync: 1, compliance: 1 }, v.Flow) || (isObj(v) && v.Flow === "mdmSync" && pageOut("settings")); });
@@ -5720,7 +5978,7 @@ function entraPanel() {
 }
 
 /* ---------- settings ---------- */
-var SROWS = [], SORDER = [], sS = { level: "all", prod: "all", res: "all", src: "intune", only: false, hidden: false, group: "product", sel: null }, sOpen = {};
+var SROWS = [], SORDER = [], sS = { level: "all", prod: "all", res: "all", src: "intune", only: false, hidden: false, group: "product" }, sOpen = {};
 var RESCLS = { "Applied": ["c-ok", "i-ok"], "Failed": ["c-bad", "i-crit"], "Not applied": ["c-warn", "i-part"], "Overridden": ["c-warn", "i-skip"], "Removed": ["c-neutral", "i-dash"], "Unrecognised": ["c-neutral", "i-q"] };
 var RESORDER = ["Failed", "Not applied", "Overridden", "Unrecognised", "Applied", "Removed"];
 var PROBLEM = { "Failed": 1, "Not applied": 1, "Overridden": 1 };
@@ -5760,9 +6018,9 @@ function sMatches(r) {
 function sLastSet(s) { return s.LastSetUtc ? tm(s.LastSetUtc) : h("span", { "class": "na", text: str(s.LastSetText) || "Not recorded" }); }
 function sClip(v) { v = str(v); return v.length > 140 ? [v.slice(0, 120) + "…", h("span", { "class": "sa", text: "Select the setting for the full value." })] : v; }
 function sRowEl(r) {
-  var sel = sS.sel === r.key;
-  return h("tr", { "data-k": r.key, "class": [sel ? "selrow" : "", r.res === "Failed" ? "rbad" : ""].join(" ").trim() || null },
-    h("td", { "class": "sc", "data-l": "Setting" }, h("button", { type: "button", "class": "sn slink", "aria-pressed": sel ? "true" : "false", "data-key": r.key, onclick: function () { selectSetting(r.key); } }, r.name), h("span", { "class": "sa", text: r.cat || (r.area !== r.product ? r.area : "") })),
+  var no = String(r.i + 1), sel = dtIs("setting", no);
+  return h("tr", { "data-k": r.key, "data-dt": "setting:" + no, "class": [sel ? "selrow" : "", r.res === "Failed" ? "rbad" : ""].join(" ").trim() || null },
+    h("td", { "class": "sc", "data-l": "Setting" }, h("button", { type: "button", "class": "sn slink", "aria-haspopup": "dialog", "data-key": r.key }, r.name), h("span", { "class": "sa", text: r.cat || (r.area !== r.product ? r.area : "") })),
     h("td", { "data-l": "Level", text: r.level }), h("td", { "class": "sv", "data-l": "Value" }, sClip(r.val)), h("td", { "class": "sv", "data-l": "Default" }, sClip(r.def)),
     h("td", { "data-l": "Set by", text: r.by }), h("td", { "data-l": "Result" }, resMark(r), r.link ? [" ", h("span", { "class": "under" }, h("a", { href: "#" + r.link.dom, "data-goto": r.link.id, "class": "sfl", title: r.link.id, text: "See finding" }))] : null),
     h("td", { "data-l": "Error" }, r.err ? [h("code", { text: r.err }), r.errText ? h("span", { "class": "sfail", text: r.errText }) : null] : "\u2013"),
@@ -5849,92 +6107,56 @@ function cspDocEl(uri) {
   if (!d.u) return h("span", { "class": "na", text: "None linked: " + d.why + "." });
   return [h("a", { "class": "sddoc", href: d.u, target: "_blank", rel: "noopener noreferrer" }, d.t, icon("i-ext")), h("span", { "class": "src", text: "learn.microsoft.com, opens in a new tab" })];
 }
-function kvList(pairs) { var dl = h("dl", { "class": "kv" }); pairs.forEach(function (p) { if (!p) return; dl.appendChild(h("dt", { text: p[0] })); dl.appendChild(h("dd", null, p[1])); }); return dl; }
-function selectSetting(key, scroll) {
-  sS.sel = key; var r = SROWS.filter(function (x) { return x.key === key; })[0], box = el("sdetail");
-  if (!box) return;
-  if (!r) { sdClose(false); return; }
+/* ---------- the detail pop-up of a setting ---------- */
+function settingNo(no) { return SROWS.filter(function (x) { return String(x.i + 1) === no; })[0] || null; }
+DTK.setting = { page: "settings", one: "setting", many: "settings",
+  list: function () { return SORDER; },
+  tr: function (no) { return $('#sgroups tr[data-dt="setting:' + no + '"]'); },
+  /* the rows of a folded group are drawn when it is opened */
+  go: function (no) { var r = settingNo(no), g = r && $('#sgroups .sgrp[data-g="' + CSS.escape(sGroupKey(r)) + '"]'); if (g && !g.classList.contains("open")) { sSetGroup(g, true); dtMark(); } },
+  ready: function (no) { sReveal(settingNo(no)); },
+  make: function (no) { var r = settingNo(no); return r ? settingDetail(r) : null; } };
+function settingDetail(r) {
   var s = r.s;
   var also = arr(s.OtherSources).map(function (o) { return isObj(o) ? str(o.Source || o.Name || o.Type) + (o.Value != null ? ": " + str(o.Value) : "") : str(o); });
   var ev = arr(s.Events).filter(isObj).map(function (e) { return [e.TimeUtc ? fmtT(e.TimeUtc) : "", e.EventId != null ? "event " + str(e.EventId) : "", e.Kind ? str(e.Kind) : "", e.HResult ? str(e.HResult) : "", e.Value != null ? "value " + str(e.Value) : "", e.Record != null ? "record " + str(e.Record) : ""].filter(Boolean).join("  "); });
   arr(s.Evidence).filter(isObj).forEach(function (e) { var x = evRow(e); ev.push([x.time ? fmtT(x.time) : "", basename(x.file), x.rec, x.text].filter(Boolean).join("  ")); });
-  var live = el("sdLive"), pos = SORDER.indexOf(key), n = SORDER.length;
-  box.textContent = "";
-  var sdb = h("div", { "class": "sdb" });
-  box.appendChild(h("div", { "class": "sdh" }, h("div", null, h("h3", { id: "sdTitle", tabindex: "-1", text: r.name }),
-    h("p", { "class": "sdr" }, resMark(r), " ", str(s.ResultText) || (r.res === "Applied" ? "Applied and in force." : ""), r.link ? [" ", h("a", { href: "#" + r.link.dom, "data-goto": r.link.id, text: "See " + r.link.id })] : null)),
-    h("div", { "class": "sdtools" },
-      h("div", { "class": "sdnav", role: "group", "aria-label": "Move between settings" },
-        h("button", { type: "button", "class": "btn ic", id: "sdPrev", "aria-label": "Previous setting", title: "Previous setting (Left arrow)", disabled: pos <= 0, onclick: function () { sdStep(-1); } }, icon("i-chev")),
-        h("span", { "class": "sdpos", text: pos >= 0 ? (pos + 1) + " of " + n : "" }),
-        h("button", { type: "button", "class": "btn ic", id: "sdNext", "aria-label": "Next setting", title: "Next setting (Right arrow)", disabled: pos < 0 || pos >= n - 1, onclick: function () { sdStep(1); } }, icon("i-chev"))),
-      h("button", { type: "button", "class": "btn", id: "sdClose", onclick: function () { sdClose(true); } }, "Close"))));
-  box.appendChild(sdb);
-  if (live) box.appendChild(live);
   var vis = r.vis === "Hidden" ? "Hidden by default" : r.vis === "AllSources" ? "Shown with all configuration sources" : r.vis === "Unknown" ? unrec(s.Visibility) : "";
-  var vals = arr(s.ValueItems).concat(arr(s.ListItems)).map(str);
-  sdb.appendChild(kvList([
+  var vals = arr(s.ValueItems).concat(arr(s.ListItems)).map(str), set = s.LastSetUtc || (str(s.LastSetText) && !/^not recorded$/i.test(str(s.LastSetText)));
+  return { name: r.name, say: r.res === "?" ? "unrecognised result" : r.res,
+    sub: h("p", { "class": "sdr" }, resMark(r), " ", str(s.ResultText) || (r.res === "Applied" ? "Applied and in force." : ""), r.link ? [" ", h("a", { href: "#" + r.link.dom, "data-goto": r.link.id, text: "See " + r.link.id })] : null),
+    body: [factList([
     ["Set by", [r.by, s.WinningSourceType ? " (" + str(s.WinningSourceType) + ")" : "", s.WinningSourceId ? h("span", { "class": "src", text: "ID " + str(s.WinningSourceId) }) : null]],
-    ["Also set by", also.length ? also.join("; ") : "No other source recorded"],
+    ["Also set by", also.length ? also.join("; ") : null, "any other source"],
     ["Product or area", r.product + (r.area && r.area !== r.product ? " / " + r.area : "")],
     ["Level", r.level + (s.UserSid ? " (" + str(s.UserSid) + ")" : "")],
-    ["CSP path", str(s.CspUri) || "not recorded"],
+    ["CSP path", str(s.CspUri) || null, "CSP path"],
     s.CspUri ? ["Microsoft documentation", cspDocEl(s.CspUri)] : null,
     ["ADMX app and category", s.AdmxApp ? str(s.AdmxApp) + (r.cat ? ", " + r.cat : "") : "Not an ADMX setting"],
-    ["Group Policy key", str(s.GroupPolicyKey) || "Not recorded"],
-    ["Value Intune expects", s.IntuneExpected != null ? str(s.IntuneExpected) + (s.ExpectedComparison ? " (" + str(s.ExpectedComparison) + ")" : "") : "Not recorded"],
+    ["Group Policy key", str(s.GroupPolicyKey) || null, "Group Policy key"],
+    ["Value Intune expects", s.IntuneExpected != null ? str(s.IntuneExpected) + (s.ExpectedComparison ? " (" + str(s.ExpectedComparison) + ")" : "") : null, "value Intune expects"],
     ["Value held", [r.val, s.ValueFormat ? h("span", { "class": "src", text: "Format " + str(s.ValueFormat) }) : null, vals.length ? h("span", { "class": "src", text: vals.join("; ") }) : null]],
-    ["Default", r.def],
+    ["Default", r.def === "not recorded" ? null : r.def],
     ["Error", r.err ? r.err + (r.errText ? ", " + r.errText : "") : "None"],
     num(s.FailureCount) || num(s.AttemptCount) ? ["Failures", [(num(s.FailureCount) != null ? s.FailureCount : "?") + " of " + (num(s.AttemptCount) != null ? s.AttemptCount : "?") + " attempts", s.FirstFailureUtc ? [", ", rng(s.FirstFailureUtc, s.LastFailureUtc)] : null]] : null,
-    ["Last set", sLastSet(s)],
+    ["Last set", set ? sLastSet(s) : null, "when it was last set"],
     arr(s.Causes).length ? ["Possible causes", arr(s.Causes).map(function (c) { return isObj(c) ? str(c.Text || c.Title || c.Cause) : str(c); }).join(" ")] : null,
-    vis ? ["Visibility", vis] : null]));
-  sdb.appendChild(h("div", { "class": "lbl", text: "Related events" })); sdb.appendChild(h("pre", { text: ev.length ? ev.join("\n") : "None in the retained log" }));
-  if (!box.open) { try { box.showModal(); } catch (e) { box.setAttribute("open", ""); } var t = el("sdTitle"); if (t) t.focus(); }
-  $$("#sgroups tr").forEach(function (t) { t.classList.toggle("selrow", t.getAttribute("data-k") === key); });
-  $$("#sgroups .slink").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-key") === key ? "true" : "false"); });
-  if (scroll) { var row = $('#sgroups tr[data-k="' + CSS.escape(key) + '"]'); if (row) { var g = row.closest(".sgrp"); if (g && !g.classList.contains("open")) sSetGroup(g, true); row = $('#sgroups tr[data-k="' + CSS.escape(key) + '"]'); if (row) row.scrollIntoView({ block: "center", behavior: "instant" }); } }
+    vis ? ["Visibility", vis] : null]),
+    h("div", { "class": "lbl", text: "Related events" }), h("pre", { text: ev.length ? ev.join("\n") : "None in the retained log" })] };
 }
-/* the setting detail is a modal dialog: Escape, Close and a click outside it close it, and focus goes back to the setting */
-function sdDialog() {
-  var box = h("dialog", { id: "sdetail", "class": "sdetail", "aria-labelledby": "sdTitle" });
-  // Escape closes the dialog itself; its close event comes later, as a task
-  box.addEventListener("close", function () { sdAfterClose(box); });
-  box.addEventListener("click", function (e) { if (e.target === box) sdClose(true); });
-  // Left and Right arrows move to the previous and next setting, except while typing in a field
-  box.addEventListener("keydown", function (e) {
-    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    var t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    e.preventDefault(); sdStep(e.key === "ArrowLeft" ? -1 : 1);
-  });
-  box.appendChild(h("p", { id: "sdLive", "class": "vh", "aria-live": "polite" }));
-  return box;
+/* makes a setting part of the current view: its kind of entry is shown, and filters are cleared when they still hide it */
+function sReveal(r) {
+  if (!r || sMatches(r)) return;
+  if (sVisible(r)) sReset();
+  if (r.vis === "Hidden") { sS.hidden = true; var b = el("sHidden"); if (b) b.setAttribute("aria-checked", "true"); }
+  if (r.vis === "AllSources") { sS.src = "all"; var sl = el("sSrc"); if (sl) sl.value = "all"; }
+  if (!sMatches(r)) { var hid = sS.hidden, src = sS.src; sReset(); sS.hidden = hid; sS.src = src; el("sHidden").setAttribute("aria-checked", hid ? "true" : "false"); el("sSrc").value = src; }
+  settingsRender();
 }
-/* move to the previous (-1) or next (1) setting in the order the page shows; focus stays on the control that was used */
-function sdStep(d) {
-  var i = SORDER.indexOf(sS.sel), j = i + d; if (i < 0 || j < 0 || j >= SORDER.length) return;
-  var a = D.activeElement, keep = a && a.id ? a.id : "";
-  selectSetting(SORDER[j], true);
-  var f = keep ? el(keep) : null; if (!f || f.disabled) f = el("sdTitle"); if (f) f.focus();
-  var r = SROWS.filter(function (x) { return x.key === SORDER[j]; })[0], live = el("sdLive");
-  if (live && r) live.textContent = "Setting " + (j + 1) + " of " + SORDER.length + ": " + r.name + ", " + (r.res === "?" ? "unrecognised result" : r.res) + ".";
-}
-function sdAfterClose(box) {
-  var k = sS.sel; if (k == null) return;
-  sS.sel = null;
-  $$("#sgroups tr.selrow").forEach(function (t) { t.classList.remove("selrow"); });
-  $$("#sgroups .slink[aria-pressed=true]").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
-  if (box._refocus !== false) { var b = $('.slink[data-key="' + CSS.escape(k) + '"]'); if (b) b.focus(); }
-  box._refocus = true;
-}
-function sdClose(refocus) { var box = el("sdetail"); if (!box || !box.open) return; box._refocus = refocus; if (typeof box.close === "function") box.close(); else box.removeAttribute("open"); sdAfterClose(box); }
 function showSetting(key) {
-  var r = SROWS.filter(function (x) { return x.key === key || x.key.indexOf(key + "#") === 0; })[0]; if (!r) return false;
-  if (!sVisible(r)) { if (r.vis === "Hidden") { sS.hidden = true; var b = el("sHidden"); if (b) b.setAttribute("aria-checked", "true"); } if (r.vis === "AllSources") { sS.src = "all"; var sl = el("sSrc"); if (sl) sl.value = "all"; } }
-  // the dialog lives on the Settings page, so that page is shown first: a dialog inside a hidden page has no box
-  if (current !== pageEl("settings")) { if (location.hash !== "#settings") history.pushState(null, "", "#settings"); show("settings", { instant: true }); }
-  settingsRender(); selectSetting(r.key, true); return true;
+  var r = SROWS.filter(function (x) { return x.key === key || x.key.indexOf(key + "#") === 0; })[0]; if (!r || pageOut("settings")) return false;
+  var a = "#" + dtAddr("setting", r.i + 1); if (location.hash !== a) history.pushState(null, "", a);
+  return dtGo({ kind: "setting", no: String(r.i + 1) }, { instant: true });
 }
 function settingsRender() {
   var box = el("sgroups"); if (!box) return;
@@ -5945,7 +6167,7 @@ function settingsRender() {
   if (sS.group === "result") order.sort(function (a, b) { var x = RESORDER.indexOf(a), y = RESORDER.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y); });
   else order.sort(function (a, b) { return (bad(b) > 0) - (bad(a) > 0) || (a < b ? -1 : a > b ? 1 : 0); });
   box.textContent = "";
-  SORDER = []; order.forEach(function (k) { buckets[k].forEach(function (r) { SORDER.push(r.key); }); });
+  SORDER = []; order.forEach(function (k) { buckets[k].forEach(function (r) { SORDER.push(String(r.i + 1)); }); });
   order.forEach(function (k, gi) {
     var list = buckets[k], nf = list.filter(function (r) { return r.res === "Failed"; }).length, nn = list.filter(function (r) { return r.res === "Not applied"; }).length, no = list.filter(function (r) { return r.res === "Overridden"; }).length;
     var gid = "sg" + gi, open = has(sOpen, k) ? sOpen[k] : (nf + nn) > 0;
@@ -5967,7 +6189,7 @@ function settingsRender() {
   if (!order.length) box.appendChild(emptyEl(SROWS.length ? "No settings match the current search and filters." : "No settings.", null, "div"));
   var st = el("sstat"); if (st) st.textContent = "Showing " + shown.length + " of " + SROWS.length + " entries in " + plural(order.length, "group", "groups") + (filt ? ". Filters are on." : ".");
   $$("#rkey button").forEach(function (b) { b.setAttribute("aria-pressed", sS.res === b.getAttribute("data-res") ? "true" : "false"); });
-  if (sS.sel) { if (!shown.some(function (x) { return x.key === sS.sel; })) sdClose(false); else selectSetting(sS.sel); }
+  if (DT.kind === "setting") { if (SORDER.indexOf(DT.no) < 0) dtClose("nav"); else { dtDraw(); dtMark(); } }
 }
 function sel(id, label, opts) { return h("label", null, label, h("select", { id: id }, opts.map(function (o) { return h("option", { value: o[0], text: o[1] }); }))); }
 function swBtn(id, label) { return h("button", { type: "button", "class": "sw", id: id, role: "switch", "aria-checked": "false" }, h("span", { "class": "knob", "aria-hidden": "true" }), h("span", { text: label })); }
@@ -5994,7 +6216,7 @@ function renderSettings() {
         swBtn("sOnly", "Problems only"), swBtn("sHidden", "Show hidden entries"), h("button", { type: "button", "class": "btn", id: "sClear" }, "Clear filters")));
       if (Object.keys(extraRes).length) body.push(h("p", { "class": "unrec", text: "Results this page does not recognise: " + Object.keys(extraRes).map(function (x) { return unrec(x); }).join("; ") + ". They are counted and filtered as Unrecognised." }));
       body.push(h("div", { "class": "sstat", id: "sstat", role: "status", "aria-live": "polite" }));
-      body.push(h("div", { "class": "swrap" }, h("div", { id: "sgroups" }), sdDialog()));
+      body.push(h("div", { "class": "swrap" }, h("div", { id: "sgroups" })));
       var sm = isObj(S.Summary) ? S.Summary : null;
       if (sm) body.push(h("p", { "class": "tbl-note" }, "The MDM report lists " + fmtN(sm.Total) + " entries" + (num(sm.KnownPolicies) != null ? " out of " + fmtN(sm.KnownPolicies) + " policies Windows knows" : "") + (num(sm.Removed) ? "; " + sm.Removed + " removed" : "") + (num(sm.NoSourceRecorded) ? "; " + sm.NoSourceRecorded + " with no source recorded" : "") + ". The MDM event log covers ", rng(sm.LogFirstUtc, sm.LogLastUtc), "."));
     }
@@ -6258,6 +6480,231 @@ function renderDelivery() {
   });
 }
 
+/* ---------- identity: from the join to management (result schema 0.10.0) ----------
+   Facts.Identity: the join state and the MDM addresses are from dsregcmd /status, the enrollment from the Enrollments
+   registry key. The addresses do not say whether a device is managed (Microsoft), so the enrollment answers that and the
+   addresses only explain it. What the package cannot show is "no evidence", never "not enrolled". */
+var IDENR = { Intune: "Enrolled in Intune", OtherProvider: "Enrolled with another product", None: "Not enrolled in Intune", Unknown: "Not known" };
+var IDJOIN = { EntraJoined: "joined to Microsoft Entra ID", HybridJoined: "joined to Microsoft Entra ID and to a domain", DomainJoined: "joined to a domain, and not to Microsoft Entra ID", NotJoined: "not joined to Microsoft Entra ID" };
+var IDADR = { Match: ["q", "Intune's address"], Different: ["bad", "Not Intune's"], Empty: ["empty", "Empty"], NotListed: ["neu", "Not in the output"], OtherCloud: ["q", "Another Microsoft cloud"], OtherMicrosoft: ["neu", "Another Microsoft address"], NotJudged: ["neu", "Not compared"] };
+function idFacts() { return FX && isObj(FX.Identity) ? FX.Identity : null; }
+function idFinding() { return F.filter(function (f) { return f.kind === "fact" && f.category === "Identity"; })[0] || null; }
+function idSevere() { var f = idFinding(); return !!f && f.sev.rank <= 1; }
+function idAddr(I) { return arr(I.Addresses).filter(isObj); }
+/* the answer to "is this device joined and managed?" */
+function idAnswer(I) {
+  var j = isObj(I.Join) ? I.Join : {}, e = isObj(I.Enrollment) ? I.Enrollment : {}, a = idAddr(I).filter(function (x) { return x.Id === "discovery"; })[0], who = arr(e.Providers).map(str).join(", "), known = has(IDJOIN, j.State);
+  var t = known ? "This device is " + IDJOIN[j.State] : j.State === "Unknown" || j.State == null ? "The package does not say whether this device is joined to Microsoft Entra ID" : "Join state: " + unrec(j.State);
+  if (e.State === "Intune") return [t, ". It is enrolled in Intune", msOf(e.EnrolledUtc) != null ? [" since ", tm(e.EnrolledUtc)] : null, "."];
+  if (e.State === "OtherProvider") return [t + ". Another product manages it: " + (who || "name not recorded") + "."];
+  if (e.State === "None") return [t + ". It is not enrolled in Intune, so it gets no policies or apps from Intune.", !a || j.State === "HybridJoined" ? null : a.State === "Match" || a.State === "OtherCloud" ? " Windows has Intune's address, so enrollment was set up for this user. Look for an enrollment that failed, or a device that was unenrolled later." : null];
+  return [t + ". " + (e.State === "Unknown" || e.State == null ? str(e.Detail) || "Whether it is enrolled in Intune is not known." : "Enrollment: " + unrec(e.State) + ".")];
+}
+function idMissing(I, name) {
+  return emptyEl(!FX ? "The result holds no device facts (Facts is empty), so nothing is known about " + name + "." : has(FX, "Identity") ? "The identity facts could not be made; Coverage and limits says why." : "This result has nothing about " + name + ": it was made by a module version that did not look (result schema " + (str(R.SchemaVersion) || "not recorded") + "; it came with 0.10.0).");
+}
+function mgmtPanel() {
+  var title = "From join to management", I = idFacts(); if (!I) return panel("mgmt", title, null, [idMissing(I, "enrollment")]);
+  var body = [], f = idFinding();
+  if (!has({ Read: 1, Partial: 1, NoEvidence: 1 }, I.Evidence)) body.push(emptyEl("Join and enrollment: " + unrec(I.Evidence) + "."));
+  if (I.Evidence === "NoEvidence") body.push(emptyEl("The package shows neither how this device is joined nor whether it is enrolled. " + str(I.Reason)));
+  else body.push(h("p", { "class": "lead" }, idAnswer(I), f ? [" ", goLink(f, "See what to do"), "."] : null), stripList("identity", arr(I.Steps).filter(isObj), true));
+  arr(I.Problems).forEach(function (p) { body.push(h("p", { "class": "unrec", text: "Problem reading the join and the enrollment: " + probText(p) })); });
+  return panel("mgmt", title, null, body);
+}
+function idAddrMark(x, bad) {
+  if (x.State == null) return h("span", { "class": "na", text: "not recorded" });
+  if (!has(IDADR, x.State)) return unrecMark(x.State);
+  var m = IDADR[x.State];
+  return bad ? pillMark(idSevere() ? "c-bad" : "c-warn", idSevere() ? "i-crit" : "i-part", m[1]) : dotMark(m[0] === "q" ? "q" : "neu", m[1]);
+}
+/* an empty address counts when the device is not enrolled, or beside a discovery address: then it is what the finding is about */
+function idAddrBad(x, I) {
+  var f = idFinding(), a = idAddr(I).filter(function (y) { return y.Id === "discovery"; })[0];
+  return !!f && x.Id !== "compliance" && (x.State === "Different" || (x.State === "Empty" && (x.Id === "discovery" || !a || a.State !== "Empty")));
+}
+function addrPanel() {
+  var title = "MDM addresses", I = idFacts(), rows = I ? idAddr(I) : [], rf = I && isObj(I.References) ? I.References : {}, body = [];
+  if (!I || (!rows.length && I.Evidence === "NoEvidence")) return null; /* the card above says why */
+  if (!rows.length) return panel("mdmaddr", title, null, [emptyEl(isObj(I.Join) && I.Join.Entra === true ? "dsregcmd /status in this package does not list the MDM addresses." : "Windows lists MDM addresses only on a device that is joined to Microsoft Entra ID.")]);
+  var empty = rows.filter(function (x) { return x.State === "Empty"; }).length, e = isObj(I.Enrollment) ? I.Enrollment.State : null;
+  body.push(h("p", { "class": "lead", text: "Where Windows is sent to enroll in Intune, from the tenant's settings. An address does not mean that the device is managed." }));
+  body.push(tableEl("MDM addresses", ["Address", "Expected", "Found", "Result"], rows.map(function (x) {
+    var bad = idAddrBad(x, I), ref = isObj(rf[x.Reference]) ? rf[x.Reference] : null, u = ref ? httpsUrl(ref.url) : null;
+    return h("tr", { "class": bad && idSevere() ? "rbad" : null, "data-id": str(x.Id), "data-s": norm([x.Label, x.Field, x.Expected, x.Found, x.Why, x.Cloud].map(str).join(" ")) },
+      td([str(x.Label) || str(x.Field) || "Not named", h("span", { "class": "sub", text: str(x.Use) })], "wrap", "Address"),
+      td(x.Expected ? [h("code", { "class": "uwrap", text: str(x.Expected) }), u ? h("span", { "class": "sub" }, h("a", { href: u, target: "_blank", rel: "noopener noreferrer", title: str(ref.title), text: "Microsoft's page" })) : null] : h("span", { "class": "na", text: "Microsoft does not say" }), "wrap", "Expected"),
+      td(x.Found ? h("code", { "class": "uwrap", text: str(x.Found) }) : h("span", { "class": "na", text: "none" }), "wrap", "Found"),
+      td([idAddrMark(x, bad), x.Why || x.Cloud ? h("span", { "class": "sub", text: str(x.Why) || str(x.Cloud) }) : null], "wrap", "Result"));
+  }), "mdma"));
+  if (empty === rows.length && e === "Intune") body.push(h("p", { "class": "tbl-note", text: "The addresses are empty although the device is enrolled. That is no fault of this device. Microsoft says that empty addresses can mean the current user is not in the MDM user scope." }));
+  body.push(h("p", { "class": "tbl-note", text: "From dsregcmd /status at collection. A change made in the tenant since then may not show here." }));
+  return panel("mdmaddr", title, null, body);
+}
+/* ---------- identity: who is a local administrator (result schema 0.11.0) ----------
+   Facts.LocalAdministrators, as read on the device. Only a local account that nothing in the package explains is
+   "unexpected", in amber and never red (owner decision 23 December 2026): the package can show that no policy explains an
+   account, not that something is wrong with it. A member the module cannot judge says why. */
+var ADAS = { Unexpected: ["warn", "Unexpected"], NotJudged: ["neu", "Not judged"], Expected: ["q", "Expected"] };
+var ADM = [];
+function adFacts() { return FX && isObj(FX.LocalAdministrators) ? FX.LocalAdministrators : null; }
+function adMark(v) { if (v == null) return h("span", { "class": "na", text: "not recorded" }); if (!has(ADAS, v)) return unrecMark(v); return ADAS[v][0] === "warn" ? pillMark("c-warn", "i-part", ADAS[v][1]) : dotMark(ADAS[v][0], ADAS[v][1]); }
+/* what to call a member: its name, or that it has none */
+function adName(m) { return str(m.Name) || (m.Kind === "Entra" ? "Entry without a name" : str(m.Sid) || "Not named"); }
+function adState(m) { return m.Kind !== "Local" ? null : m.Enabled === true ? "Enabled" : m.Enabled === false ? "Disabled" : "Enabled or not: not known"; }
+function adFinding(m) { return F.filter(function (f) { return f.kind === "fact" && f.category === "LocalAdministrators" && m.Sid && str(f.instanceKey) === str(m.Sid); })[0] || null; }
+function adRow(m, i) {
+  var no = i + 1, f = adFinding(m), s = adState(m);
+  return h("tr", { id: "item-admin-" + no, "data-dt": "admin:" + no, "data-s": norm([adName(m), m.Sid, m.Type, s, m.Why, "local administrator", has(ADAS, m.Assessment) ? ADAS[m.Assessment][1] : m.Assessment, f ? f.id : ""].map(str).join(" ")) },
+    td([h("button", { type: "button", "class": "slink", "aria-haspopup": "dialog", text: adName(m) }), !m.Name && m.Kind === "Entra" ? h("span", { "class": "sub uwrap", text: str(m.Sid) }) : null], "wrap", "Account"),
+    td([str(m.Type) || "not recorded", s ? h("span", { "class": "sub", text: s }) : null], "wrap", "Type"),
+    td(adMark(m.Assessment), null, "Assessment"),
+    td(str(m.Why) || h("span", { "class": "na", text: "not recorded" }), "wrap", "Why"),
+    td(f ? goLink(f, "See finding") : "none", null, "Finding"));
+}
+DTK.admin = { id: "admin", page: "identity", one: "member", many: "members",
+  list: function () { return $$('tr[data-dt^="admin:"]:not(.hide-s):not(.cap-h)').map(function (r) { return r.getAttribute("data-dt").split(":")[1]; }); },
+  tr: function (no) { return el(dtAddr("admin", no)); },
+  make: function (no) { var m = ADM[no - 1]; return m ? adDetail(m) : null; } };
+function adDetail(m) {
+  var A = adFacts() || {}, f = adFinding(m), rf = isObj(A.References) ? A.References : {}, L = isObj(A.Laps) ? A.Laps : {}, refs = [], seen = {}, run = arr(m.Running).filter(isObj), local = m.Kind === "Local";
+  function ref(u, t) { u = httpsUrl(u); if (u && !has(seen, u)) { seen[u] = 1; refs.push({ u: u, t: str(t) || u }); } }
+  if (f) f.refs.forEach(function (r) { ref(r.Url, r.Title); });
+  else (local ? ["joined", "lapsPolicy"] : ["joined", "groups"]).forEach(function (k) { if (isObj(rf[k])) ref(rf[k].url, rf[k].title); });
+  function when(t, by) { return msOf(t) != null ? [tm(t), by ? ", by " + str(by) : null] : null; }
+  var ev = arr(m.Records).filter(isObj).map(function (r) { return evRow({ Source: "EventLog:Security", SourceFile: A.Source, Record: r.Record, TimeUtc: r.TimeUtc, Excerpt: (r.EventId != null ? "Event " + r.EventId + ": " : "") + str(r.Text) }); });
+  var body = [h("p", { "class": "danswer" }, str(m.Why), m.WhenText && (msOf(m.CreatedUtc) != null || msOf(m.AddedUtc) != null || msOf(m.SeenByUtc) != null || m.Assessment === "Unexpected") ? " " + str(m.WhenText) : null), h("div", { "class": "lbl", text: "Facts" }), factList([
+    ["Account type", str(m.Type) || null, "the type of the account"],
+    local ? ["State", m.Enabled == null ? null : adState(m), "whether the account is enabled"] : null,
+    ["Policy that adds it", m.Policy ? str(m.Policy) : "None found"],
+    local ? ["Windows LAPS", L.AccountSid && L.AccountSid === m.Sid ? "Manages this account" : str(L.Detail) || null, "which account Windows LAPS manages"] : null,
+    local ? ["Created", when(m.CreatedUtc, m.CreatedBy), "when it was created"] : null,
+    ["Added to the group", when(m.AddedUtc, m.AddedBy) || (msOf(m.SeenAfterUtc) != null && msOf(m.SeenByUtc) != null ? ["Between ", tm(m.SeenAfterUtc), " and ", tm(m.SeenByUtc)] : null), "when it was added to the group"],
+    run.length ? ["Intune ran at that time", [run.map(function (r) { return str(r.Subject); }).join("; "), h("span", { "class": "src", text: "A link by time only: possible, not proven." })]] : null,
+    ["Security identifier", m.Sid ? h("code", { "class": "uwrap", text: str(m.Sid) }) : null, "its security identifier"]]), h("div", { "class": "lbl", text: "Evidence" })];
+  if (ev.length) body.push(h("div", { "class": "tablewrap" }, h("table", { "class": "et" }, h("caption", { "class": "vh", text: "Evidence for " + adName(m) }), h("thead", null, h("tr", null, th("Time"), th("Source file"), th("Line or record"), th("Log text"))), h("tbody", null, ev.map(evTr)))));
+  else body.push(emptyEl("Read from the list of members" + (msOf(A.CapturedUtc) != null ? " on the device" : "") + ". There is no event about when it was added."));
+  if (refs.length) body.push(h("div", { "class": "lbl", text: "References" }), h("ul", { "class": "docs" }, refs.map(function (r) { return h("li", null, h("a", { "class": "sddoc", href: r.u, target: "_blank", rel: "noopener noreferrer" }, r.t, icon("i-ext"))); })));
+  return { name: adName(m), say: has(ADAS, m.Assessment) ? ADAS[m.Assessment][1].toLowerCase() : "assessment not known", body: body,
+    sub: h("p", { "class": "sdr dtr" }, h("span", null, h("span", { "class": "dty", text: "Local administrator: " }), adMark(m.Assessment)), f ? goLink(f, "See finding " + f.id) : null) };
+}
+function adminsPanel() {
+  var title = "Local administrators", A = adFacts();
+  if (!A) return panel("admins", title, null, [emptyEl(!FX ? "The result holds no device facts (Facts is empty), so nothing is known about local administrators." : has(FX, "LocalAdministrators") ? "The facts about local administrators could not be made; Coverage and limits says why." : "This result has nothing about local administrators: it was made by a module version that did not look (result schema " + (str(R.SchemaVersion) || "not recorded") + "; it came with 0.11.0).")]);
+  var body = [], L = isObj(A.Laps) ? A.Laps : {}, known = has({ Read: 1, Partial: 1, NoEvidence: 1 }, A.Evidence);
+  ADM = arr(A.Members).filter(isObj);
+  if (!known) body.push(emptyEl("Local administrators: " + unrec(A.Evidence) + "."));
+  if (A.Evidence === "NoEvidence") body.push(emptyEl("Not assessed. " + (str(A.Reason) || "The list of local administrators was not read, and the result gives no reason.")));
+  if (A.Evidence === "Partial" && A.Reason) body.push(noteEl([h("p", { text: str(A.Reason) })], true));
+  if (ADM.length) {
+    var un = ADM.filter(function (m) { return m.Assessment === "Unexpected"; }), nj = ADM.filter(function (m) { return m.Assessment === "NotJudged"; }), f = un.length ? adFinding(un[0]) : null;
+    body.push(h("p", { "class": "lead" }, un.length ? [un.length + " of " + plural(ADM.length, "member", "members") + (un.length === 1 ? " is a local account" : " are local accounts") + " that nothing in this package explains. That is not proof of a problem: check whether someone expects " + (un.length === 1 ? "it" : "them") + ".", f ? [" ", goLink(f, "See what to do"), "."] : null]
+      : nj.length ? "No local account stands out. For " + (nj.length === 1 ? "one member" : nj.length + " members") + " the package cannot say why " + (nj.length === 1 ? "it is" : "they are") + " there." : "Every member is explained."));
+    if (A.Setup === "InProgress") body.push(noteEl([h("p", { text: "Windows setup was not finished when this was read. A policy or Windows LAPS may still explain an account." })], true));
+    body.push(tableEl("Local administrators", ["Account", "Type", "Assessment", "Why it is a member", "Finding"], ADM.map(adRow)));
+  } else if (A.Evidence === "Read" || A.Evidence === "Partial") body.push(emptyEl("The list of members is empty. The built-in administrator account is always one, so the list was not read as expected."));
+  if (A.Evidence === "Read" || A.Evidence === "Partial") {
+    var gone = arr(A.Removed).filter(isObj);
+    if (L.Detail) body.push(h("p", { "class": "tbl-note", text: str(L.Detail) }));
+    if (gone.length) body.push(h("p", { "class": "tbl-note", text: "No longer a member at the end: " + gone.map(function (g) { return str(g.Name) || str(g.Sid); }).join("; ") + "." }));
+    body.push(h("p", { "class": "tbl-note" }, "The members of the group " + (str(A.Group) || "Administrators"), msOf(A.CapturedUtc) != null ? [", read on the device at ", tm(A.CapturedUtc)] : null, "."));
+  }
+  arr(A.Problems).forEach(function (p) { body.push(h("p", { "class": "unrec", text: "Problem reading the local administrators: " + probText(p) })); });
+  return panel("admins", title, ADM.length ? plural(ADM.length, "member", "members") : null, body);
+}
+function renderIdentity() {
+  var pb = el("pb-identity");
+  if (pageOut("identity")) { leftPage("identity"); return; }
+  if (!factOutOfMode("Identity")) {
+    part("Join and enrollment", pb, function () { pb.appendChild(mgmtPanel()); });
+    part("MDM addresses", pb, function () { var a = addrPanel(); if (a) pb.appendChild(a); });
+  }
+  if (!factOutOfMode("LocalAdministrators")) part("Local administrators", pb, function () { pb.appendChild(adminsPanel()); });
+  part("Microsoft Entra ID", pb, function () { var e = entraPanel(); if (e) pb.appendChild(e); });
+}
+
+/* ---------- security: drive encryption and the recovery key (result schema 0.9.0) ----------
+   Facts.BitLocker comes from one event log, which says what happened and not how the drive is now: no event says that a
+   drive is encrypted, and a key that was saved may have been deleted since. So a state without an event is "no evidence",
+   never "saved" and never "not encrypted". */
+var BLKEY = { Failed: ["bad", "Not saved"], Saved: ["q", "Saved"], NoEvidence: ["neu", "No evidence"] };
+var BLSET = { Failed: ["bad", "Failed"], Reverted: ["bad", "Returned to unprotected"], FailedBefore: ["neu", "Failed earlier"], NoEvidence: ["neu", "No evidence"] };
+var BLD = [];
+function blMark(map, v) { if (v == null) return h("span", { "class": "na", text: "not recorded" }); if (!has(map, v)) return unrecMark(v); return map[v][0] === "bad" ? pillMark("c-bad", "i-crit", map[v][1]) : dotMark(map[v][0], map[v][1]); }
+function blName(d) { return d.Drive ? "Drive " + str(d.Drive) : "Drive not named in the log"; }
+function blSetupBad(d) { return d.SetupState === "Failed" || d.SetupState === "Reverted"; }
+function blBad(d) { return d.KeyState === "Failed" || blSetupBad(d); }
+function blFindings(d) { var k = (d.Drive ? str(d.Drive) : "?") + "|"; return F.filter(function (f) { return f.kind === "fact" && f.category === "BitLocker" && str(f.instanceKey).indexOf(k) === 0; }); }
+function blAt(t) { return msOf(t) == null ? null : [" at ", tm(t)]; }
+/* what the events say about a drive, in one or two sentences */
+function blAnswer(d) {
+  var why = d.Meaning ? " " + bare(str(d.Meaning)) + "." : "";
+  if (d.KeyState === "Failed") return ["The last recorded attempt to save the recovery key to Microsoft Entra ID failed, and no success follows.", d.SetupState === "Reverted" ? " Windows then returned the drive to an unprotected state." : null];
+  if (blSetupBad(d)) return [bare(str(d.SetupText) || "BitLocker could not be turned on"), blAt(d.SetupUtc), ".", why, d.KeyState === "Saved" ? " A recovery key was saved before that." : " The log has no event about a recovery key."];
+  if (d.KeyState === "Saved") return ["The recovery key was saved", blAt(d.KeySavedUtc), ". The package cannot show whether it is still there."];
+  return ["The log does not say whether a recovery key was saved."];
+}
+function blRow(d, i) {
+  var no = i + 1, fs = blFindings(d);
+  return h("tr", { "class": blBad(d) ? "rbad" : null, id: "item-drive-" + no, "data-dt": "drive:" + no, "data-s": norm([blName(d), d.Code, d.Name, d.Meaning, d.SetupText, "BitLocker recovery key drive encryption", has(BLKEY, d.KeyState) ? BLKEY[d.KeyState][1] : d.KeyState, fs.map(function (f) { return f.id; }).join(" ")].join(" ")) },
+    td(h("button", { type: "button", "class": "slink", "aria-haspopup": "dialog", text: blName(d) }), "wrap", "Drive"),
+    td([blMark(BLKEY, d.KeyState), msOf(d.KeyUtc) != null ? h("span", { "class": "sub" }, tm(d.KeyUtc)) : null], null, "Recovery key"),
+    td([blMark(BLSET, d.SetupState), msOf(d.SetupUtc) != null ? h("span", { "class": "sub" }, tm(d.SetupUtc)) : null], null, "Turning on BitLocker"),
+    td(d.Code ? [h("code", { text: str(d.Code) }), d.Meaning ? h("span", { "class": "sub", text: str(d.Meaning) }) : null] : (d.Meaning && blBad(d) ? str(d.Meaning) : h("span", { "class": "na", text: "none" })), "wrap", "Error"),
+    td(fs.length ? fs.map(function (f, j) { return [j ? ", " : "", goLink(f, "See finding " + (fs.length > 1 ? j + 1 : ""))]; }) : "none", null, "Finding"));
+}
+DTK.drive = { id: "drive", page: "security", one: "drive", many: "drives",
+  list: function () { return $$('tr[data-dt^="drive:"]:not(.hide-s):not(.cap-h)').map(function (r) { return r.getAttribute("data-dt").split(":")[1]; }); },
+  tr: function (no) { return el(dtAddr("drive", no)); },
+  make: function (no) { var d = BLD[no - 1]; return d ? blDetail(d) : null; } };
+function blDetail(d) {
+  var fs = blFindings(d), refs = [], seen = {}, rf = FX && isObj(FX.BitLocker) && isObj(FX.BitLocker.References) ? FX.BitLocker.References : {}, n = num(d.KeyAttempts), bad = num(d.KeyFailures), ev = arr(d.Records).filter(isObj).map(evRow);
+  function ref(u, t) { u = httpsUrl(u); if (u && !has(seen, u)) { seen[u] = 1; refs.push({ u: u, t: str(t) || u }); } }
+  fs.forEach(function (f) { f.refs.forEach(function (r) { ref(r.Url, r.Title); }); });
+  if (!fs.length) ["events", "backupLog", "recoveryKeys"].forEach(function (k) { if (isObj(rf[k])) ref(rf[k].url, rf[k].title); });
+  var body = [h("p", { "class": "danswer" }, blAnswer(d)), h("div", { "class": "lbl", text: "Steps" }), stripList("bitLocker", arr(d.Steps).filter(isObj)), h("div", { "class": "lbl", text: "Facts" }), factList([
+    blBad(d) ? ["Error code", d.Code ? [str(d.Code), d.Name || d.Meaning ? h("span", { "class": "src", text: [d.Name, d.Meaning].filter(Boolean).map(str).join(": ") }) : null] : null, "error code"] : null,
+    ["Attempts to save the key", n ? fmtN(n) + (bad ? ", " + (bad === n ? "all" : fmtN(bad)) + " failed" : "") : null, "an attempt to save the key"],
+    ["Key last saved", msOf(d.KeySavedUtc) != null ? tm(d.KeySavedUtc) : null, "a key that was saved"],
+    num(d.SetupFailures) ? ["Failures to turn on BitLocker", [fmtN(d.SetupFailures), h("span", { "class": "src" }, "Last: " + str(d.SetupText), msOf(d.SetupUtc) != null ? [", ", tm(d.SetupUtc)] : null)]] : null,
+    ["Events", rng(d.FirstUtc, d.LastUtc)],
+    ["Encrypted now", null, "whether the drive is encrypted now"]]), h("div", { "class": "lbl", text: "Evidence" })];
+  if (ev.length) {
+    var tb = h("tbody"), bar = capList(tb, ev.map(evTr), 20, "evidence records");
+    body.push(h("div", { "class": "tablewrap" }, h("table", { "class": "et" }, h("caption", { "class": "vh", text: "Evidence for " + blName(d) }), h("thead", null, h("tr", null, th("Time"), th("Source file"), th("Line or record"), th("Log text"))), tb)), bar);
+    if (num(d.RecordsOmitted)) body.push(h("p", { "class": "tbl-note", text: pluralN(d.RecordsOmitted, "older event is", "older events are") + " not listed." }));
+  } else body.push(emptyEl("The result holds no event for this drive."));
+  body.push(h("p", { "class": "tbl-note", text: "Recovery passwords and key IDs are left out." }));
+  if (refs.length) body.push(h("div", { "class": "lbl", text: "References" }), h("ul", { "class": "docs" }, refs.map(function (r) { return h("li", null, h("a", { "class": "sddoc", href: r.u, target: "_blank", rel: "noopener noreferrer" }, r.t, icon("i-ext"))); })));
+  return { name: blName(d), say: "recovery key " + (has(BLKEY, d.KeyState) ? BLKEY[d.KeyState][1].toLowerCase() : "state not known"), body: body,
+    sub: h("p", { "class": "sdr dtr" }, h("span", null, h("span", { "class": "dty", text: "Recovery key: " }), blMark(BLKEY, d.KeyState)), blSetupBad(d) ? h("span", null, h("span", { "class": "dty", text: "Turning on BitLocker: " }), blMark(BLSET, d.SetupState)) : null, fs.map(function (f) { return goLink(f, "See finding " + f.id); })) };
+}
+function drivesPanel() {
+  var title = "Drive encryption and recovery key", B = FX && isObj(FX.BitLocker) ? FX.BitLocker : null;
+  if (!B) return panel("drives", title, null, [emptyEl(!FX ? "The result holds no device facts (Facts is empty), so nothing is known about BitLocker." : has(FX, "BitLocker") ? "The BitLocker facts could not be made; Coverage and limits says why." : "This result has nothing about BitLocker: it was made by a module version that did not read its event log (result schema " + (str(R.SchemaVersion) || "not recorded") + "; it came with 0.9.0).")]);
+  var body = [], log = isObj(B.Log) ? B.Log : {};
+  BLD = arr(B.Drives).filter(isObj);
+  BLD = BLD.filter(blBad).concat(BLD.filter(function (d) { return !blBad(d); }));
+  var bad = BLD.filter(blBad), known = has({ Read: 1, Partial: 1, NoEvidence: 1 }, B.Evidence);
+  if (!known) body.push(emptyEl("BitLocker event log: " + unrec(B.Evidence) + "."));
+  if (B.Evidence === "NoEvidence") body.push(emptyEl((str(B.Reason) || "The BitLocker event log was not read, and the result gives no reason.") + " So the report cannot say whether a recovery key was saved."));
+  if (B.Evidence === "Partial" && B.Reason) body.push(noteEl([h("p", { text: str(B.Reason) })], true));
+  if (BLD.length) {
+    var d = bad[0], f = d ? blFindings(d)[0] : null;
+    if (d) body.push(h("p", { "class": "lead" }, h("strong", { style: "color:var(--ink)", text: blName(d).replace(/:$/, "") + ": " }), blAnswer(d), f ? [" ", goLink(f, "See what to do"), "."] : null, bad.length > 1 ? " " + (bad.length === 2 ? "One more drive has" : bad.length - 1 + " more drives have") + " a problem." : null), stripList("bitLocker", arr(d.Steps).filter(isObj)));
+    else body.push(h("p", { "class": "lead", text: "The log has no open problem." }));
+    body.push(tableEl("Drives", ["Drive", "Recovery key", "Turning on BitLocker", "Error", "Finding"], BLD.map(blRow)));
+  } else if (B.Evidence === "Read" || B.Evidence === "Partial") body.push(emptyEl("The log has no event about saving a recovery key, and none about a failure to turn on BitLocker. That does not show that a key was saved: older events may be gone."));
+  if (B.Evidence === "Read" || B.Evidence === "Partial") body.push(h("p", { "class": "tbl-note" }, "From the BitLocker event log", msOf(log.FirstUtc) != null ? [", ", rng(log.FirstUtc, log.LastUtc)] : null, ". It does not say whether a drive is encrypted now. Recovery passwords and key IDs are never shown."));
+  arr(B.Problems).forEach(function (p) { body.push(h("p", { "class": "unrec", text: "Problem reading the BitLocker event log: " + probText(p) })); });
+  return panel("drives", title, null, body);
+}
+function renderSecurity() {
+  var pb = el("pb-security");
+  if (pageOut("security")) { leftPage("security"); return; }
+  part("Drive encryption and recovery key", pb, function () { pb.appendChild(drivesPanel()); });
+}
+
 /* ---------- coverage: a map of collections and the report areas they feed ---------- */
 var CVS = { collected: ["ok", "Collected"], partly: ["retry", "Partly collected"], missing: ["nr", "Missing"], absent: ["skip", "Not in this package"] };
 var CVL = { "Covered": "ok", "Partly covered": "retry", "No sources in the package": "nr", "Not assessed": "nr", "Not in this mode": "skip" };
@@ -6297,6 +6744,9 @@ function cvModel() {
     factC("ep", "Endpoint test", "globe", arr(N && N.Runs).length ? "collected" : "missing", arr(N && N.Runs).length ? plural(arr(N.Runs).length, "run", "runs") + " in the package." : (N && N.Reason ? str(N.Reason) : "No endpoint test in the package."));
     factC("zip", "Collector ZIPs", "plane", cols.length ? "collected" : "absent", cols.length ? plural(cols.length, "collection", "collections") + " in the package." : "No Autopilot collector ZIP in the package.");
     if (isObj(FX.Entra)) { var En = FX.Entra, enL = arr(En.Logs).filter(isObj), enR = enL.filter(function (l) { return l.Read === true; }); factC("entra", "Microsoft Entra ID event logs", "entra", En.Evidence === "NoEvidence" ? "missing" : En.Evidence === "Partial" ? "partly" : evSt(En.Evidence), enR.length ? enR.length + " of " + plural(enL.length, "log", "logs") + " read." : "Not read.", enL.filter(function (l) { return l.Read !== true; }).map(function (l) { return str(l.Label) || str(l.Channel); })); }
+    if (isObj(FX.Identity)) { var Id = FX.Identity; factC("mgmt", "Join and enrollment (dsregcmd, Enrollments key)", "entra", Id.Evidence === "NoEvidence" ? "missing" : Id.Evidence === "Partial" ? "partly" : evSt(Id.Evidence), Id.Evidence === "Read" ? "Join state and enrollments read." : str(Id.Reason) || "Not read."); }
+    if (isObj(FX.LocalAdministrators)) { var Ad2 = FX.LocalAdministrators; factC("adm", "Local administrators, read on the device", "laptop", Ad2.Evidence === "NoEvidence" ? "absent" : Ad2.Evidence === "Partial" ? "partly" : evSt(Ad2.Evidence), Ad2.Evidence === "Read" ? plural(arr(Ad2.Members).length, "member", "members") + " read." : str(Ad2.Reason) || "Not read."); }
+    if (isObj(FX.BitLocker)) { var Bl = FX.BitLocker, BlL = isObj(Bl.Log) ? Bl.Log : {}; factC("bl", "BitLocker event log", "laptop", Bl.Evidence === "NoEvidence" ? "missing" : Bl.Evidence === "Partial" ? "partly" : evSt(Bl.Evidence), Bl.Evidence === "Read" ? plural(num(BlL.Records) || 0, "record", "records") + " read." : str(Bl.Reason) || "Not read."); }
     if (isObj(FX.DeliveryOptimization)) { var Do = FX.DeliveryOptimization; factC("do", "Delivery Optimization cmdlets", "cloud", Do.Evidence === "NoEvidence" ? "absent" : Do.Evidence === "Partial" ? "partly" : evSt(Do.Evidence), Do.Evidence === "Read" ? "Configuration, traffic, cache and log read." : arr(Do.NotRead).length ? plural(arr(Do.NotRead).length, "cmdlet", "cmdlets") + " could not be read." : "What the cmdlets report is not in the package.", arr(Do.NotRead).filter(isObj).map(function (p) { return str(p.Cmdlet) || str(p.Part); })); }
   }
   var L = [];
@@ -6318,7 +6768,10 @@ function cvModel() {
     factA("Device and collection details", "laptop", ["device"], "The device facts on the Overview page.");
     if (has(fx, "mdm")) factA("Settings", "sliders", ["mdm"], "The settings view on the Settings page.");
     factA("Windows services", "laptop", ["svc"], "The services table on the " + (pageOut("apps") ? "Overview" : "Apps and scripts") + " page.");
-    if (has(fx, "entra")) factA("Microsoft Entra ID sign-in and registration", "entra", ["entra"], "The Microsoft Entra ID table on the Apps and scripts page.");
+    if (has(fx, "entra")) factA("Microsoft Entra ID sign-in and registration", "entra", ["entra"], "The Microsoft Entra ID table on the Identity page.");
+    if (has(fx, "mgmt")) factA("Join and enrollment", "entra", ["mgmt"], "The path and the MDM addresses on the Identity page.");
+    if (has(fx, "adm")) factA("Local administrators", "laptop", ["adm"], "The members of the group on the Identity page.");
+    if (has(fx, "bl")) factA("Drive encryption and recovery key", "laptop", ["bl"], "The table on the Security page.");
     factA("Network reachability", "globe", ["ep"].concat(arr(FX.Collection && FX.Collection.Collections).length ? ["zip"] : []), "The network map and timeline on the Network page.");
     factA("Network adapters", "net", ["ip"], "The adapter table on the Network page.");
     if (has(fx, "do")) factA("Delivery Optimization", "cloud", ["do", "mdm"], "The Delivery Optimization page. App downloads come from the Intune Management Extension's log.");
@@ -6599,7 +7052,7 @@ function renderCoverage() {
 /* ===== REPORT: SHELL (begin) =====
    Pages in one file: the navigation bar, the address fragment as the page, the 0.2 s cross-fade, collapsible cards,
    filters and search, the time switch, themes, the version notice and printing. */
-var DEFS = [["overview", "Overview", "pg-i-ov"], ["findings", "Findings", "pg-i-fd"], ["timeline", "Timeline", "pg-i-tl"], ["apps", "Apps and scripts", "pg-i-ap"], ["settings", "Settings", "pg-i-st"], ["updates", "Updates", "pg-i-up"], ["network", "Network", "pg-i-nw"], ["delivery", "Delivery Optimization", "pg-i-do"], ["coverage", "Coverage and limits", "pg-i-cv"], ["links", "Useful links", "pg-i-ln"]];
+var DEFS = [["overview", "Overview", "pg-i-ov"], ["findings", "Findings", "pg-i-fd"], ["timeline", "Timeline", "pg-i-tl"], ["apps", "Apps and scripts", "pg-i-ap"], ["settings", "Settings", "pg-i-st"], ["identity", "Identity", "pg-i-id"], ["security", "Security", "pg-i-sec"], ["updates", "Updates", "pg-i-up"], ["network", "Network", "pg-i-nw"], ["delivery", "Delivery Optimization", "pg-i-do"], ["coverage", "Coverage and limits", "pg-i-cv"], ["links", "Useful links", "pg-i-ln"]];
 var TITLE = {}; DEFS.forEach(function (d) { TITLE[d[0]] = d[1]; });
 var state = { q: "", sev: "all", stat: "all", app: "all" };
 var pagesEl = null, shell = null, sidenav = null, current = null, ftimer = 0, fadeMs = 200;
@@ -6674,7 +7127,7 @@ function redrawFor(name) { if (name === "timeline") part("Timeline chart", null,
 function show(name, o) {
   o = o || {};
   var to = pageEl(name); if (!to) return false;
-  if (name !== "settings") sdClose(false);
+  if (DT.kind && DTK[DT.kind].page !== name) dtClose("nav");
   var from = current;
   if (from === to) { markNav(name); return true; }
   var inst = o.instant || !from || reduced();
@@ -6714,7 +7167,13 @@ function reveal(t) {
 function hashId() { var x = location.hash.replace(/^#/, ""); try { return decodeURIComponent(x); } catch (e) { return x; } }
 function route(o) {
   o = o || {};
-  var id = hashId() || "overview", t, pg;
+  var id = hashId() || "overview", t, pg, it = dtParse(id);
+  if (DT.kind && !it) {
+    /* Back to the page the pop-up was opened from closes it and leaves the page where it is */
+    if (id === DTK[DT.kind].page) { dtClose("user"); return; }
+    dtClose("nav");
+  }
+  if (it && dtGo(it, o)) return;
   if (has(TITLE, id)) { show(id, o); toTop(); focusPage(id); return; }
   if (has(FBYID, id) && FBYID[id].dom !== id) id = FBYID[id].dom;
   t = D.getElementById(id);
@@ -6833,6 +7292,7 @@ function applyFilters() {
 }
 window.__applyFilters = applyFilters;
 part("Table sorting", null, sortInit);
+part("Detail pop-up", null, dtInit);
 function setSev(k) { state.sev = k; applyFilters(); }
 function setStat(k) { state.stat = k; applyFilters(); }
 function clearAll() { state.sev = "all"; state.stat = "all"; state.app = "all"; var s = el("appSel"); if (s) s.value = "all"; setQuery(""); }
@@ -6973,6 +7433,8 @@ function init() {
   timed("timeline", renderTimeline);
   timed("apps", renderApps);
   timed("settings", renderSettings);
+  timed("identity", renderIdentity);
+  timed("security", renderSecurity);
   timed("updates", renderUpdates);
   timed("network", renderNetwork);
   timed("delivery", renderDelivery);
@@ -6985,7 +7447,7 @@ function init() {
     setMode(TZ.known ? "device" : "utc");
     D.addEventListener("click", function (e) {
       var s = e.target.closest && e.target.closest("a[data-setting]");
-      if (s && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); history.pushState(null, "", "#settings"); show("settings"); if (!showSetting(s.getAttribute("data-setting"))) { toTop(); focusPage("settings"); } return; }
+      if (s && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); if (!showSetting(s.getAttribute("data-setting"))) { history.pushState(null, "", "#settings"); show("settings"); toTop(); focusPage("settings"); } return; }
       var a = e.target.closest && e.target.closest("[data-goto]");
       if (a && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); var f = FBYID[a.getAttribute("data-goto")]; go(f ? f.dom : a.getAttribute("data-goto")); }
     });
@@ -7001,7 +7463,8 @@ window.__report = {
   get ENV() { return ENV; }, get R() { return R; }, get F() { return F; }, state: state, TZ: TZ, TIMES: TIMES, PARTERR: PARTERR, NOTICES: NOTICES,
   go: go, show: show, route: route, openFinding: openFinding, setMode: setMode, applyFilters: applyFilters, clearAll: clearAll, setQuery: setQuery, setSev: setSev, setStat: setStat,
   current: function () { return current ? current.getAttribute("data-page") : null; }, issueCounts: issueCounts, expandAll: expandAll, settingsRows: function () { return SROWS; }, showSetting: showSetting, cspDoc: cspDoc, apCsv: apCsv,
-  cvSelect: cvSelect, coverage: function () { return CV; }, timeline: function () { return TL; }, drawTimeline: drawTimeline, chains: function () { return CH; }, problems: problems, oldParts: oldParts, beforePrint: beforePrint, afterPrint: afterPrint, fadeMs: fadeMs, DEFS: DEFS, limit: function () { return LIM; }
+  cvSelect: cvSelect, coverage: function () { return CV; }, timeline: function () { return TL; }, drawTimeline: drawTimeline, chains: function () { return CH; }, problems: problems, oldParts: oldParts, beforePrint: beforePrint, afterPrint: afterPrint, fadeMs: fadeMs, DEFS: DEFS, limit: function () { return LIM; },
+  detail: function () { return DT.kind ? { kind: DT.kind, no: DT.no } : null; }, stepNames: STEPNAME
 };
 window.addEventListener("load", function () { if (has(TITLE, hashId() || "overview")) setTimeout(toTop, 0); });
 init();

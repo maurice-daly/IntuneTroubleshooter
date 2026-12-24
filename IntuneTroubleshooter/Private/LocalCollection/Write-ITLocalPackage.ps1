@@ -46,8 +46,9 @@ function Write-ITLocalRecord {
     .SYNOPSIS
         Writes a record of the module's own into IntuneTroubleshooter-LocalCollection, as a new file: collection.json
         (how, by what kind of account, and with what result each item was collected), device.json (the device details
-        read from WMI) or delivery-optimization.json (what the Delivery Optimization cmdlets report). No user name, SID
-        or path of the account is written.
+        read from WMI), delivery-optimization.json (what the Delivery Optimization cmdlets report) or administrators.json
+        (who is a local administrator: account names and SIDs). The other three hold no user name, SID or path of the
+        account.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Writes only into the run''s private folder.')]
     [CmdletBinding()]

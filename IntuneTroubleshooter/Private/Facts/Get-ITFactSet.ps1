@@ -6,6 +6,9 @@ $script:ITFactAreaFlow = @{
     StateHistory         = 'win32App', 'platformScript', 'autopilotEsp', 'autopilotDevicePreparation'
     DeliveryOptimization = 'win32App', 'lobApp', 'windowsUpdate'
     Entra                = 'enrollment', 'mdmSync', 'imeCheckIn', 'autopilotEsp', 'autopilotDevicePreparation'
+    BitLocker            = 'cspPolicy', 'compliance'
+    Identity             = 'enrollment', 'mdmSync', 'imeCheckIn', 'autopilotEsp', 'autopilotDevicePreparation'
+    LocalAdministrators  = 'enrollment', 'mdmSync', 'imeCheckIn', 'autopilotEsp', 'autopilotDevicePreparation'
 }
 
 function Get-ITFactSet {
@@ -28,10 +31,18 @@ function Get-ITFactSet {
           Windows' own cmdlets reported them on the device. The analysis adds the app downloads the IME logs.
         - Entra: sign-in, token and device registration errors with Microsoft Entra ID (Get-ITEntraFact), from their two event
           logs.
+        - BitLocker: for each drive, whether its recovery key was saved to Microsoft Entra ID, and why BitLocker could not be
+          turned on (Get-ITBitLockerFact), from the BitLocker Management event log.
+        - Identity: whether the device is joined and enrolled in Intune, and whether the tenant's MDM addresses are Intune's
+          (Get-ITIdentityFact), from dsregcmd /status and the Enrollments registry key.
+        - LocalAdministrators: who is in the local Administrators group and why (Get-ITLocalAdministratorFact), as read on
+          the device. Its findings are made later, when the flows are known (Get-ITLocalAdministratorFinding).
         Problems gathers every problem of every area: what could not be read and what was not recognised, each with
         its source and message. Findings gathers the finding candidates of the areas (settings that failed or were not
         applied, services disabled or not running, an Autopilot profile from another tenant than the joined one, a TPM
-        not ready for Autopilot attestation, a sign-in or join Microsoft Entra ID did not accept), each with severity, confidence and evidence. Notes gathers quiet
+        not ready for Autopilot attestation, a sign-in or join Microsoft Entra ID did not accept, a BitLocker recovery key
+        that was not saved, a drive BitLocker could not be turned on for, a joined device that is not enrolled, an MDM
+        address that is not Intune's), each with severity, confidence and evidence. Notes gathers quiet
         notes that are not problems (such as values Win32_Service does not document on services the analysis does not
         check), for the Limits of the report's Coverage page. Timings gives the milliseconds each area took.
 
@@ -61,9 +72,12 @@ function Get-ITFactSet {
         StateHistory = 'app, script and setup states over time (collector registry snapshots)'
         DeliveryOptimization = 'Delivery Optimization (configuration, traffic, errors)'
         Entra        = 'Microsoft Entra ID sign-in and registration errors'
+        BitLocker    = 'BitLocker drive encryption and recovery keys'
+        Identity     = 'join, enrollment in Intune and MDM addresses'
+        LocalAdministrators = 'members of the local Administrators group'
     }
     $leftOut = New-Object 'System.Collections.Generic.List[string]'
-    foreach ($name in 'Settings', 'Autopilot', 'StateHistory', 'DeliveryOptimization', 'Entra') {
+    foreach ($name in 'Settings', 'Autopilot', 'StateHistory', 'DeliveryOptimization', 'Entra', 'BitLocker', 'Identity', 'LocalAdministrators') {
         if ($PSBoundParameters.ContainsKey('Flow') -and @($script:ITFactAreaFlow[$name] | Where-Object { $Flow -contains $_ }).Count -eq 0) { $leftOut.Add($name) }
     }
     $area = {
@@ -102,10 +116,13 @@ function Get-ITFactSet {
     }
     $delivery = & $area 'DeliveryOptimization' { Get-ITDeliveryOptimizationFact -Session $Session -Settings $deliverySettings }
     $entra = & $area 'Entra' { Get-ITEntraFact -Session $Session -Autopilot $(if ($null -ne $autopilot) { $autopilot.Autopilot }) }
+    $bitlocker = & $area 'BitLocker' { Get-ITBitLockerFact -Session $Session -Device $(if ($null -ne $device) { $device.Device }) }
+    $identity = & $area 'Identity' { Get-ITIdentityFact -Session $Session -Autopilot $(if ($null -ne $autopilot) { $autopilot.Autopilot }) -Entra $entra -Device $(if ($null -ne $device) { $device.Device }) }
+    $administrators = & $area 'LocalAdministrators' { Get-ITLocalAdministratorFact -Session $Session -Identity $identity }
     if ($null -ne $autopilot -and $autopilot.PSObject.Properties['Notes']) { foreach ($note in $autopilot.Notes) { if ($note) { $notes.Add([string]$note) } } }
 
     $findings = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($part in @($settings, $services, $autopilot, $entra)) {
+    foreach ($part in @($settings, $services, $autopilot, $entra, $bitlocker, $identity)) {
         if ($null -ne $part -and $part.PSObject.Properties['Findings']) { foreach ($finding in $part.Findings) { $findings.Add($finding) } }
     }
     $versions = $(try { (Get-ITFactCatalog -Name Settings).version } catch { $null })
@@ -122,6 +139,9 @@ function Get-ITFactSet {
             StateHistory  = $(try { (Get-ITFactCatalog -Name StateHistory).version } catch { $null })
             DeliveryOptimization = $(try { (Get-ITFactCatalog -Name DeliveryOptimization).version } catch { $null })
             Entra         = $(try { (Get-ITFactCatalog -Name Entra).version } catch { $null })
+            BitLocker     = $(try { (Get-ITFactCatalog -Name BitLocker).version } catch { $null })
+            Identity      = $(try { (Get-ITFactCatalog -Name Identity).version } catch { $null })
+            LocalAdministrators = $(try { (Get-ITFactCatalog -Name LocalAdministrators).version } catch { $null })
         }
         Device        = $(if ($null -ne $device) { $device.Device })
         Collection    = $(if ($null -ne $device) { $device.Collection })
@@ -132,6 +152,9 @@ function Get-ITFactSet {
         StateHistory  = $history
         DeliveryOptimization = $delivery
         Entra         = $entra
+        BitLocker     = $bitlocker
+        Identity      = $identity
+        LocalAdministrators = $administrators
         Findings      = $findings.ToArray()
         Problems      = $problems.ToArray()
         Notes         = [string[]]$notes.ToArray()

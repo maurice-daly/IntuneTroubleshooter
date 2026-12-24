@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "version": "2026.12.23",
+  "description": "Whether the device is joined to Microsoft Entra ID, enrolled in Intune, and sent to Intune's own addresses for enrollment. Read by Get-ITIdentityFact from dsregcmd /status and the Enrollments registry key. The addresses for the public cloud are documented by Microsoft on the pages below; the addresses Microsoft documents for its other clouds are recognised by the end of the host name and never reported as wrong. The compliance address has no documented production value, so it is shown and not judged (Unverified).",
+  "dsregcmd": {
+    "source": "Command:Dsregcmd",
+    "section": "Tenant Details"
+  },
+  "addresses": [
+    {
+      "id": "discovery",
+      "field": "MdmUrl",
+      "label": "MDM discovery address",
+      "use": "Where Windows enrolls the device after the join.",
+      "host": "enrollment.manage.microsoft.com",
+      "path": "/enrollmentserver/discovery.svc",
+      "expected": "https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc",
+      "mark": "Documented",
+      "reference": "diagnose"
+    },
+    {
+      "id": "termsOfUse",
+      "field": "MdmTouUrl",
+      "label": "MDM terms of use address",
+      "use": "The page a user sees before the device is joined.",
+      "host": "portal.manage.microsoft.com",
+      "path": "/termsofuse.aspx",
+      "expected": "https://portal.manage.microsoft.com/TermsofUse.aspx",
+      "mark": "Documented",
+      "reference": "termsOfUse"
+    },
+    {
+      "id": "compliance",
+      "field": "MdmComplianceUrl",
+      "label": "MDM compliance address",
+      "use": "The page a user is sent to when the device is not compliant.",
+      "host": null,
+      "path": null,
+      "expected": null,
+      "mark": "Unverified",
+      "reference": "automatic"
+    }
+  ],
+  "clouds": [
+    {
+      "end": ".manage.microsoft.us",
+      "name": "Intune for US Government",
+      "reference": "cname"
+    },
+    {
+      "end": ".manage.microsoftonline.cn",
+      "name": "Intune operated by 21Vianet in China",
+      "reference": "cname"
+    }
+  ],
+  "microsoftEnds": [
+    ".microsoft.com",
+    ".microsoft.us",
+    ".microsoftonline.cn",
+    ".windows.net"
+  ],
+  "justJoinedMinutes": 30,
+  "findings": {
+    "notEnrolled": {
+      "id": "Identity.NotEnrolled.NoMdmAddress",
+      "title": "Device is joined but not enrolled in Intune",
+      "many": "joined devices are not enrolled in Intune",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "causeConfidence": "High confidence",
+      "cause": "Automatic enrollment is not set up in the tenant, or the user is not in its MDM user scope. Microsoft gives these two reasons for an empty MDM address. The package cannot show which one it is.",
+      "recommendations": [
+        "In the Intune admin center, go to Devices > Enrollment > Windows > Automatic Enrollment. Set MDM user scope to All, or to Some with a group that holds the user who joined this device.",
+        "Check that this user has an Intune license, and that the tenant has Microsoft Entra ID P1 or P2: automatic enrollment needs both.",
+        "Then enroll this device: in Settings > Accounts > Access work or school, select Connect and sign in with the same account."
+      ],
+      "references": [
+        "dsregcmd",
+        "automatic",
+        "diagnose"
+      ]
+    },
+    "address": {
+      "id": "Identity.MdmAddress",
+      "title": "MDM address is not Intune's",
+      "many": "MDM addresses are not Intune's",
+      "severity": "High",
+      "enrolledSeverity": "Medium",
+      "confidence": "Confirmed",
+      "causeConfidence": "High confidence",
+      "cause": "The MDM URLs of the tenant were changed. Microsoft says to use the default values.",
+      "restore": "In the Azure portal, open Microsoft Entra ID > Mobility (MDM and MAM) > Microsoft Intune, select Restore default MDM URLs, and save. If Microsoft Intune Enrollment is listed there too, the settings belong under Microsoft Intune.",
+      "enroll": "Then enroll this device: in Settings > Accounts > Access work or school, select Connect and sign in with the same account.",
+      "otherProduct": "If another MDM product is meant to manage the devices, its address belongs there, and there is nothing to change in the tenant.",
+      "references": [
+        "diagnose",
+        "termsOfUse",
+        "automatic"
+      ]
+    }
+  },
+  "references": {
+    "dsregcmd": {
+      "title": "Troubleshoot devices by using the dsregcmd command: tenant details",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-device-dsregcmd#tenant-details",
+      "checked": "2026-12-23"
+    },
+    "diagnose": {
+      "title": "Diagnose MDM enrollment: requirements and settings",
+      "url": "https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment#verify-autoenrollment-requirements-and-settings",
+      "checked": "2026-12-23"
+    },
+    "automatic": {
+      "title": "Set up automatic enrollment for Windows devices",
+      "url": "https://learn.microsoft.com/intune/device-enrollment/windows/enable-automatic-mdm#enable-windows-automatic-enrollment",
+      "checked": "2026-12-23"
+    },
+    "termsOfUse": {
+      "title": "Windows enrollment errors: the MDM terms of use endpoint is not correctly configured",
+      "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors#looks-like-the-mdm-terms-of-use-endpoint-is-not-correctly-configured",
+      "checked": "2026-12-23"
+    },
+    "cname": {
+      "title": "Enable auto-discovery of the Intune enrollment server: other clouds",
+      "url": "https://learn.microsoft.com/intune/device-enrollment/windows/create-cname-autodiscovery#windows-auto-enrollment-and-device-registration",
+      "checked": "2026-12-23"
+    }
+  }
+}

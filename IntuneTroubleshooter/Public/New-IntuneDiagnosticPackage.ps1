@@ -51,6 +51,11 @@ function New-IntuneDiagnosticPackage {
         also two events of the Security log, and nothing else of that log: an account was created (4720) and an account was
         added to this group (4732), with when and by whom. No password is read. The report shows these account names.
 
+        How BitLocker protects each drive is read (read-only) into IntuneTroubleshooter-LocalCollection/bitlocker.json:
+        whether it is encrypted and protected, the encryption method, and how many key protectors of each type it has.
+        Never a recovery password or the ID of a key. The report sets it beside the BitLocker policy from Intune.
+        Windows gives it to an elevated session only.
+
         The collection runs as the signed-in account, not as SYSTEM as Intune's does. These outputs differ from Intune's:
         certutil -store -user my lists this account's certificates (run with -silent, so a key that would ask this
         account for a PIN or gesture fails its test instead of waiting); dsregcmd /status shows this account's user state;
@@ -349,7 +354,7 @@ function New-IntuneDiagnosticPackage {
     $what = "Run $($plan.Run.Count) of the $($items.Count) items of Intune's Collect diagnostics on this device as $($account.Account)$(if ($account.Elevated) { ' (elevated)' } else { ' (not elevated)' })" +
         $(if ($changes.Count) { " ($(($changes | ForEach-Object { "item $($_.Number) with the arguments -$($_.Switches -join ' -') set$(if ($_.Switches.Count -eq 1) { 's' })" }) -join ', '), which change this device; see the help of $(if ($changeSwitches.Count -eq 1) { 'that switch' } else { 'those switches' }))" } else { '' }) +
         $(if (-not $SkipAppNameRefresh -and $account.Elevated) { ', restart the Intune Management Extension if its logs hold no app list (so the report can name the apps)' } else { '' }) +
-        ', read the device details from WMI, what Delivery Optimization reports and who is a local administrator' +
+        ', read the device details from WMI, what Delivery Optimization reports, who is a local administrator and how BitLocker protects the drives' +
         $(if (-not $SkipEndpointTest) { ', test the Microsoft endpoints' } else { '' }) +
         $(if ($keep) { ", keep the package in '$outputFolder'" } else { ', keep no package' }) +
         $(if ($reports) { ", analyse it (mode $($chosenMode.Text)) and write the report to '$reportFolder'" } else { '' })
@@ -553,6 +558,27 @@ function New-IntuneDiagnosticPackage {
             Write-Warning $administrators.reason
         }
 
+        # How BitLocker protects each drive (Get-ITLocalBitLocker), the same way.
+        Write-Progress -Activity 'Collecting diagnostics on this device' -Status 'Reading how the drives are encrypted' -PercentComplete 98
+        $bitLocker = [ordered]@{ written = $false; file = $null; summary = $null; reason = $null; errors = @() }
+        try {
+            $bitLockerRead = Get-ITLocalBitLocker
+            $bitLocker.summary = $bitLockerRead.Summary
+            $bitLocker.errors = @($bitLockerRead.Errors)
+            foreach ($failed in $bitLockerRead.Errors) { Write-Warning "$(if ($failed.part -eq 'volumes') { 'How the drives are encrypted could not be read' } else { "Part of how drive $($failed.part) is encrypted could not be read" }): $($failed.message)$(if (-not $account.Elevated) { ' It needs an elevated session.' })" }
+            Write-ITLocalRecord -Path (Join-Path $recordFolder 'bitlocker.json') -Record $bitLockerRead.Document
+            $bitLocker.written = $true
+            $bitLocker.file = 'bitlocker.json'
+            Write-ITStatus "  BitLocker: $($bitLockerRead.Summary)"
+        }
+        catch {
+            $bitLocker.reason = "bitlocker.json could not be written: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+            $partial = Join-Path $recordFolder 'bitlocker.json'
+            try { if ([System.IO.File]::Exists($partial)) { [System.IO.File]::Delete($partial) } }
+            catch { $bitLocker.reason += " The part written could not be removed: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" }
+            Write-Warning $bitLocker.reason
+        }
+
         $endpoint = [ordered]@{ ran = $false; file = $null; summary = $null; reason = $null; notes = @() }
         if ($SkipEndpointTest) { $endpoint.reason = '-SkipEndpointTest was used.'; Write-ITStatus 'Collection 4 of 6: the endpoint test is skipped (-SkipEndpointTest).' -Kind Phase }
         else {
@@ -614,6 +640,7 @@ function New-IntuneDiagnosticPackage {
             deviceInfo    = $deviceInfo
             deliveryOptimization = $delivery
             localAdministrators = $administrators
+            bitLocker     = $bitLocker
             appNames      = $appNames
             endpointTest  = $endpoint
             items         = $outcomes.ToArray()

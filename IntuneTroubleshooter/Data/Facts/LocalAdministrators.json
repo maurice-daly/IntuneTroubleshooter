@@ -40,6 +40,13 @@
       "label": "the account events of the Security log"
     }
   ],
+  "runs": {
+    "win32App": { "records": ["w32.exec.invoked", "w32.exec.retry", "w32.exec.timeout", "w32.exec.state", "w32.exhausted", "w32.exit.type", "w32.exit.nomap", "w32.winget.exec", "w32.winget.install", "w32.winget.fail"] },
+    "lobApp": { "records": ["lob.install.start", "lob.install.ok", "lob.install.fail"] },
+    "platformScript": { "records": ["ps.exec", "ps.result", "ps.timeout"] },
+    "remediation": { "opens": "hs.processing", "records": ["hs.pre", "hs.ioerr", "hs.timeout", "hs.remed.start", "hs.remed.exit", "hs.post"] }
+  },
+  "runKinds": { "win32App": "Win32 app", "lobApp": "line-of-business app", "platformScript": "platform script", "remediation": "remediation" },
   "finding": {
     "id": "LocalAdministrators.Unexpected",
     "title": "Unexpected local administrator",

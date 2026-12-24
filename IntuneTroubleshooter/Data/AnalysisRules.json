@@ -5,7 +5,7 @@
   "date": "2026-12-19",
   "description": "What the analysis engine needs beside the flow definitions (IssueFlows.json): where each pattern's records come from, the named checks behind the flows' 'position' and 'requires' texts, noise, values seen but not used to set a state, code meanings, finding texts, modes and purpose. See ADR-0022 and docs/DEVELOPING.md (Analysis).",
   "issueFlows": { "file": "IssueFlows.json", "supportedVersions": [ "0.2.0" ] },
-  "resultSchemaVersion": "0.11.0",
+  "resultSchemaVersion": "0.12.0",
 
   "sources": {
     "AppActionProcessor*.log": "IME:AppActionProcessor",

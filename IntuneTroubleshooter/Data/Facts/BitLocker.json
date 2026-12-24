@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "2026.12.23",
-  "description": "BitLocker: what the events of the BitLocker Management log say about saving the recovery key and about silent encryption, and what their codes mean. Read by Get-ITBitLockerFact. The event texts, the order 846, 778, 851 and the codes are documented by Microsoft. The names of the event fields are not: they are Unverified, so a drive and a code are also found by their form.",
+  "version": "2026.12.24",
+  "description": "BitLocker: what the events of the BitLocker Management log say about saving the recovery key and about silent encryption, and what their codes mean; what Windows' numbers for the state of a drive mean (state); and what each BitLocker policy setting asks of a drive (policies). Read by Get-ITBitLockerFact. The event texts, the order 846, 778, 851 and the codes are documented by Microsoft. The names of the event fields are not: they are Unverified, so a drive and a code are also found by their form.",
   "log": {"source": "EventLog:Microsoft-Windows-BitLocker/BitLocker Management", "channel": "Microsoft-Windows-BitLocker/BitLocker Management", "label": "BitLocker"},
   "fields": {"mark": "Unverified", "drive": ["VolumeMountPoint", "MountPoint", "VolumeName", "Volume", "DriveLetter", "Drive"], "code": ["HResult", "HRESULT", "ErrorCode", "Error", "Result", "Status"]},
   "events": [
@@ -42,11 +42,48 @@
   "togetherMinutes": 10,
   "maxRecords": 20,
   "steps": [{"id": "saveKey", "label": "Save the recovery key"}, {"id": "turnOn", "label": "Turn on BitLocker"}],
+  "state": {
+    "source": "Local:BitLocker",
+    "missing": "The package does not say how the drives are encrypted: Intune does not collect it. A package collected on the device with this version of New-IntuneDiagnosticPackage, in an elevated session, does.",
+    "failed": "How the drives are encrypted could not be read; that needs an elevated session (Run as administrator).",
+    "types": {"0": "System", "1": "Fixed", "2": "Removable"},
+    "states": {
+      "On": {"text": "Encrypted and protected", "say": "BitLocker is on: the drive is encrypted and its key is protected.", "step": "completed", "note": "on when the drive was read"},
+      "ProtectionOff": {"text": "Encrypted, protection off", "say": "The drive is encrypted, but its key is not protected: BitLocker is suspended, or its setup did not finish.", "step": "notReached", "note": "protection off"},
+      "Encrypting": {"text": "Encryption in progress", "say": "Windows was encrypting the drive when it was read.", "step": "inProgress", "note": "encrypting"},
+      "Decrypting": {"text": "Decryption in progress", "say": "Windows was decrypting the drive when it was read.", "step": "notReached", "note": "decrypting"},
+      "Paused": {"text": "Encryption or decryption paused", "say": "Encryption or decryption of the drive was paused when it was read.", "step": "notReached", "note": "paused"},
+      "NotEncrypted": {"text": "Not encrypted", "say": "The drive was not encrypted when it was read.", "step": "notReached", "note": "not encrypted"},
+      "Unknown": {"text": "Not known", "say": "Windows did not say whether the drive is protected; a locked drive is one reason.", "step": null, "note": null}
+    },
+    "methods": {"0": "None", "1": "AES-CBC 128-bit with diffuser", "2": "AES-CBC 256-bit with diffuser", "3": "AES-CBC 128-bit", "4": "AES-CBC 256-bit", "5": "Hardware encryption", "6": "XTS-AES 128-bit", "7": "XTS-AES 256-bit"},
+    "protectors": {"1": "TPM", "2": "External key", "3": "Recovery password", "4": "TPM and PIN", "5": "TPM and startup key", "6": "TPM, PIN and startup key", "7": "Public key", "8": "Passphrase", "9": "TPM and certificate", "10": "Active Directory account"},
+    "references": ["volume", "conversion", "protection", "method", "protectors", "csp"]
+  },
+  "policies": [
+    {"id": "require", "setting": "RequireDeviceEncryption", "label": "Encryption", "check": "encrypted", "drives": ["System", "Fixed"], "appliesTo": "Windows drive and data drives", "elements": [{"is": "value"}], "values": {"0": "Not required", "1": "Required"}},
+    {"id": "methodSystem", "setting": "EncryptionMethodByDriveType", "label": "Encryption method", "check": "method", "drives": ["System"], "appliesTo": "Windows drive", "elements": [{"is": "value", "id": "EncryptionMethodWithXtsOsDropDown_Name"}], "values": {"3": "AES-CBC 128-bit", "4": "AES-CBC 256-bit", "6": "XTS-AES 128-bit", "7": "XTS-AES 256-bit"}},
+    {"id": "methodFixed", "setting": "EncryptionMethodByDriveType", "label": "Encryption method", "check": "method", "drives": ["Fixed"], "appliesTo": "Data drives", "elements": [{"is": "value", "id": "EncryptionMethodWithXtsFdvDropDown_Name"}], "values": {"3": "AES-CBC 128-bit", "4": "AES-CBC 256-bit", "6": "XTS-AES 128-bit", "7": "XTS-AES 256-bit"}},
+    {"id": "methodRemovable", "setting": "EncryptionMethodByDriveType", "label": "Encryption method", "check": "method", "drives": ["Removable"], "appliesTo": "Removable drives", "elements": [{"is": "value", "id": "EncryptionMethodWithXtsRdvDropDown_Name"}], "values": {"3": "AES-CBC 128-bit", "4": "AES-CBC 256-bit", "6": "XTS-AES 128-bit", "7": "XTS-AES 256-bit"}},
+    {"id": "typeSystem", "setting": "SystemDrivesEncryptionType", "label": "How much is encrypted", "check": "type", "drives": ["System"], "appliesTo": "Windows drive", "elements": [{"is": "value", "id": "OSEncryptionTypeDropDown_Name"}], "values": {"0": "The user chooses", "1": "Full encryption", "2": "Used space only"}},
+    {"id": "typeFixed", "setting": "FixedDrivesEncryptionType", "label": "How much is encrypted", "check": "type", "drives": ["Fixed"], "appliesTo": "Data drives", "elements": [{"is": "value", "id": "FDVEncryptionTypeDropDown_Name"}], "values": {"0": "The user chooses", "1": "Full encryption", "2": "Used space only"}},
+    {"id": "startup", "setting": "SystemDrivesRequireStartupAuthentication", "label": "Unlock at startup", "check": "protectors", "drives": ["System"], "appliesTo": "Windows drive", "none": "No TPM protector", "elements": [{"is": "1", "id": "ConfigureTPMUsageDropDown_Name", "label": "TPM"}, {"is": "4", "id": "ConfigurePINUsageDropDown_Name", "label": "TPM and PIN"}, {"is": "5", "id": "ConfigureTPMStartupKeyUsageDropDown_Name", "label": "TPM and startup key"}, {"is": "6", "id": "ConfigureTPMPINKeyUsageDropDown_Name", "label": "TPM, PIN and startup key"}], "values": {"0": "Not allowed", "1": "Required", "2": "Optional"}},
+    {"id": "passwordSystem", "setting": "SystemDrivesRecoveryOptions", "label": "Recovery password", "check": "protectors", "drives": ["System"], "appliesTo": "Windows drive", "none": "No recovery password", "elements": [{"is": "3", "id": "OSRecoveryPasswordUsageDropDown_Name"}], "values": {"0": "Not allowed", "1": "Required", "2": "Allowed"}},
+    {"id": "passwordFixed", "setting": "FixedDrivesRecoveryOptions", "label": "Recovery password", "check": "protectors", "drives": ["Fixed"], "appliesTo": "Data drives", "none": "No recovery password", "elements": [{"is": "3", "id": "FDVRecoveryPasswordUsageDropDown_Name"}], "values": {"0": "Not allowed", "1": "Required", "2": "Allowed"}},
+    {"id": "backupSystem", "setting": "SystemDrivesRecoveryOptions", "label": "Save the key before BitLocker turns on", "check": "keySaved", "drives": ["System"], "appliesTo": "Windows drive", "elements": [{"is": "value", "id": "OSRequireActiveDirectoryBackup_Name"}], "values": {"true": "Required", "false": "Not required"}},
+    {"id": "backupFixed", "setting": "FixedDrivesRecoveryOptions", "label": "Save the key before BitLocker turns on", "check": "keySaved", "drives": ["Fixed"], "appliesTo": "Data drives", "elements": [{"is": "value", "id": "FDVRequireActiveDirectoryBackup_Name"}], "values": {"true": "Required", "false": "Not required"}}
+  ],
   "findings": {
     "key": {"id": "RecoveryKeyNotSaved", "title": "BitLocker recovery key not saved", "many": "BitLocker recovery keys not saved", "severity": "High", "confidence": "Confirmed", "references": ["recoveryKeys", "saveAgain", "backupLog", "recoveryOverview"], "actions": {"look": "In the Intune admin center, open the device and select Recovery keys under Monitor. An older key may be there. 'No BitLocker key found for this device' means that none is.", "save": "When the cause is fixed, save the key again: manage-bde -protectors -aadbackup, as Microsoft's page shows. The command that lists the key's ID also shows the recovery password, so do not share its output.", "careful": "Until you know that a key is saved, do not change the firmware, the TPM or the boot order. Each can make Windows ask for the key."}},
     "setup": {"id": "EncryptionFailed", "title": "BitLocker could not be turned on", "many": "attempts to turn on BitLocker failed", "severity": "High", "confidence": "Confirmed", "references": ["silent", "clientSide"]}
   },
   "references": {
+    "volume": {"title": "Win32_EncryptableVolume class", "url": "https://learn.microsoft.com/windows/win32/secprov/win32-encryptablevolume", "checked": "2026-12-24"},
+    "conversion": {"title": "GetConversionStatus: whether a drive is encrypted", "url": "https://learn.microsoft.com/windows/win32/secprov/getconversionstatus-win32-encryptablevolume", "checked": "2026-12-24"},
+    "protection": {"title": "GetProtectionStatus: whether BitLocker protects a drive", "url": "https://learn.microsoft.com/windows/win32/secprov/getprotectionstatus-win32-encryptablevolume", "checked": "2026-12-24"},
+    "method": {"title": "GetEncryptionMethod: the encryption method of a drive", "url": "https://learn.microsoft.com/windows/win32/secprov/getencryptionmethod-win32-encryptablevolume", "checked": "2026-12-24"},
+    "protectors": {"title": "GetKeyProtectors: the key protectors of a drive", "url": "https://learn.microsoft.com/windows/win32/secprov/getkeyprotectors-win32-encryptablevolume", "checked": "2026-12-24"},
+    "csp": {"title": "BitLocker CSP: what each policy setting does", "url": "https://learn.microsoft.com/windows/client-management/mdm/bitlocker-csp", "checked": "2026-12-24"},
     "events": {"title": "Enforcing BitLocker policies by using Intune: known issues", "url": "https://learn.microsoft.com/troubleshoot/windows-client/windows-security/enforcing-bitlocker-policies-by-using-intune-known-issues", "checked": "2026-12-23"},
     "keyNotSaved": {"title": "Event ID 846, 778 and 851: error 0x80072f9a", "url": "https://learn.microsoft.com/troubleshoot/windows-client/windows-security/enforcing-bitlocker-policies-by-using-intune-known-issues#event-id-846-778-and-851-error-0x80072f9a", "checked": "2026-12-23"},
     "comErrors6": {"title": "COM error codes (TPM, PLA, FVE)", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6", "checked": "2026-12-23"},

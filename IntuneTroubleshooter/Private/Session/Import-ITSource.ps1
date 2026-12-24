@@ -305,12 +305,12 @@ function Complete-ITSourceRead {
             $Source.Records = $registry.ValueCount
             return $registry
         }
-        { $_ -in 'RegistrySnapshot', 'NetworkSnapshot', 'Connectivity', 'DeliveryOptimization', 'Administrators' } {
+        { $_ -in 'RegistrySnapshot', 'NetworkSnapshot', 'Connectivity', 'DeliveryOptimization', 'Administrators', 'BitLockerState' } {
             # In the order Register-ITSessionSource listed them, which is the order they were taken (collector.json
             # files[]), not capturedUtc: a time sync can set the device clock back between two snapshots. A file that
             # could not be read (Error, in the source's Errors) is left out: read as empty, it would look like a state
             # with no keys, no adapters or no results.
-            $property = $(if ($Source.Parser -eq 'RegistrySnapshot') { 'Keys' } elseif ($Source.Parser -eq 'NetworkSnapshot') { 'Adapters' } elseif ($Source.Parser -in 'DeliveryOptimization', 'Administrators') { 'Parts' } else { 'Results' })
+            $property = $(if ($Source.Parser -eq 'RegistrySnapshot') { 'Keys' } elseif ($Source.Parser -eq 'NetworkSnapshot') { 'Adapters' } elseif ($Source.Parser -in 'DeliveryOptimization', 'Administrators') { 'Parts' } elseif ($Source.Parser -eq 'BitLockerState') { 'Volumes' } else { 'Results' })
             $snapshots = @(foreach ($item in $Parsed) {
                     if ($item.Result.PSObject.Properties[$property] -and $null -ne $item.Result.$property -and -not $item.Result.Error) { $item.Result }
                 })
@@ -447,6 +447,7 @@ function Get-ITSourceData {
           array of IntuneTroubleshooter.DeliveryOptimizationFile, in capture order.
         - Who was a local administrator (Supplement:Administrators, Local:Administrators): an array of
           IntuneTroubleshooter.AdministratorFile, in capture order.
+        - How BitLocker protected each drive (Local:BitLocker): an array of one IntuneTroubleshooter.BitLockerFile.
         - The device details of a package collected on the device (Local:DeviceInfo, device.json read from WMI): one
           IntuneTroubleshooter.LocalDeviceInfo (Read-ITLocalDeviceInfo), or nothing when absent. Its Error is set when
           the file could not be read at all, and each class's part says whether it was read and, if not, why.
@@ -463,7 +464,7 @@ function Get-ITSourceData {
     $cacheKey = Get-ITSourceCacheKey -Source $source -EventId $EventId
     if (-not $Session.Cache.ContainsKey($cacheKey)) { Import-ITSource -Session $Session -Name $source.Name -EventId $EventId }
     $data = $Session.Cache[$cacheKey]
-    if ($source.Kind -in 'Log', 'EventLog' -or $source.Parser -in 'RegistrySnapshot', 'NetworkSnapshot', 'Connectivity', 'DeliveryOptimization', 'Administrators', 'Collector') {
+    if ($source.Kind -in 'Log', 'EventLog' -or $source.Parser -in 'RegistrySnapshot', 'NetworkSnapshot', 'Connectivity', 'DeliveryOptimization', 'Administrators', 'BitLockerState', 'Collector') {
         if ($null -eq $data) { return , @() }
         return , [object[]]$data
     }

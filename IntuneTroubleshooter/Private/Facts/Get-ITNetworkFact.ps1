@@ -103,7 +103,8 @@ function Get-ITNetworkFact {
             $versionText = [string]$supplement.Manifest.CollectorVersion
             $version = $null
             $numeric = [regex]::Match($versionText, '^\d+(\.\d+){1,3}')
-            if ($numeric.Success) { $version = [version]$numeric.Value }
+            # A part too large for a number is no version: TryParse then leaves it empty, and the reason below quotes it.
+            if ($numeric.Success -and -not [version]::TryParse($numeric.Value, [ref] $version)) { $version = $null }
             if ($null -eq $version) { $reasons.Add("The collector ZIP $($supplement.DisplayPath) has a version '$(Format-ITFoundValue $versionText)' this module does not recognise.") }
             elseif ($version -lt [version]'0.3.0') { $reasons.Add("The collector ZIP $($supplement.DisplayPath) is from collector $versionText, older than 0.3.0, which first tested endpoints.") }
             elseif ($version -lt [version]'0.7.0') { $reasons.Add("The collector ZIP $($supplement.DisplayPath) (collector $versionText) has no connectivity files: the endpoint test was turned off or made no run.") }
@@ -123,6 +124,171 @@ function Get-ITNetworkFact {
         Runs       = $runs.ToArray()
         Groups     = $groups
         Problems   = $problems.ToArray()
+        Findings   = @(Get-ITNetworkFinding -Runs $runs.ToArray() -Catalog $catalog)
+    }
+}
+
+function Get-ITNetworkFinding {
+    <#
+    .SYNOPSIS
+        The findings of the latest endpoint test in the package (Network.json, 'findings'): a service of which the test
+        reached no address at all, or one finding when it reached no address of any service.
+    .DESCRIPTION
+        Only the latest run counts, by its time, because an earlier one says how the network was then. A service that
+        was partly reached is not a finding. Nothing is said without a run, or about a service that was not tested.
+        The finding names the service and the steps that failed; the addresses are on the Network page.
+
+        A catalog can also name addresses that count one by one (findings.addresses, used for a Mac): see
+        Get-ITNetworkAddressFinding.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]] $Runs, [Parameter(Mandatory)] $Catalog)
+    $texts = Get-ITPropertyValue $Catalog 'findings'
+    if ($null -eq $texts) { return }
+    $latest = $null
+    foreach ($run in @($Runs)) {
+        if ($null -eq $run -or $run.CapturedUtc -isnot [datetime]) { continue }
+        if ($null -eq $latest -or $run.CapturedUtc -gt $latest.CapturedUtc) { $latest = $run }
+    }
+    if ($null -eq $latest) { return }
+    Get-ITNetworkAddressFinding -Run $latest -Catalog $Catalog
+    if ([int]$latest.Failed -eq 0) { return }
+    $culture = [cultureinfo]::InvariantCulture
+    $when = ' of ' + $latest.CapturedUtc.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss', $culture) + ' UTC'
+    $stepWords = Get-ITPropertyValue $Catalog 'steps'
+    $references = @(foreach ($name in @(Get-ITPropertyList $texts 'references')) {
+            $reference = Get-ITPropertyValue (Get-ITPropertyValue $Catalog 'references') ([string]$name)
+            if ($null -ne $reference) { [pscustomobject]@{ title = [string]$reference.title; url = [string]$reference.url } }
+        })
+    $make = {
+        param([string] $Kind, [string] $Key, [string] $Zone, [int] $Failed, $ByStep, [string] $Severity)
+        $parts = @(foreach ($property in @($ByStep.PSObject.Properties)) {
+                $word = [string](Get-ITPropertyValue $stepWords $property.Name)
+                "$($property.Value) at the $(if ($word) { $word } else { Format-ITFoundValue $property.Name 40 })"
+            })
+        $steps = $(if ($parts.Count) { $parts -join ', ' } else { 'the step is not recorded' })
+        $words = Get-ITPropertyValue $texts $Kind
+        $fill = { param([string] $Text) $Text.Replace('{zone}', $Zone).Replace('{failed}', [string]$Failed).Replace('{steps}', $steps).Replace('{when}', $when) }
+        [pscustomobject]@{
+            PSTypeName      = 'IntuneTroubleshooter.FactFinding'
+            Id              = "Network.$Key"
+            Category        = 'Network'
+            Title           = & $fill ([string]$words.title)
+            Severity        = $Severity
+            Confidence      = [string](Get-ITPropertyValue $texts 'confidence')
+            Summary         = & $fill ([string]$words.summary)
+            Cause           = $null
+            Mark            = 'Documented'
+            Recommendations = [string[]]@([string](Get-ITPropertyValue $texts 'recommendation'))
+            References      = $references
+            Evidence        = @([pscustomobject]@{
+                    PSTypeName    = 'IntuneTroubleshooter.Evidence'
+                    SourceFile    = $latest.Path
+                    Record        = $null
+                    Timestamp     = $latest.CapturedUtc
+                    TimeBasis     = 'Utc'
+                    EventId       = $null
+                    CorrelationId = $null
+                    Excerpt       = "Endpoint test: $Failed of the addresses of $Zone failed ($steps)."
+                })
+            Setting         = $null
+            InstanceKey     = "endpoint|$Key"
+            Subject         = $Zone
+            Problem         = New-ITFindingProblem ([string]$words.problem) ([string]$words.problems)
+            ErrorCode       = $null
+        }
+    }
+    $severities = Get-ITPropertyValue $texts 'severity'
+    if ([int]$latest.Reached -eq 0) {
+        $all = [ordered]@{}
+        foreach ($service in @($latest.Services)) { foreach ($property in @($service.FailedByStep.PSObject.Properties)) { $all[$property.Name] = [int]$all[$property.Name] + [int]$property.Value } }
+        # The words for "every service": Microsoft's on Windows; the Mac's list (NetworkMac.json) has Apple's too.
+        $everyZone = [string](Get-ITPropertyValue (Get-ITPropertyValue $texts 'noneReached') 'zone')
+        & $make 'noneReached' 'NotReached.All' $(if ($everyZone) { $everyZone } else { 'any Microsoft service' }) ([int]$latest.Failed) ([pscustomobject]$all) 'High'
+        return
+    }
+    $wanted = @(Get-ITPropertyList $texts 'services')
+    foreach ($service in @($latest.Services)) {
+        if ($null -eq $service -or [string]$service.State -cne 'Not reached' -or [string]$service.Service -notin $wanted) { continue }
+        $severity = [string](Get-ITPropertyValue $severities ([string]$service.Service))
+        if (-not $severity) { $severity = [string](Get-ITPropertyValue $severities 'default') }
+        & $make 'notReached' "NotReached.$($service.Service)" ([string]$service.Zone) ([int]$service.Failed) $service.FailedByStep $severity
+    }
+}
+
+function Get-ITNetworkAddressFinding {
+    <#
+    .SYNOPSIS
+        The findings about named addresses of one endpoint test (findings.addresses of the catalog): an address that was
+        not reached, and one whose certificate came from an issuer that is not known for it.
+    .DESCRIPTION
+        For addresses that each count, where a service that was partly reached would say nothing. One finding for each
+        group of the catalog, with the addresses in the order of the catalog.
+        Nothing is said about an address twice: when the test reached nothing at all, or nothing of the address's
+        service, that finding is the one; and an address that failed at the secure connection with an unknown issuer is
+        only in the group about issuers. An address that was not tested, or that the list did not have, is not named.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Run, [Parameter(Mandatory)] $Catalog)
+    $texts = Get-ITPropertyValue $Catalog 'findings'
+    $groups = @(Get-ITPropertyList (Get-ITPropertyValue $texts 'addresses') 'groups')
+    if ($groups.Count -eq 0 -or [int]$Run.Reached -eq 0) { return }
+    $ownFinding = @(Get-ITPropertyList $texts 'services')
+    $failed = @{}
+    $flagged = @{}
+    foreach ($service in @($Run.Services)) {
+        if ($null -eq $service) { continue }
+        foreach ($flag in @(Get-ITPropertyList $service 'IssuerFlags')) { if ($null -ne $flag -and $flag.Host) { $flagged[[string]$flag.Host] = [string]$flag.Issuer } }
+        if ([string]$service.State -ceq 'Not reached' -and [string]$service.Service -in $ownFinding) { continue }
+        foreach ($item in @(Get-ITPropertyList $service 'FailedEndpoints')) { if ($null -ne $item -and $item.Host) { $failed[[string]$item.Host] = $item } }
+    }
+    $when = ' of ' + $Run.CapturedUtc.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss', [cultureinfo]::InvariantCulture) + ' UTC'
+    $join = { param([string[]] $Items) if ($Items.Count -lt 2) { $Items -join '' } else { ($Items[0..($Items.Count - 2)] -join ', ') + ' and ' + $Items[-1] } }
+    foreach ($group in $groups) {
+        $kind = [string](Get-ITPropertyValue $group 'kind')
+        $hosts = [string[]]@(foreach ($name in @(Get-ITPropertyList $group 'hosts')) {
+                if ($kind -ceq 'Inspected') { if ($flagged.ContainsKey([string]$name)) { [string]$name } }
+                elseif ($kind -ceq 'NotReached') { if ($failed.ContainsKey([string]$name) -and -not ($flagged.ContainsKey([string]$name) -and [string]$failed[[string]$name].FailedStep -ceq 'Tls')) { [string]$name } }
+            })
+        if ($hosts.Count -eq 0) { continue }
+        $issuers = [string[]]@(if ($kind -ceq 'Inspected') { foreach ($name in $hosts) { Format-ITFoundValue $flagged[$name] 120 } }) | Select-Object -Unique
+        $lines = [string[]]@(foreach ($name in $hosts) {
+                if ($kind -ceq 'Inspected') { "${name}: issued by $(Format-ITFoundValue $flagged[$name] 120)" }
+                else { "${name}: failed at the $($failed[$name].Step)$(if ($failed[$name].Reason) { " ($(Format-ITFoundValue $failed[$name].Reason 120))" })" }
+            })
+        $fill = { param([string] $Text) $Text.Replace('{hosts}', (& $join $hosts)).Replace('{issuers}', (@($issuers) -join '; ')).Replace('{when}', $when) }
+        $key = [string](Get-ITPropertyValue $group 'key')
+        [pscustomobject]@{
+            PSTypeName      = 'IntuneTroubleshooter.FactFinding'
+            Id              = "Network.$key"
+            Category        = 'Network'
+            Title           = [string](Get-ITPropertyValue $group 'title')
+            Severity        = [string](Get-ITPropertyValue $group 'severity')
+            Confidence      = [string](Get-ITPropertyValue $group 'confidence')
+            Summary         = & $fill ([string](Get-ITPropertyValue $group 'summary'))
+            Cause           = $null
+            Mark            = 'Documented'
+            Recommendations = [string[]]@([string](Get-ITPropertyValue $group 'recommendation'))
+            References      = @(foreach ($name in @(Get-ITPropertyList $group 'references')) {
+                    $reference = Get-ITPropertyValue (Get-ITPropertyValue $Catalog 'references') ([string]$name)
+                    if ($null -ne $reference) { [pscustomobject]@{ title = [string]$reference.title; url = [string]$reference.url } }
+                })
+            Evidence        = @([pscustomobject]@{
+                    PSTypeName    = 'IntuneTroubleshooter.Evidence'
+                    SourceFile    = $Run.Path
+                    Record        = $null
+                    Timestamp     = $Run.CapturedUtc
+                    TimeBasis     = 'Utc'
+                    EventId       = $null
+                    CorrelationId = $null
+                    Excerpt       = "Endpoint test: $($lines -join '; ')."
+                })
+            Setting         = $null
+            InstanceKey     = "endpoint|$key"
+            Subject         = [string](Get-ITPropertyValue $group 'subject')
+            Problem         = New-ITFindingProblem ([string](Get-ITPropertyValue $group 'problem')) ([string](Get-ITPropertyValue $group 'problems'))
+            ErrorCode       = $null
+        }
     }
 }
 
@@ -149,14 +315,15 @@ function ConvertTo-ITConnectivitySummary {
     .DESCRIPTION
         A service name this module does not know keeps its own zone, 'Unrecognised service: <name>'. An outcome or
         failed step it does not know is counted as Unrecognised, never as reached or failed. The account is SYSTEM for
-        a collector run, the ranAs account (with elevation) for a local run, and 'Account unknown' with what was found
+        a collector run, the ranAs account (with elevation) for a local run, root for a run on a Mac, and 'Account unknown' with what was found
         when a local run has no recognised ranAs, never SYSTEM.
 
         Certificate issuers: for each endpoint whose TLS step recorded an issuer, and whose host is not one Network.json
         leaves unchecked (Intel and AMD), the issuer's common name is compared with Microsoft's list of Azure certificate
         authorities, the other Microsoft public TLS CAs in Microsoft's PKI repository, and the few issuers observed on
         Microsoft and PowerShell Gallery hosts (Network.json, issuers.also, each group with its basis). An issuer on none
-        of them is listed in IssuerFlags: a hint of TLS inspection, not proof (REPORT-SPEC.md).
+        of them is listed in IssuerFlags: a hint of TLS inspection, not proof (REPORT-SPEC.md). A catalog can name hosts
+        whose certificates one organisation issues itself (issuers.own, Apple's for a Mac): that organisation is known there.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseLiteralInitializerForHashtable', '', Justification = 'Names are compared without regard to case, with an explicit comparer.')]
     [CmdletBinding()]
@@ -186,6 +353,7 @@ function ConvertTo-ITConnectivitySummary {
     $unrecognised = New-Object 'System.Collections.Generic.List[string]'
     foreach ($note in @($Check.Unrecognised)) { if ($note) { $unrecognised.Add([string]$note) } }
     if ($Kind -eq 'Collector') { $account = 'SYSTEM' }
+    elseif ($Check.RanAs -ceq 'Root') { $account = 'root' }
     elseif ($Check.RanAs -is [string] -and @('System', 'Administrator', 'Service', 'StandardUser') -ccontains $Check.RanAs) {
         $account = "$($Check.RanAs)$(if ($Check.Elevated -eq $true) { ', elevated' } elseif ($Check.Elevated -eq $false) { ', not elevated' } else { ', elevation unknown' })"
     }
@@ -214,7 +382,8 @@ function ConvertTo-ITConnectivitySummary {
             'Success' { $entry.Reached++; $reached++ }
             'Failed' {
                 $step = [string]$result.FailedStep
-                $words = Get-ITPropertyValue $steps $step
+                # A failure without a step has no name to look up (an empty name cannot be looked up): it is unrecognised.
+                $words = $(if ($step) { Get-ITPropertyValue $steps $step })
                 if ($null -eq $words -or -not $step) { $entry.Unrecognised++; $other++; break }
                 $entry.Failed++; $failed++
                 $entry.ByStep[$step] = 1 + [int]$entry.ByStep[$step]
@@ -234,10 +403,18 @@ function ConvertTo-ITConnectivitySummary {
             foreach ($pattern in $Catalog.issuers.notChecked) { if ($hostName -match $pattern) { $checked = $false } }
             if ($checked) {
                 $issuer = [string]$result.Tls.Issuer
-                $cn = [regex]::Match($issuer, '(?:^|,\s*)CN=(?<cn>[^,]+)')
+                # The parts of a name are split by commas, or by semicolons as the macOS collector writes them.
+                $cn = [regex]::Match($issuer, '(?:^|[,;]\s*)CN=(?<cn>[^,;]+)')
                 $common = $(if ($cn.Success) { $cn.Groups['cn'].Value.Trim() } else { $issuer.Trim() })
                 $onList = [bool]$known[$common]
-                if ($null -eq $entry.Issuers[$common]) { $entry.Issuers[$common] = @{ Issuer = $common; OnList = $onList; Endpoints = 0 } }
+                if (-not $onList) {
+                    $organisation = [regex]::Match($issuer, '(?:^|[,;]\s*)O=(?<o>[^,;]+)').Groups['o'].Value.Trim()
+                    foreach ($rule in @(Get-ITPropertyList $Catalog.issuers 'own')) {
+                        if (-not $organisation -or $organisation -cne [string](Get-ITPropertyValue $rule 'organisation')) { continue }
+                        foreach ($pattern in @(Get-ITPropertyList $rule 'hosts')) { if ($hostName -match $pattern) { $onList = $true } }
+                    }
+                }
+                if ($null -eq $entry.Issuers[$common]) { $entry.Issuers[$common] = [ordered]@{ Issuer = $common; OnList = $onList; Endpoints = 0 } }
                 $entry.Issuers[$common].Endpoints++
                 if (-not $onList) { $entry.IssuerFlags.Add([pscustomobject]@{ Host = $hostName; Port = $result.Port; Issuer = $issuer }) }
             }

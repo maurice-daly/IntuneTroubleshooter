@@ -6,11 +6,11 @@ function Test-ITAppPolicyListFile {
     .DESCRIPTION
         An empty list ('Get policies = []', a request for the apps made available to the user) names no app, so it does
         not count. Files are opened with sharing, so a log the agent is writing is still read. A file that cannot be read
-        does not count.
+        does not count, and is named with the reason in -Unread, for the caller to record.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([AllowEmptyCollection()][string[]] $Path)
+    param([AllowEmptyCollection()][string[]] $Path, [System.Collections.Generic.List[string]] $Unread)
     foreach ($file in $Path) {
         try {
             $stream = New-Object System.IO.FileStream($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
@@ -21,7 +21,11 @@ function Test-ITAppPolicyListFile {
             finally { $stream.Dispose() }
             if ($text.IndexOf('Get policies = [{', [System.StringComparison]::Ordinal) -ge 0) { $file }
         }
-        catch { Write-Verbose "'$file' could not be read for an app policy list: $($_.Exception.GetBaseException().Message)" }
+        catch {
+            $failure = "'$([System.IO.Path]::GetFileName($file))' ($(Format-ITFoundValue $_.Exception.GetBaseException().Message 300))"
+            if ($null -ne $Unread -and -not $Unread.Contains($failure)) { $Unread.Add($failure) }
+            Write-Verbose "$failure could not be read for an app policy list."
+        }
     }
 }
 
@@ -32,6 +36,9 @@ function Get-ITImeService {
     #>
     [CmdletBinding()]
     param()
+    # Expected, and not a failure: a device without the agent has no such service, and the error Get-Service writes for
+    # that is not shown. -ErrorAction SilentlyContinue quiets only errors that do not end the command; an exception still
+    # reaches the caller, and New-IntuneDiagnosticPackage records it with the app names.
     Get-Service -Name 'IntuneManagementExtension' -ErrorAction SilentlyContinue
 }
 
@@ -103,30 +110,42 @@ function Update-ITLocalAppNameLog {
         Write-ITStatus "  App names: $($state.reason)" -Kind Warning
         return $state
     }
-    $collected = @(Get-ChildItem -LiteralPath $LogFolder -Filter 'appworkload*.log' -File | ForEach-Object { $_.FullName })
-    $withList = @(Test-ITAppPolicyListFile -Path $collected)
+    # Without -ErrorAction Stop a folder that cannot be listed read as one with no logs, and so with no app list, and the
+    # agent was restarted for a reason that was never shown.
+    try { $collected = @(Get-ChildItem -LiteralPath $LogFolder -Filter 'appworkload*.log' -File -ErrorAction Stop | ForEach-Object { $_.FullName }) }
+    catch {
+        $state.state = 'NotRefreshed'
+        $state.reason = "The collected IME logs could not be listed, so whether they hold the app list is not known, the Intune Management Extension was not restarted, and the apps may show by ID: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+        Write-ITStatus "  App names: $($state.reason)" -Kind Failure
+        return $state
+    }
+    $unread = New-Object 'System.Collections.Generic.List[string]'
+    $withList = @(Test-ITAppPolicyListFile -Path $collected -Unread $unread)
     if ($withList.Count) {
         $state.state = 'AlreadyPresent'
         $state.reason = "The collected logs hold the app list ($((@($withList | ForEach-Object { Split-Path $_ -Leaf })) -join ', '))."
         Write-ITStatus "  App names: the collected IME logs hold the app list, so no restart is needed." -Kind Success
         return $state
     }
-    Write-ITStatus '  App names: the collected IME logs hold no app list (it is logged at a check-in and rolls out of the logs soon after), so the apps would show by ID.' -Kind Warning
+    # A collected log that could not be read may hold the list: every reason below says so, so it is never taken for a
+    # log without one.
+    $unreadNote = $(if ($unread.Count) { " Not read for the app list, so whether it was already there is not known: $($unread -join ', ')." } else { '' })
+    Write-ITStatus "  App names: the collected IME logs hold no app list (it is logged at a check-in and rolls out of the logs soon after), so the apps would show by ID.$unreadNote" -Kind Warning
     if ($Skip) {
         $state.state = 'Skipped'
-        $state.reason = 'The IME was not restarted (-SkipAppNameRefresh), so the apps show by ID.'
+        $state.reason = 'The IME was not restarted (-SkipAppNameRefresh), so the apps show by ID.' + $unreadNote
         Write-ITStatus "  App names: $($state.reason)" -Kind Warning
         return $state
     }
     if ($null -eq (Get-ITImeService)) {
         $state.state = 'NoIme'
-        $state.reason = 'This device has no Intune Management Extension service, so it cannot be asked for the app list.'
+        $state.reason = 'This device has no Intune Management Extension service, so it cannot be asked for the app list.' + $unreadNote
         Write-ITStatus "  App names: $($state.reason)" -Kind Warning
         return $state
     }
     if (-not $Elevated) {
         $state.state = 'NotRefreshed'
-        $state.reason = 'Restarting the Intune Management Extension needs an elevated session (Run as administrator), so the apps show by ID.'
+        $state.reason = 'Restarting the Intune Management Extension needs an elevated session (Run as administrator), so the apps show by ID.' + $unreadNote
         Write-ITStatus "  App names: $($state.reason)" -Kind Warning
         return $state
     }
@@ -136,7 +155,7 @@ function Update-ITLocalAppNameLog {
     try { Restart-ITImeService }
     catch {
         $state.state = 'NotRefreshed'
-        $state.reason = "The Intune Management Extension could not be restarted: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+        $state.reason = "The Intune Management Extension could not be restarted: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)$unreadNote"
         Write-ITStatus "  App names: $($state.reason)" -Kind Failure
         return $state
     }
@@ -144,10 +163,16 @@ function Update-ITLocalAppNameLog {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $nextNote = 30
     $found = @()
+    $liveUnread = New-Object 'System.Collections.Generic.List[string]'
+    $listFailure = $null
     while ($true) {
         # Only logs written since the restart can hold the new list; the older ones were read above, or rolled out.
-        $fresh = @(Get-ChildItem -LiteralPath $LiveFolder -Filter 'AppWorkload*.log' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -ge $restarted.AddSeconds(-2) } | ForEach-Object { $_.FullName })
-        $found = @(Test-ITAppPolicyListFile -Path $fresh)
+        # Expected while waiting, and not a failure: the agent rolls its logs over as it writes the list, so a look can
+        # miss a file or find one it cannot open yet, and the next look tries again. What the last look could not list
+        # or read is kept, and goes into the reason when no list comes in time.
+        $liveUnread.Clear()
+        $fresh = @(Get-ChildItem -LiteralPath $LiveFolder -Filter 'AppWorkload*.log' -File -ErrorAction SilentlyContinue -ErrorVariable listFailure | Where-Object { $_.LastWriteTimeUtc -ge $restarted.AddSeconds(-2) } | ForEach-Object { $_.FullName })
+        $found = @(Test-ITAppPolicyListFile -Path $fresh -Unread $liveUnread)
         if ($found.Count -or $clock.Elapsed.TotalSeconds -ge $TimeoutSeconds) { break }
         if ($clock.Elapsed.TotalSeconds -ge $nextNote) {
             Write-ITStatus "  App names: waiting for the app list ($([int]$clock.Elapsed.TotalSeconds) of at most $TimeoutSeconds s)."
@@ -158,6 +183,9 @@ function Update-ITLocalAppNameLog {
     if (-not $found.Count) {
         $state.state = 'NotRefreshed'
         $state.reason = "The Intune Management Extension was restarted, but logged no app list within $TimeoutSeconds s, so the apps show by ID. It may still log one at its next check-in."
+        if (@($listFailure).Count) { $state.reason += " Its log folder could not be listed at the last look: $(Format-ITFoundValue ([string]@($listFailure)[0]) 300)" }
+        if ($liveUnread.Count) { $state.reason += " Not read at the last look: $($liveUnread -join ', ')." }
+        $state.reason += $unreadNote
         Write-ITStatus "  App names: $($state.reason)" -Kind Warning
         return $state
     }
@@ -166,14 +194,26 @@ function Update-ITLocalAppNameLog {
 
     # Copied into a new folder first, so the package changes only when every log was copied.
     $staging = Join-Path $WorkPath 'appnames'
+    # A log that is replaced is moved here first, not deleted, and put back when the new one cannot take its place.
+    $replaced = Join-Path $WorkPath 'appnames-replaced'
+    $names = New-Object 'System.Collections.Generic.List[string]'
     try {
         $copy = Copy-ITLocalFileSet -Pattern (Join-Path $LiveFolder 'AppWorkload*.log') -Destination $staging -Root $Root -TimeoutSeconds 120
         if ($copy.Copied -lt 1 -or $copy.Copied -ne $copy.Found) { throw "$($copy.Copied) of $($copy.Found) AppWorkload log(s) were copied. $($copy.Problems)".Trim() }
-        $names = New-Object 'System.Collections.Generic.List[string]'
-        foreach ($file in @(Get-ChildItem -LiteralPath $staging -File)) {
+        $null = [System.IO.Directory]::CreateDirectory($replaced)
+        foreach ($file in @(Get-ChildItem -LiteralPath $staging -File -ErrorAction Stop)) {
             $target = Join-Path $LogFolder $file.Name
-            if ([System.IO.File]::Exists($target)) { [System.IO.File]::Delete($target) }
-            [System.IO.File]::Move($file.FullName, $target)
+            $before = Join-Path $replaced $file.Name
+            if ([System.IO.File]::Exists($target)) { [System.IO.File]::Move($target, $before) }
+            try { [System.IO.File]::Move($file.FullName, $target) }
+            catch {
+                $failure = $_.Exception.GetBaseException().Message
+                if ([System.IO.File]::Exists($before) -and -not [System.IO.File]::Exists($target)) {
+                    try { [System.IO.File]::Move($before, $target) }
+                    catch { $failure = "$failure The log '$($file.Name)' that was there could not be put back either: $($_.Exception.GetBaseException().Message)" }
+                }
+                throw $failure
+            }
             $names.Add($file.Name)
         }
         $state.state = 'Refreshed'
@@ -183,7 +223,8 @@ function Update-ITLocalAppNameLog {
     }
     catch {
         $state.state = 'NotRefreshed'
-        $state.reason = "The app list was logged, but the AppWorkload logs could not be copied again, so the package keeps the logs it had and the apps show by ID: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+        $kept = $(if ($names.Count) { "only $($names.Count) of them were replaced ($($names -join ', ')) and some apps may show by ID" } else { 'the package keeps the logs it had and the apps show by ID' })
+        $state.reason = "The app list was logged, but the AppWorkload logs could not be copied again, so ${kept}: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)$unreadNote"
         Write-ITStatus "  App names: $($state.reason)" -Kind Failure
     }
     $state

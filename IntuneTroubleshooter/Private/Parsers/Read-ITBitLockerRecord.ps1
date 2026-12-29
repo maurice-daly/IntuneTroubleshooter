@@ -61,7 +61,8 @@ function Read-ITBitLockerRecord {
                     if ($raw -is [System.Management.Automation.PSCustomObject]) {
                         $protectors = @{}
                         foreach ($entry in $raw.PSObject.Properties) {
-                            if ($entry.Name -notmatch '^\d{1,3}$') { $warnings.Add("$drive protectors has an entry that is not a type number."); continue }
+                            # [0-9], not \d: \d also matches the digits of other scripts, which [int] below refuses.
+                            if ($entry.Name -notmatch '^[0-9]{1,3}$') { $warnings.Add("$drive protectors has an entry that is not a type number."); continue }
                             $count = & $number $entry.Value "$drive protectors.$($entry.Name)"
                             if ($null -ne $count) { $protectors[[int]$entry.Name] = $count }
                         }

@@ -48,6 +48,10 @@ function Read-ITLocalCollectionRecord {
         DeliveryOptimization = $null
         LocalAdministrators = $null
         BitLocker     = $null
+        Certificates  = $null
+        WindowsHello  = $null
+        HybridJoin    = $null
+        WindowsUpdate = $null
         Items         = @()
         Unrecognised  = @()
         Error         = $null
@@ -109,9 +113,10 @@ function Read-ITLocalCollectionRecord {
 
         # Optional: records written before 19 December 2026 have no deviceInfo, and before 21 December 2026 no
         # deliveryOptimization, and before 23 December 2026 no localAdministrators, and before 24 December 2026 no
-        # bitLocker. Each says whether its file was written,
+        # bitLocker, and before 27 December 2026 no certificates, windowsHello, hybridJoin (certificates.json,
+        # hello.json, and hybrid-join.json with netsetup.log) or windowsUpdate (windows-update.json). Each says whether its file was written,
         # and what in it could not be read.
-        foreach ($part in @(@{ Field = 'deviceInfo'; Property = 'DeviceInfo'; Key = 'class' }, @{ Field = 'deliveryOptimization'; Property = 'DeliveryOptimization'; Key = 'part' }, @{ Field = 'localAdministrators'; Property = 'LocalAdministrators'; Key = 'part' }, @{ Field = 'bitLocker'; Property = 'BitLocker'; Key = 'part' })) {
+        foreach ($part in @(@{ Field = 'deviceInfo'; Property = 'DeviceInfo'; Key = 'class' }, @{ Field = 'deliveryOptimization'; Property = 'DeliveryOptimization'; Key = 'part' }, @{ Field = 'localAdministrators'; Property = 'LocalAdministrators'; Key = 'part' }, @{ Field = 'bitLocker'; Property = 'BitLocker'; Key = 'part' }, @{ Field = 'certificates'; Property = 'Certificates'; Key = 'part' }, @{ Field = 'windowsHello'; Property = 'WindowsHello'; Key = 'part' }, @{ Field = 'hybridJoin'; Property = 'HybridJoin'; Key = 'part' }, @{ Field = 'windowsUpdate'; Property = 'WindowsUpdate'; Key = 'part' })) {
             if ($null -eq $document.PSObject.Properties[$part.Field]) { continue }
             $device = Get-ITPropertyValue $document $part.Field
             if ($device -is [System.Management.Automation.PSCustomObject]) {

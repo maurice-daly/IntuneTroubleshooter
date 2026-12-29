@@ -5,6 +5,10 @@ function Get-ITCodeInfo {
         its short meaning, what to do about it, whether it is a success code, and its reference. Decimal HRESULTs (-2147023278) are shown in hexadecimal, and
         0x8007xxxx codes are also looked up as the Win32 code they carry. Unknown codes return the code only.
 
+        Name is empty for a code whose Microsoft page gives it a meaning and no name: the name is never made up.
+        Detail is what Microsoft adds for Intune or Autopilot ('detail' in the data): it goes with the likely cause.
+        SeeAlso holds the keys of further references ('seeAlso' in the data), for a meaning taken from more than one page.
+
         A meaning the data limits to some flows is given only for -Flow being one of them: 429 is an HTTP status in a
         check-in, and could be any installer's exit code elsewhere.
     #>
@@ -14,12 +18,14 @@ function Get-ITCodeInfo {
     $text = $Code.Trim()
     $hex = $null
     $number = [long]0
-    if ($text -match '^0x([0-9A-Fa-f]+)$') { $number = [Convert]::ToInt64($Matches[1], 16); $hex = '0x' + $Matches[1].ToLowerInvariant().TrimStart('0'); if ($hex -eq '0x') { $hex = '0x0' } }
+    # TryParse, not [Convert]::ToInt64: hexadecimal digits that hold more than 64 bits are no number, and the code is
+    # then returned as found, without a meaning (the last branch), instead of an error that ends the analysis.
+    if ($text -match '^0x([0-9A-Fa-f]+)$' -and [long]::TryParse($Matches[1], [Globalization.NumberStyles]::AllowHexSpecifier, [Globalization.CultureInfo]::InvariantCulture, [ref] $number)) { $hex = '0x' + $Matches[1].ToLowerInvariant().TrimStart('0'); if ($hex -eq '0x') { $hex = '0x0' } }
     elseif ([long]::TryParse($text, [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref] $number)) {
         if ($number -lt 0) { $number = $number -band 0xFFFFFFFFL }
         if ($number -gt 0xFFFF) { $hex = '0x{0:x8}' -f $number }
     }
-    else { return [pscustomobject]@{ Code = $text; Hex = $null; Name = $null; Meaning = $null; Short = $null; Action = $null; Success = $null; Reference = $null } }
+    else { return [pscustomobject]@{ Code = $text; Hex = $null; Name = $null; Meaning = $null; Short = $null; Action = $null; Success = $null; Reference = $null; SeeAlso = [string[]]@(); Detail = $null } }
     $entry = $null
     $codes = $Knowledge.Codes
     foreach ($candidate in @($text.ToLowerInvariant(), $hex, [string]$number)) {
@@ -44,6 +50,8 @@ function Get-ITCodeInfo {
         Action    = $(if ($entry) { [string](Get-ITPropertyValue $entry 'action') })
         Success   = $(if ($entry) { [bool](Get-ITPropertyValue $entry 'success') })
         Reference = $(if ($entry) { [string](Get-ITPropertyValue $entry 'reference') })
+        Detail    = $(if ($entry) { [string](Get-ITPropertyValue $entry 'detail') })
+        SeeAlso   = [string[]]@(if ($entry) { foreach ($name in @(Get-ITPropertyList $entry 'seeAlso')) { if ($name) { [string]$name } } })
     }
 }
 
@@ -51,7 +59,7 @@ function Format-ITCodeText {
     <#
     .SYNOPSIS
         ' with code 1618 (ERROR_INSTALL_ALREADY_RUNNING: Another installation is already in progress.)', or '' without a
-        code.
+        code. A code with a meaning and no name gives ' with code 0x8018002b (the meaning)'.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -61,6 +69,7 @@ function Format-ITCodeText {
     $shown = $info.Code
     if ($info.Hex -and $info.Hex -ne $info.Code.ToLowerInvariant()) { $shown = "$($info.Code) ($($info.Hex))" }
     if ($info.Name) { return " with code $shown ($($info.Name): $($info.Meaning))" }
+    if ($info.Meaning) { return " with code $shown ($($info.Meaning))" }
     " with code $shown"
 }
 
@@ -83,9 +92,9 @@ function Get-ITDecidingAttempt {
         The attempt that decides an instance's outcome: the latest, except where the latest may not have ended.
     .DESCRIPTION
         mdmSync and imeCheckIn: the latest session or request that ended (sessions and requests still open at
-        collection do not decide). enrollment: the latest that is not a certificate renewal. win32App: the latest with
-        download or install records, so that a re-evaluation that only detects the app does not hide the install that put
-        it there. When none qualifies, the latest attempt.
+        collection do not decide). enrollment: the latest that is an enrollment (Get-ITEnrollmentKind). win32App: the
+        latest with download or install records, so that a re-evaluation that only detects the app does not hide the
+        install that put it there. When none qualifies, the latest attempt.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Flow, [Parameter(Mandatory)][object[]] $Attempts)
@@ -94,6 +103,10 @@ function Get-ITDecidingAttempt {
         'mdmSync' { $endPatterns = @('sync.end') }
         'imeCheckIn' { $endPatterns = @('ime.req.ok', 'ime.req.webex', 'ime.req.noproxy') }
         'win32App' { $endPatterns = @('w32.dl.invoked', 'w32.dl.start', 'w32.dl.progress', 'w32.dl.state', 'w32.dl.pendingMI', 'w32.contentinfo', 'w32.exec.invoked', 'w32.exhausted', 'w32.exec.state', 'w32.winget.exec', 'reg.w32.enforcement') }
+        # The Mac flows (Data/IssueFlowsMac.json): the latest attempt with the records Get-ITMacDecidingPattern names.
+        'macMdmCheckIn' { $chosen = Get-ITMacMdmDecidingAttempt -Attempts $Attempts; if ($null -ne $chosen) { return $chosen } }
+        'macAgentCheckIn' { $chosen = Get-ITMacAgentDecidingAttempt -Attempts $Attempts; if ($null -ne $chosen) { return $chosen } }
+        { $_ -in 'macApp', 'macScript', 'macAgentCheckIn', 'macUpdate', 'macAppUpdate' } { $endPatterns = @(Get-ITMacDecidingPattern -FlowId $Flow.Id) }
     }
     for ($i = $Attempts.Count - 1; $i -ge 0; $i--) {
         $attempt = $Attempts[$i]
@@ -266,11 +279,14 @@ function Get-ITAttemptOutcome {
 function Get-ITInstancePresence {
     <#
     .SYNOPSIS
-        Whether an instance's problem is still present at collection (stillPresent, recovered, cannotTell), with the
-        reason, following each flow's 'presence' definition.
+        Whether an instance's problem is still present at collection (stillPresent, cannotTell, earlier, recovered), with
+        the reason, following each flow's 'presence' definition. Windows Update also has a Label: the state in the words
+        of what the package proves, from Set-ITUpdateStanding.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Instance, [Parameter(Mandatory)] $Context)
+    $standing = $Instance.Extra['Standing']
+    if ($null -ne $standing) { return $standing }
     $results = $Instance.Results
     if ($null -eq $results -or $results.Count -eq 0) { return [pscustomobject]@{ State = 'cannotTell'; Why = 'No attempt could be evaluated.' } }
     $deciding = $Instance.Deciding
@@ -283,6 +299,13 @@ function Get-ITInstancePresence {
     }
     $failedEarlier = @(foreach ($result in $results) { if ($result.Index -lt $deciding.Index -and $null -ne $result.FailingStep -and $result.FailingStep.State -eq 'failed') { $result } })
     if ($Instance.Outcome -notin 'Failed', 'InProgress') {
+        # An update started again after its last failure, without an end in the evidence, has not recovered (regression:
+        # it was called recovered because its latest attempt had not failed).
+        if ($Instance.Flow.Id -eq 'windowsUpdate' -and $Instance.Outcome -in 'NoOutcome', 'Interrupted' -and $failedEarlier.Count -gt 0) {
+            $mended = $false
+            foreach ($result in $results) { if ($result.Index -gt $failedEarlier[-1].Index -and $result.Index -lt $deciding.Index -and (Get-ITAttemptOutcome -Result $result -Definition $definition) -notin 'Failed', 'InProgress', 'Interrupted', 'NoOutcome', 'NotApplicable') { $mended = $true } }
+            if (-not $mended) { return [pscustomobject]@{ State = 'cannotTell'; Why = 'It failed before, and the end of the latest attempt is not in the evidence.' } }
+        }
         if ($failedEarlier.Count -gt 0) { return [pscustomobject]@{ State = 'recovered'; Why = "An earlier attempt failed at '$($failedEarlier[-1].FailingStep.Label)'; the latest ended $($Instance.Outcome)." } }
         if ($Instance.Outcome -eq 'Removed') { return [pscustomobject]@{ State = 'cannotTell'; Why = 'The product was reported no longer installed (1903) and no later delivery follows.' } }
         if ($Instance.Outcome -in 'NoOutcome', 'Interrupted') { return [pscustomobject]@{ State = 'cannotTell'; Why = 'No attempt reached an outcome in the evidence.' } }
@@ -341,6 +364,7 @@ function Get-ITInstancePresence {
             }
             return [pscustomobject]@{ State = 'stillPresent'; Why = 'The latest run of the remediation ended failed.' }
         }
+        { $_ -in 'macSetup', 'macApp', 'macScript', 'macAgentCheckIn', 'macMdmCheckIn', 'macCompliance' } { return Get-ITMacInstancePresence -Instance $Instance -Context $Context }
         'enrollment' {
             if ($null -ne $deciding.EndUtc -and $null -ne $Context.EvidenceEndUtc -and ($Context.EvidenceEndUtc - $deciding.EndUtc).TotalDays -gt 3) { return [pscustomobject]@{ State = 'cannotTell'; Why = 'The failure is more than three days before the end of the evidence.' } }
             return [pscustomobject]@{ State = 'stillPresent'; Why = 'No successful enrollment followed the failure.' }

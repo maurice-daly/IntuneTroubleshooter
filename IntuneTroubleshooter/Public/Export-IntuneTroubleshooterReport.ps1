@@ -16,10 +16,11 @@ function Export-IntuneTroubleshooterReport {
         name only (no device, package, tenant or user data), and waits at most 5 seconds. -NoVersionCheck turns that
         off. A check that cannot be made never stops the report: the page says the check was not made, and why.
 
-        Nothing is redacted: the report holds the package's own names, IDs and log lines. Handle it as you would the
-        package. A saved result gives the same report data as the result object it was saved from. A result saved by a
-        newer version of the module with a new major schema version cannot be read; update the module. An older result,
-        or one with parts missing, is written as it is, and the page shows what it holds.
+        The report holds the package's own names, IDs and log lines. Handle it as you would the package, or give -Redact
+        to write tokens in place of what names a person, a device or your organisation. A saved result gives the same
+        report data as the result object it was saved from. A result saved by a newer version of the module with a new
+        major schema version cannot be read; update the module. An older result, or one with parts missing, is written
+        as it is, and the page shows what it holds.
 
         Returns the files written.
     .PARAMETER InputObject
@@ -37,6 +38,25 @@ function Export-IntuneTroubleshooterReport {
         turns off what it can and blocks name lookups and proxies; Edge can still try to send UDP traffic to a fixed IPv6
         address for its experimentation service, which needs no name lookup and carries nothing from the report. Leave out
         -PdfPath to start no browser at all.
+    .PARAMETER Redact
+        Writes the report, and the PDF, from a redacted copy of the result, to share with somebody outside your
+        organisation. The result itself, and the JSON file it came from, are not changed. In the files, user names,
+        display names, mail addresses, device names, serial numbers, SIDs, the IDs of the tenant, the device and
+        accounts, IP and MAC addresses, Wi-Fi names, the name of the organisation in the fields and settings that hold
+        it, its own domains and servers, its support contacts and sign-in messages, user names in paths, the names of
+        files that a policy or the antivirus blocked, and passwords, keys and tokens are replaced by tokens such as
+        DEVICE-0001 and user0001: one value has the same token all through the report. The Autopilot hardware hash and
+        the Windows product ID are taken out.
+
+        The names and Intune IDs of apps, scripts, policies and profiles stay, because without them nobody can say what
+        failed. Such a name can hold the name of your organisation or of a person. So can the value of a setting: only
+        settings that are known to hold such a name have their value replaced.
+
+        Values are found by where they stand and by their form, so something in free text can be missed: read the file
+        before you share it. When a value that should be gone is still found, or the redaction fails, no file is
+        written, and the error names the kind of value and the place, never the value.
+
+        The report of a result that was saved with -Redact always says that it is redacted, also without this switch.
     .PARAMETER Force
         Replaces the files at -Path and -PdfPath if they exist.
     .PARAMETER NoVersionCheck
@@ -53,6 +73,10 @@ function Export-IntuneTroubleshooterReport {
         $result | Export-IntuneTroubleshooterReport -Path .\report.html -NoVersionCheck -Force
 
         Writes the report without asking the PowerShell Gallery for a newer version, replacing report.html.
+    .EXAMPLE
+        Export-IntuneTroubleshooterReport -JsonPath C:\Diagnostics\analysis.json -Path C:\Diagnostics\to-share.html -Redact
+
+        Writes a report to share of a result saved earlier: names of people, devices and the organisation are tokens in it.
     .OUTPUTS
         System.IO.FileInfo
     .LINK
@@ -78,7 +102,9 @@ function Export-IntuneTroubleshooterReport {
 
         [switch] $Force,
 
-        [switch] $NoVersionCheck
+        [switch] $NoVersionCheck,
+
+        [switch] $Redact
     )
     begin {
         $ready = $false
@@ -119,7 +145,7 @@ function Export-IntuneTroubleshooterReport {
         $check = Test-ITReportResult -InputObject $result -Source $source
         if ($null -ne $check.Error) { $PSCmdlet.WriteError($check.Error); return }
         if ($check.Warning) { Write-Warning $check.Warning }
-        $outcome = Export-ITReportFile -Result $result -HtmlPath $Path -PdfPath $PdfPath -Force:$Force -NoVersionCheck:$NoVersionCheck
+        $outcome = Export-ITReportFile -Result $result -HtmlPath $Path -PdfPath $PdfPath -Force:$Force -NoVersionCheck:$NoVersionCheck -Redact:$Redact
         foreach ($file in $outcome.Files) { $file }
         foreach ($record in $outcome.Errors) { $PSCmdlet.WriteError($record) }
     }

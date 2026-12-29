@@ -1,0 +1,817 @@
+{
+  "id": "AnalysisRulesMac",
+  "schemaVersion": 1,
+  "version": "0.7.0",
+  "date": "2026-12-28",
+  "description": "What the analysis engine needs beside the Mac flow definitions (IssueFlowsMac.json): where each pattern's records come from, values seen, code meanings, finding texts and outcomes. Same form as AnalysisRules.json, which is for Windows.",
+  "issueFlows": {
+    "file": "IssueFlowsMac.json",
+    "supportedVersions": [
+      "0.6.0"
+    ]
+  },
+  "sources": {
+    "IntuneMDMDaemon*.log": "Agent:IntuneMDMDaemon",
+    "IntuneMDMAgent*.log": "Agent:IntuneMDMAgent",
+    "profiles.json": "Setup:Profiles",
+    "setup.txt": "Setup:Assistant",
+    "install-history.json": "Setup:Installs",
+    "mdm-commands.log": "Setup:MdmLog",
+    "mdm-commands.log (check-ins)": "Mdm:MCXTools",
+    "CompanyPortalMac*.log": "CompanyPortal:Company Portal",
+    "software-update.log": "Update:SoftwareUpdate",
+    "update-journal.json": "Update:History",
+    "autoupdate.log": "AppUpdate:AutoUpdate",
+    "apps.txt": "AppUpdate:Installed"
+  },
+  "sourcesNotRead": {},
+  "positions": {},
+  "requires": {},
+  "noise": [],
+  "knownValues": {
+    "mchk.reply": {
+      "answer": [
+        "Idle",
+        "Acknowledged",
+        "NotNow",
+        "Error",
+        "CommandFormatError"
+      ]
+    },
+    "mcomp.portal": {
+      "state": [
+        "compliant",
+        "notCompliant"
+      ]
+    },
+    "magt.verify.fail": {
+      "error": [
+        "^CheckIn\\.processingFailure\\(cause: IntuneMdmDaemon\\.SyncActivityError\\.timeoutOccurred\\)$"
+      ]
+    },
+    "mapp.handle": {
+      "appType": [
+        "PKG",
+        "DMG"
+      ],
+      "intent": [
+        "RequiredInstall"
+      ],
+      "ignoreVersion": [
+        "true",
+        "false"
+      ]
+    },
+    "mapp.measure": {
+      "status": [
+        "success"
+      ]
+    },
+    "mapp.installed": {
+      "complianceState": [
+        "Installed"
+      ],
+      "enforcementState": [
+        "Success"
+      ]
+    },
+    "mapp.state": {
+      "complianceState": [
+        "Installed"
+      ],
+      "enforcementState": [
+        "Success"
+      ]
+    },
+    "mapp.pkg.trust": {
+      "enforcement": [
+        "enabled"
+      ],
+      "trust": [
+        "trusted"
+      ],
+      "strategy": [
+        "standardTrust"
+      ]
+    },
+    "mscr.result": {
+      "status": [
+        "Success",
+        "Failure"
+      ]
+    },
+    "mscr.run": {
+      "context": [
+        "root"
+      ],
+      "quiet": [
+        "true",
+        "false"
+      ]
+    },
+    "mscr.advisory": {
+      "advice": [
+        "zsh usage",
+        "sudo usage",
+        "multiple shebangs"
+      ]
+    },
+    "mapp.dl.fail": {
+      "complianceState": [
+        "Error"
+      ],
+      "enforcementState": [
+        "Error"
+      ]
+    },
+    "mupd.reboot": {
+      "success": [
+        "1"
+      ]
+    },
+    "maup.status": {
+      "operation": [
+        "Begin",
+        "End",
+        "AppOpen",
+        "Restoring"
+      ],
+      "success": [
+        "YES",
+        "NO"
+      ],
+      "timeout": [
+        "YES",
+        "NO"
+      ]
+    },
+    "maup.restore": {
+      "operation": [
+        "Begin",
+        "End"
+      ],
+      "success": [
+        "YES",
+        "NO"
+      ],
+      "onClose": [
+        "YES",
+        "NO"
+      ]
+    }
+  },
+  "enforcementStates": {
+    "note": "Not used for a Mac: the agent log gives the state in words.",
+    "values": {}
+  },
+  "codes": {
+    "note": "Codes Microsoft documents for apps the agent installs. Each meaning is Microsoft's own text. The agent log writes a code as a signed decimal after 'ExitCode:' (mapp.dl.fail); the one code seen there, -2016214734 (0x87D30132), is not on Microsoft's pages and so has no meaning here.",
+    "values": {
+      "0x87d30137": {
+        "meaning": "The device doesn't meet the minimum OS requirement set by the admin.",
+        "action": "Update macOS to the minimum version the app asks for, or lower the app's minimum operating system in Intune.",
+        "success": false,
+        "reference": "macPkg",
+        "flows": [
+          "macApp"
+        ]
+      },
+      "2016214710": {
+        "meaning": "The preinstall script provided by the admin failed.",
+        "detail": "This might be expected if the preinstall script is waiting for a condition to become true before the app install can proceed. The script is tried again at the next check-in.",
+        "action": "Check the pre-install script if the error persists.",
+        "success": false,
+        "reference": "macPkg",
+        "flows": [
+          "macApp"
+        ]
+      },
+      "0x87d3012f": {
+        "meaning": "The app couldn't be installed due to an internal error.",
+        "action": "Try installing the app by hand, or create a new macOS app in Intune that holds it. Contact Intune support if the error persists.",
+        "success": false,
+        "reference": "macPkg",
+        "flows": [
+          "macApp"
+        ]
+      },
+      "0x87d30130": {
+        "meaning": "The app couldn't be installed due to an internal error.",
+        "action": "Try installing the app by hand, or create a new macOS app in Intune that holds it. Contact Intune support if the error persists.",
+        "success": false,
+        "reference": "macPkg",
+        "flows": [
+          "macApp"
+        ]
+      },
+      "0x87d30133": {
+        "meaning": "The app couldn't be installed due to an internal error.",
+        "action": "Try installing the app by hand, or create a new macOS app in Intune that holds it. Contact Intune support if the error persists.",
+        "success": false,
+        "reference": "macPkg",
+        "flows": [
+          "macApp"
+        ]
+      },
+      "0x87d30134": {
+        "meaning": "The app couldn't be installed due to an internal error.",
+        "action": "Try installing the app by hand, or create a new macOS app in Intune that holds it. Contact Intune support if the error persists.",
+        "success": false,
+        "reference": "macPkg",
+        "flows": [
+          "macApp"
+        ]
+      },
+      "0x87d30136": {
+        "meaning": "The app couldn't be installed due to an internal error.",
+        "action": "Try installing the app by hand, or create a new macOS app in Intune that holds it. Contact Intune support if the error persists.",
+        "success": false,
+        "reference": "macPkg",
+        "flows": [
+          "macApp"
+        ]
+      }
+    }
+  },
+  "references": {
+    "macPkg": {
+      "title": "Add an unmanaged macOS PKG app to Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/app-management/deployment/add-unmanaged-pkg-macos",
+      "checked": "2026-12-28"
+    },
+    "macDmg": {
+      "title": "Add a macOS DMG app to Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/app-management/deployment/add-dmg-macos",
+      "checked": "2026-12-28"
+    },
+    "macCustom": {
+      "title": "Use custom settings for Apple devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-configuration/templates/configure-custom-settings-apple",
+      "checked": "2026-12-28"
+    },
+    "macMonitor": {
+      "title": "View and monitor device configuration policies in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-configuration/monitor-device-profile",
+      "checked": "2026-12-28"
+    },
+    "macScripts": {
+      "title": "Use shell scripts on macOS devices in Intune",
+      "url": "https://learn.microsoft.com/intune/device-management/tools/run-shell-scripts-macos",
+      "checked": "2026-12-28"
+    },
+    "macAgent": {
+      "title": "Microsoft Intune Management Agent for macOS",
+      "url": "https://learn.microsoft.com/intune/app-management/deployment/management-agent-macos",
+      "checked": "2026-12-28"
+    },
+    "macRefresh": {
+      "title": "Common questions, answers, and scenarios with policies and profiles in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-configuration/troubleshoot-device-profiles",
+      "checked": "2026-12-28"
+    },
+    "macSync": {
+      "title": "Device action: sync",
+      "url": "https://learn.microsoft.com/intune/device-management/actions/sync",
+      "checked": "2026-12-28"
+    },
+    "macPushCertificate": {
+      "title": "Get an Apple MDM push certificate",
+      "url": "https://learn.microsoft.com/intune/device-enrollment/apple/create-mdm-push-certificate",
+      "checked": "2026-12-28"
+    },
+    "appleNetworks": {
+      "title": "Use Apple products on enterprise networks",
+      "url": "https://support.apple.com/en-us/101555",
+      "checked": "2026-12-28"
+    },
+    "complianceOverview": {
+      "title": "Use compliance policies to set rules for devices you manage with Intune",
+      "url": "https://learn.microsoft.com/intune/device-security/compliance/overview",
+      "checked": "2026-12-28"
+    },
+    "complianceMonitor": {
+      "title": "Monitor results of your Intune device compliance policies",
+      "url": "https://learn.microsoft.com/intune/device-security/compliance/monitor-policy",
+      "checked": "2026-12-28"
+    },
+    "complianceMac": {
+      "title": "Device compliance settings for macOS in Intune",
+      "url": "https://learn.microsoft.com/intune/device-security/compliance/ref-macos-settings",
+      "checked": "2026-12-28"
+    },
+    "macUpdates": {
+      "title": "Configure update policies for Apple devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-updates/apple/",
+      "checked": "2026-12-28"
+    },
+    "macUpdateReports": {
+      "title": "Software update reporting for Apple devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-updates/apple/monitor-reports",
+      "checked": "2026-12-28"
+    },
+    "appleUpdates": {
+      "title": "Install and enforce software updates for Apple devices (Apple)",
+      "url": "https://support.apple.com/guide/deployment/install-and-enforce-software-updates-depd30715cbb/web",
+      "checked": "2026-12-28"
+    },
+    "mauDeadline": {
+      "title": "Set a deadline for updates from Microsoft AutoUpdate",
+      "url": "https://learn.microsoft.com/microsoft-365-apps/mac/mau-deadline",
+      "checked": "2026-12-28"
+    },
+    "mauUpdate": {
+      "title": "Update Microsoft applications for Mac by using msupdate",
+      "url": "https://learn.microsoft.com/microsoft-365-apps/mac/update-office-for-mac-using-msupdate",
+      "checked": "2026-12-28"
+    },
+    "mauNetwork": {
+      "title": "Network requests in Office for Mac",
+      "url": "https://learn.microsoft.com/microsoft-365/networking/network-requests-in-office-2016-for-mac",
+      "checked": "2026-12-28"
+    }
+  },
+  "furtherChecks": {},
+  "causeRules": {
+    "rules": []
+  },
+  "timeRules": {
+    "checkInRun": {
+      "minimumCount": 6,
+      "minimumHours": 24,
+      "userMinimumHours": 48,
+      "recentDays": 2,
+      "why": "Check-ins without an answer count as a failure from six in a row over at least 24 hours (48 for a user's channel, which works only while that user is signed in), with no answer since. A Mac misses answers while it sleeps: on the Mac this was made on the longest runs were four over 8 hours for the Mac and six over 20 hours for the user, and each ended by itself. The failure counts as still there when the last one is within two days of the end of the evidence. The numbers are choices, not from a page of Microsoft or Apple."
+    },
+    "checkInAge": {
+      "inUseDays": 3,
+      "inUseMinimumDays": 2,
+      "quietDays": 30,
+      "why": "Microsoft gives about every 8 hours for the check-in of a Mac. No answer for three days is named when the Intune agent checked in on two or more of the days since, because the Mac was then on and online. Without that sign the Mac may have been switched off, so it is named only from 30 days, Intune's default period after which a device that does not report is treated as not compliant. Three and two days are choices."
+    },
+    "checkInPush": {
+      "windowSeconds": 60,
+      "why": "A push message joins the next check-in of its channel when that starts within a minute: the two share no ID. On the Mac this was made on, five in six were followed by one within five seconds. A choice."
+    },
+    "agentCheckInRun": {
+      "minimumCount": 3,
+      "minimumHours": 2,
+      "offlineMinimumHours": 8,
+      "recentDays": 2,
+      "why": "The agent's tries count as a failure from three in a row over at least two hours, with no success since. It checks in about every hour and tries again at once after an error, while the errors seen came one at a time, right after the Mac was started and before it was online. When the agent wrote for each of the tries that the Mac had no internet connection, eight hours are asked for: a Mac that is awake and offline for part of a day is normal. The failure counts as still there when the last try is within two days of the end of the evidence. The numbers are choices, not from a Microsoft page."
+    },
+    "reinstallLoop": {
+      "minimumInstalls": 3,
+      "minimumShare": 0.5,
+      "recentDays": 2,
+      "why": "An app the agent installed with success three or more times, in at least half of the times it handled the app from the first of those installs on, is taken as installed again and again: a required app is installed once and then found, and an app that got a few updates is handled many more times than it is installed. The loop counts as still there when its last install is within two days of the end of the evidence. The numbers are choices, not from a Microsoft page."
+    },
+    "scriptRecent": {
+      "recentDays": 2,
+      "why": "A script whose latest run failed more than two days before the end of the evidence may have run since without the log holding it (the log keeps about two days of use). A choice, not from a Microsoft page."
+    },
+    "gatewayBeforeContent": {
+      "windowSeconds": 5,
+      "why": "A request to the service that got no answer (magt.gw.fail) within five seconds before an app's content could not be fetched is named as a possible cause. The two records share no ID, so the link is by time only. A choice, not from a Microsoft page."
+    }
+  },
+  "findingRules": [
+    {
+      "id": "MSET-001",
+      "version": 1,
+      "flow": "macSetup",
+      "step": "profiles",
+      "severity": "Medium",
+      "title": "The Mac refused {what} during its setup",
+      "problem": "A configuration profile was refused during setup",
+      "problems": "setups with a refused configuration profile",
+      "whatHappened": "While the Mac was being set up it was sent {what} and answered with an error, and it has not taken it since. In the Mac's own words: {listText}",
+      "whyItMatters": "None of the settings of a refused profile are set, so the Mac was handed over without them. Intune sends the profile again at later check-ins, with the same result until the profile is corrected.",
+      "recommendations": [
+        "In the Intune admin center, find the profile by its name under Devices, Manage devices, Configuration, and correct the setting the Mac names. In a custom profile that is the .mobileconfig file; in a settings catalog policy, the setting itself.",
+        "Install the corrected profile on one Mac first, then sync it and collect again."
+      ],
+      "references": [
+        "macCustom",
+        "macMonitor"
+      ]
+    },
+    {
+      "id": "MSYNC-001",
+      "version": 1,
+      "flow": "macMdmCheckIn",
+      "step": "answer",
+      "severity": "Medium",
+      "title": "The Mac's check-ins with its MDM server fail",
+      "problem": "MDM check-ins fail",
+      "problems": "Macs whose MDM check-ins fail",
+      "whatHappened": "The latest check-in of the Mac {what}. The failures go from {firstText} to {lastText}, with no success after them. {answered}{reason}",
+      "whyItMatters": "Profiles, apps from Apple's MDM and actions such as lock or wipe reach the Mac only through these check-ins. Intune also stops getting news of the Mac, and treats it as not compliant when that lasts longer than the compliance status validity period (30 days unless it was changed).",
+      "recommendations": [
+        "Check that the Mac reaches the Intune service: see the endpoint test in this report, and compare with another network, without a VPN or proxy.",
+        "In the Intune admin center, open the Mac under Devices, compare its last check-in, select Sync, and see whether the time changes.",
+        "If the network is fine, check that the Mac is still enrolled and that its MDM certificate is valid (Identity page)."
+      ],
+      "references": [
+        "macRefresh",
+        "macSync",
+        "complianceOverview"
+      ]
+    },
+    {
+      "id": "MSYNC-002",
+      "version": 1,
+      "flow": "macMdmCheckIn",
+      "step": "answer",
+      "severity": "Medium",
+      "title": "The Mac had no successful MDM check-in for {days} days",
+      "problem": "No successful MDM check-in for days",
+      "problems": "Macs without a successful MDM check-in for days",
+      "whatHappened": "The last check-in with the MDM server that ended with an answer was at {lastText}, {days} days before the end of the evidence ({endText}).{failed}{used}",
+      "whyItMatters": "Microsoft gives about every 8 hours for the check-in of a Mac. Until the next one, new and changed profiles do not arrive. Intune treats a device that does not report within the compliance status validity period (30 days unless it was changed) as not compliant.",
+      "recommendations": [
+        "In the Intune admin center, open the Mac under Devices, compare its last check-in, and select Sync while the Mac is on and online.",
+        "If a sync does not start a check-in, check that the Mac reaches Apple's push service (*.push.apple.com; see the endpoint test in this report), and that the Apple MDM push certificate in Intune has not expired.",
+        "If the Mac was switched off in that time, nothing needs to be done but to let it check in."
+      ],
+      "references": [
+        "macRefresh",
+        "macSync",
+        "macPushCertificate",
+        "appleNetworks",
+        "complianceOverview"
+      ]
+    },
+    {
+      "id": "MSYNC-003",
+      "version": 1,
+      "flow": "macMdmCheckIn",
+      "step": "answer",
+      "severity": "Low",
+      "title": "The check-ins of a user's MDM channel fail ({who})",
+      "problem": "A user's MDM check-ins fail",
+      "problems": "users whose MDM check-ins fail",
+      "whatHappened": "The latest check-in for this user {what}. The failures go from {firstText} to {lastText}, with no success after them. {answered}{reason} The check-ins of the Mac itself do not fail in this way.",
+      "whyItMatters": "Profiles assigned to the user reach the Mac through this channel. Profiles for the Mac are not affected.",
+      "recommendations": [
+        "Have the user sign in to the Mac and leave it awake and online, then sync it from Company Portal or the Intune admin center and collect again."
+      ],
+      "references": [
+        "macRefresh",
+        "macSync"
+      ]
+    },
+    {
+      "id": "MCMP-001",
+      "version": 1,
+      "flow": "macCompliance",
+      "step": "portal",
+      "severity": "Medium",
+      "title": "Company Portal showed this Mac as not compliant on {atText}",
+      "problem": "Company Portal showed the Mac as not compliant",
+      "problems": "Macs that Company Portal showed as not compliant",
+      "whatHappened": "This is what Intune told Company Portal at {atText}, not a verdict of this report: complianceState was 'notCompliant'.{issues}{grace}{asked}",
+      "whyItMatters": "Conditional Access can block a Mac that is not compliant from the organization's apps and data. The state can have changed since: the package does not hold what it is now.",
+      "recommendations": [
+        "In the Intune admin center, open the Mac under Devices and select Device compliance: it shows the state now, and which policy and setting it comes from.",
+        "Correct the setting on the Mac, then select Check status in Company Portal so that Intune works the state out again."
+      ],
+      "references": [
+        "complianceMonitor",
+        "complianceMac"
+      ]
+    },
+    {
+      "id": "MAGT-001",
+      "version": 1,
+      "flow": "macAgentCheckIn",
+      "step": "verify",
+      "severity": "High",
+      "title": "The check-ins of the Intune agent fail",
+      "problem": "The Intune agent's check-ins fail",
+      "problems": "Macs whose Intune agent cannot check in",
+      "whatHappened": "Before each check-in the Microsoft Intune agent asks the Intune service whether the Mac is still enrolled. The last {count} tries ended in an error, from {firstText} to {lastText}, and none succeeded after them. {succeeded} What the agent wrote: {reason}.",
+      "whyItMatters": "Shell scripts, and apps deployed as a DMG or an unmanaged PKG, reach the Mac only through the agent's check-ins. Microsoft says that an agent that cannot check in tries for up to 24 hours in which the Mac is awake, and then removes itself from the Mac.",
+      "recommendations": [
+        "Check that the Mac reaches the Intune service: see the endpoint test in this report, and compare with another network, without a VPN or proxy.",
+        "Start a check-in of the agent from the Mac: in Company Portal, select the Mac, then Check status. Sync in the Intune admin center does not start one.",
+        "If the network is fine, check that the Mac is still enrolled and that its MDM certificate is valid (Identity page), then restart the Mac and collect again."
+      ],
+      "references": [
+        "macAgent",
+        "macScripts"
+      ]
+    },
+    {
+      "id": "MAPP-001",
+      "version": 1,
+      "flow": "macApp",
+      "severity": "High",
+      "title": "Mac app {app} failed",
+      "problem": "Mac app installation failed",
+      "problems": "Mac app installations failed",
+      "whatHappened": "The agent could not finish app {app}: the step '{stepLabel}' failed{detailText}{codeText}.{retryText}",
+      "whyItMatters": "The app is not installed, or not in the version its assignment asks for. While it stays assigned, the agent tries again, at once or at a later check-in.",
+      "recommendations": [
+        "If the failure repeats, check that the Mac reaches the Intune service and the address the app's content comes from (see the endpoint test in this report).",
+        "Install the same file by hand on a test Mac, and read /var/log/install.log for a PKG.",
+        "Check the app's minimum operating system, its detection rules and its pre-install script in Intune."
+      ],
+      "references": [
+        "macPkg",
+        "macDmg"
+      ]
+    },
+    {
+      "id": "MAPP-002",
+      "version": 1,
+      "flow": "macApp",
+      "severity": "Medium",
+      "title": "Mac app {app} is installed again and again",
+      "problem": "Mac app installed again and again",
+      "problems": "Mac apps installed again and again",
+      "whatHappened": "The agent installed app {app} {count} times between {firstText} and {lastText}, each time with success, in {count} of the {handled} times it handled the app in that period.{reasonText}",
+      "whyItMatters": "Each time the Mac downloads the whole app and runs its installer again, which uses the network and can close the app while someone works in it. Intune shows the app as installed, so nothing there points to it.",
+      "recommendations": [
+        "In Intune, open the app's detection rules and leave in the list of included apps only bundle IDs of apps that the package installs into /Applications. For Company Portal, Microsoft says to leave only com.microsoft.CompanyPortalMac."
+      ],
+      "references": [
+        "macPkg"
+      ]
+    },
+    {
+      "id": "MSCR-001",
+      "version": 1,
+      "flow": "macScript",
+      "step": "run",
+      "severity": "Medium",
+      "title": "Shell script {script} failed",
+      "problem": "Shell script failed",
+      "problems": "shell scripts failed",
+      "whatHappened": "The agent reported the run of shell script {script} as {result} with exit code {exitCode}{retryText}.{contextText}{advisoryText}",
+      "whyItMatters": "Whatever the script sets up or reports may be missing. A script with a frequency runs again at its next time; one without is not run again until it changes.",
+      "recommendations": [
+        "Find the script in Intune by its ID (the agent log holds no name), run it on a test Mac as the same account and read what it prints.",
+        "An exit code other than 0 is the script's own: look for it in the script."
+      ],
+      "references": [
+        "macScripts"
+      ]
+    },
+    {
+      "id": "MUPD-002",
+      "version": 1,
+      "flow": "macUpdate",
+      "severity": "Medium",
+      "title": "{update} failed to install",
+      "problem": "macOS update failed",
+      "problems": "macOS updates failed",
+      "whatHappened": "The update to {update} did not finish: the step '{stepLabel}' failed{detailText}{codeText}.{startedText}",
+      "whyItMatters": "The Mac does not have the fixes of this version until a later install succeeds.",
+      "recommendations": [
+        "Check that the Mac has enough free space and is connected to power. Apple names too little space and a low battery as reasons an update does not install.",
+        "Check that the Mac reaches Apple's software update addresses (see the endpoint test in this report).",
+        "Read /var/log/install.log at the time of the failure for what macOS wrote around it."
+      ],
+      "references": [
+        "appleUpdates",
+        "macUpdateReports"
+      ]
+    },
+    {
+      "id": "MUPD-004",
+      "version": 1,
+      "flow": "macUpdate",
+      "severity": "Low",
+      "title": "{update} failed to install earlier",
+      "problem": "macOS update failed earlier",
+      "problems": "macOS updates failed earlier",
+      "whatHappened": "The update to {update} did not finish: the step '{stepLabel}' failed{detailText}{codeText}.{startedText}",
+      "whyItMatters": "This is an earlier failure, not an open issue: the Mac runs a newer version now.",
+      "recommendations": [
+        "Nothing to do for this version. If later updates fail too, compare the steps they fail at."
+      ],
+      "references": [
+        "appleUpdates"
+      ]
+    },
+    {
+      "id": "MAUP-001",
+      "version": 1,
+      "flow": "macAppUpdate",
+      "severity": "Medium",
+      "title": "{update} is past its deadline and is not installed",
+      "problem": "Microsoft app update past its deadline",
+      "problems": "Microsoft app updates past their deadline",
+      "whatHappened": "Microsoft AutoUpdate had to install {update} by {deadline}. When the package was collected, {late} later, {app} still had version {installed}.{progress}",
+      "whyItMatters": "At the deadline AutoUpdate closes the app and installs the update. That it did not means it could not run or could not finish, so later updates may not arrive either.",
+      "recommendations": [
+        "Leave the Mac on and online, and let the user save their work and close {app}. Then open Microsoft AutoUpdate and check for updates.",
+        "If an update of Microsoft AutoUpdate itself waits, install that first: Microsoft says no app can be updated before it.",
+        "If the time was past only because the Mac was off, nothing else is needed: compare the date with when the Mac was last used."
+      ],
+      "references": [
+        "mauDeadline",
+        "mauUpdate"
+      ]
+    },
+    {
+      "id": "MAUP-002",
+      "version": 1,
+      "flow": "macAppUpdate",
+      "severity": "Medium",
+      "title": "{update} keeps failing: {stepLabel}",
+      "problem": "Microsoft app update keeps failing",
+      "problems": "Microsoft app updates keep failing",
+      "whatHappened": "The update to {update} failed at the step '{stepLabel}' {times}{detailText}{codeText}, the last time {when}. No try worked after that.{installedText}{deadlineText}",
+      "whyItMatters": "The app does not get the fixes of this version until a try succeeds.",
+      "recommendations": [
+        "{advice}",
+        "Check for free space on the Mac, and open Microsoft AutoUpdate to try again."
+      ],
+      "references": [
+        "mauNetwork",
+        "mauUpdate"
+      ]
+    },
+    {
+      "id": "MAUP-003",
+      "version": 1,
+      "flow": "macAppUpdate",
+      "severity": "Low",
+      "title": "{update} could not be downloaded yet",
+      "problem": "Microsoft app update not downloaded yet",
+      "problems": "Microsoft app updates not downloaded yet",
+      "whatHappened": "The download of {update} failed once{detailText}{codeText}, {when}.{installedText}{deadlineText}",
+      "whyItMatters": "One failed download is common on a slow or changing network: AutoUpdate tries again at a later look for updates. It matters only when it goes on.",
+      "recommendations": [
+        "Nothing to do yet. If a later package shows the same, {advice2}"
+      ],
+      "references": [
+        "mauNetwork"
+      ]
+    }
+  ],
+  "modes": {
+    "All": [
+      "macSetup",
+      "macMdmCheckIn",
+      "macCompliance",
+      "macAgentCheckIn",
+      "macApp",
+      "macScript",
+      "macUpdate",
+      "macAppUpdate"
+    ],
+    "Applications": [
+      "macApp"
+    ],
+    "Scripts": [
+      "macScript"
+    ],
+    "Policies": [
+      "macCompliance"
+    ],
+    "Updates": [
+      "macUpdate",
+      "macAppUpdate"
+    ],
+    "Agent": [
+      "macAgentCheckIn",
+      "macApp",
+      "macScript"
+    ],
+    "Enrollment": [
+      "macSetup",
+      "macMdmCheckIn"
+    ],
+    "Setup": [
+      "macSetup",
+      "macApp",
+      "macScript"
+    ]
+  },
+  "outcomes": {
+    "note": "How an instance's outcome is named from its deciding attempt. 'steps': a completed state on any of them means the flow reached its goal. 'completed': the name of that outcome. 'endedCompleted': the name when a rule ended the flow as completed before those steps (for apps: already present). 'statusSteps': steps that send the current status, whatever it is; their record never proves that an earlier step in progress ended.",
+    "macSetup": {
+      "steps": [
+        "enrolled"
+      ],
+      "completed": "Enrolled",
+      "endedCompleted": "Enrolled"
+    },
+    "macApp": {
+      "steps": [
+        "install"
+      ],
+      "completed": "Installed",
+      "endedCompleted": "AlreadyPresent",
+      "statusSteps": [
+        "report"
+      ]
+    },
+    "macScript": {
+      "steps": [
+        "run"
+      ],
+      "completed": "Succeeded",
+      "endedCompleted": "Succeeded",
+      "statusSteps": [
+        "report"
+      ]
+    },
+    "macAgentCheckIn": {
+      "steps": [
+        "policies"
+      ],
+      "completed": "Succeeded",
+      "endedCompleted": "Succeeded"
+    },
+    "macMdmCheckIn": {
+      "steps": [
+        "answer"
+      ],
+      "completed": "Succeeded",
+      "endedCompleted": "Succeeded"
+    },
+    "macCompliance": {
+      "steps": [
+        "reading"
+      ],
+      "completed": "ReadingsTaken",
+      "endedCompleted": "ReadingsTaken"
+    },
+    "macUpdate": {
+      "steps": [
+        "install",
+        "restart"
+      ],
+      "completed": "Installed",
+      "endedCompleted": "Installed"
+    },
+    "macAppUpdate": {
+      "steps": [
+        "replace"
+      ],
+      "completed": "Installed",
+      "endedCompleted": "Installed"
+    }
+  },
+  "notAssessed": [
+    {
+      "area": "What failed or was tried again during a setup that is older than the logs",
+      "why": "The records that last (install dates, the list of installs) hold only what succeeded. The logs that hold failures go back weeks at most, so a package collected soon after the setup shows more."
+    },
+    {
+      "area": "The screens of Setup Assistant, the sign-in there and Await final configuration",
+      "why": "No record of them that lasts has been found on a Mac yet."
+    },
+    {
+      "area": "Why the MDM server turned a check-in down, and what the Mac answered to a command",
+      "why": "No HTTP status other than 200 has been seen in macOS's log of MDM commands, so one is shown and its meaning is not judged. The log holds that a command was answered, not what the answer said."
+    },
+    {
+      "area": "A Mac app whose installer fails, or whose download fails after its three tries",
+      "why": "The agent's records of these have not been seen yet. What is recognised: a failure to fetch the app's content (seen twice), and the agent's own end record with the word failure. A value this module does not know is listed as unrecognised."
+    },
+    {
+      "area": "Pre-install and post-install scripts of PKG apps",
+      "why": "Their records have not been seen in an agent log yet."
+    },
+    {
+      "area": "Scripts that run as the signed-in user, scripts without a frequency, and custom attributes",
+      "why": "Their records have not been seen in an agent log yet."
+    },
+    {
+      "area": "Apps installed through Apple's MDM (line-of-business PKG and volume-purchased apps)",
+      "why": "The agent log does not cover them."
+    },
+    {
+      "area": "A check-in of the agent that fails after the enrollment was verified",
+      "why": "It has not been seen in a log yet, so it is not recognised: such a check-in is counted as not completed. What is recognised is the question about the enrollment that comes before each check-in, when it fails again and again."
+    },
+    {
+      "area": "The codes of a macOS update that fails",
+      "why": "No failed download or install of macOS has been seen in a log yet. A download that ends with an error and a Mac that starts on its old version after an install are recognised; the code is shown as macOS wrote it."
+    },
+    {
+      "area": "Compliance verdict",
+      "why": "Computed in the Intune service; never in the package. What Company Portal showed is quoted with its time, when its log names this Mac."
+    },
+    {
+      "area": "Background updates of Apple's own content (XProtect and similar) and updates of apps from the App Store",
+      "why": "Not judged: macOS installs the first by itself, and the package holds no list of the second. A Microsoft app from the App Store is shown with its version only."
+    },
+    {
+      "area": "Updates that Microsoft AutoUpdate did not install",
+      "why": "Its log holds only its own work, and only the last weeks. An app that Intune, the App Store or the app itself updated is shown with the version found, without steps. An install that fails has not been seen in the log yet; it is recognised by AutoUpdate's own word for it."
+    }
+  ],
+  "purpose": {
+    "note": "Not used for a Mac."
+  },
+  "limits": {
+    "evidencePerStep": 12,
+    "timelineEntries": 400,
+    "attemptsPerInstance": 50
+  }
+}

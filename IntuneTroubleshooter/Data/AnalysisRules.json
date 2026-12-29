@@ -5,7 +5,7 @@
   "date": "2026-12-19",
   "description": "What the analysis engine needs beside the flow definitions (IssueFlows.json): where each pattern's records come from, the named checks behind the flows' 'position' and 'requires' texts, noise, values seen but not used to set a state, code meanings, finding texts, modes and purpose. See ADR-0022 and docs/DEVELOPING.md (Analysis).",
   "issueFlows": { "file": "IssueFlows.json", "supportedVersions": [ "0.2.0" ] },
-  "resultSchemaVersion": "0.12.0",
+  "resultSchemaVersion": "0.14.0",
 
   "sources": {
     "AppActionProcessor*.log": "IME:AppActionProcessor",
@@ -114,7 +114,7 @@
   },
 
   "codes": {
-    "note": "Exit codes and HRESULTs whose meaning is stated on a Microsoft page. 'success' codes are never drawn as failures. 'flows' limits a meaning to those flows, for a number that means something else elsewhere (429 is an HTTP status in a check-in and could be any installer's exit code). 'short' is the meaning in a few words, for a table cell; without it the meaning is used. 'action' is what to do about the code, put before the finding rule's own recommendations.",
+    "note": "Exit codes and HRESULTs whose meaning is stated on a Microsoft page. 'success' codes are never drawn as failures. 'flows' limits a meaning to those flows, for a number that means something else elsewhere (429 is an HTTP status in a check-in and could be any installer's exit code). 'short' is the meaning in a few words, for a table cell; without it the meaning is used. 'action' is what to do about the code, put before the finding rule's own recommendations. 'detail' is what Microsoft adds for Intune or Autopilot (the causes it names); it is shown with the likely cause, not in the finding's title. 'name' is left out for a code whose Microsoft page gives no name: one is never made up. 'seeAlso' names further references, for a meaning taken from more than one page; a finding then lists them all.",
     "values": {
       "0": { "name": "ERROR_SUCCESS", "meaning": "The action completed successfully.", "success": true, "reference": "msiErrors" },
       "1602": { "name": "ERROR_INSTALL_USEREXIT", "meaning": "The user canceled installation.", "action": "Check that the install command runs silently, so that it cannot be canceled.", "success": false, "reference": "msiErrors" },
@@ -147,11 +147,60 @@
       "0x803100c7": { "name": "FVE_E_DE_WINRE_NOT_CONFIGURED", "meaning": "This PC cannot support device encryption because the Windows Recovery Environment (WinRE) is not properly configured.", "short": "Windows RE is not set up.", "action": "Run reagentc /info as an administrator. When Windows RE is disabled, check the recovery partition and run reagentc /enable.", "success": false, "reference": "comErrors6" },
       "0x803100c9": { "name": "FVE_E_DE_OS_VOLUME_NOT_PROTECTED", "meaning": "This PC is not provisioned to support device encryption.", "short": "The PC is not set up for device encryption.", "success": false, "reference": "comErrors6" },
       "429": { "name": "Too Many Requests", "meaning": "The service was reached and turned the request down because too many were sent in a period of time.", "short": "The service was reached, and got too many requests.", "success": false, "reference": "http429", "flows": [ "imeCheckIn" ] },
-      "0x801901ad": { "name": "HTTP_E_STATUS_429_TOO_MANY_REQUESTS", "meaning": "The service was reached and turned the request down because too many were sent in a period of time.", "short": "The service was reached, and got too many requests.", "success": false, "reference": "httpHresults" }
+      "0x801901ad": { "name": "HTTP_E_STATUS_429_TOO_MANY_REQUESTS", "meaning": "The service was reached and turned the request down because too many were sent in a period of time.", "short": "The service was reached, and got too many requests.", "success": false, "reference": "httpHresults" },
+      "0x80180001": { "name": "MENROLL_E_DEVICE_MESSAGE_FORMAT_ERROR", "meaning": "The enrollment server's message was not valid: an invalid schema or a message format error.", "short": "The server's message was not valid.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180002": { "name": "MENROLL_E_DEVICE_AUTHENTICATION_ERROR", "meaning": "The enrollment server failed to authenticate the user.", "short": "The server could not authenticate the user.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180003": { "name": "MENROLL_E_DEVICE_AUTHORIZATION_ERROR", "meaning": "The user is not authorized to enroll.", "short": "The user is not allowed to enroll.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180004": { "name": "MENROLL_E_DEVICE_CERTIFCATEREQUEST_ERROR", "meaning": "The user has no permission for the certificate template, or the certificate authority is unreachable.", "short": "The certificate request was not allowed, or no authority answered.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180005": { "name": "MENROLL_E_DEVICE_CONFIGMGRSERVER_ERROR", "meaning": "There was a failure at the management server, such as a database access error.", "short": "The management server had an error.", "action": "Try the enrollment again later: the error was at the management server.", "success": false, "reference": "mdmRegistrationConstants", "seeAlso": ["mdmEnrollmentErrors"] },
+      "0x80180006": { "name": "MENROLL_E_DEVICE_INTERNALSERVICE_ERROR", "meaning": "There was an unhandled exception on the management server.", "short": "The management server had an error.", "action": "Try the enrollment again later: the error was at the management server.", "success": false, "reference": "mdmRegistrationConstants", "seeAlso": ["mdmEnrollmentErrors"] },
+      "0x80180007": { "name": "MENROLL_E_DEVICE_INVALIDSECURITY_ERROR", "meaning": "The management server was not able to validate the account.", "detail": "Microsoft's list of the constants words it as an unhandled exception on the server.", "short": "The server could not validate the account.", "success": false, "reference": "mdmEnrollmentErrors", "seeAlso": ["mdmRegistrationConstants"] },
+      "0x80180008": { "name": "MENROLL_E_DEVICE_UNKNOWN_ERROR", "meaning": "Unknown server error.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180009": { "name": "MENROLL_E_ENROLLMENT_IN_PROGRESS", "meaning": "Another enrollment operation is currently underway.", "short": "Another enrollment was running.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018000a": { "name": "MENROLL_E_DEVICE_ALREADY_ENROLLED", "meaning": "The device is already enrolled.", "detail": "For Intune, Microsoft gives as the cause that a different user has already enrolled the device or joined it to Microsoft Entra ID.", "short": "The device is already enrolled.", "action": "Sign in as the user who enrolled or joined the device, remove the work or school account under Settings > Accounts, then enroll again.", "success": false, "reference": "intuneEnrollmentErrors", "seeAlso": ["mdmRegistrationConstants"] },
+      "0x8018000b": { "name": "MENROLL_E_DEVICE_NOT_ENROLLED", "meaning": "The device is not enrolled.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018000d": { "name": "MENROLL_E_DISCOVERY_SEC_CERT_DATE_INVALID", "meaning": "During discovery, the date of the security certificate was not valid.", "short": "A certificate's date was not valid during discovery.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018000e": { "name": "MENROLL_E_PASSWORD_NEEDED", "meaning": "A password is needed, but was not supplied.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018000f": { "name": "MENROLL_E_WAB_ERROR", "meaning": "An error occurred during WAB enrollment.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180010": { "name": "MENROLL_E_CONNECTIVITY", "meaning": "A network error occurred, such as DNS or a network timeout.", "short": "A network error, such as DNS or a timeout.", "action": "Check DNS and the network path from the device to the enrollment endpoints.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180012": { "name": "MENROLL_E_INVALIDSSLCERT", "meaning": "The SSL certificate was not valid.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180013": { "name": "MENROLL_E_DEVICECAPREACHED", "meaning": "The user has already enrolled too many devices.", "short": "The user has too many devices enrolled.", "action": "Delete or unenroll old devices of this user.", "success": false, "reference": "mdmRegistrationConstants", "seeAlso": ["mdmEnrollmentErrors"] },
+      "0x80180014": { "name": "MENROLL_E_DEVICENOTSUPPORTED", "meaning": "The management server does not support this platform or version.", "detail": "For Intune, Microsoft gives two causes: Windows MDM enrollment is blocked by a device platform restriction, or a device that was set up in Autopilot self-deploying or pre-provisioning mode is set up again while Intune still holds its device record.", "short": "Windows enrollment is blocked, or the device was set up before.", "action": "Check that Windows (MDM) is allowed in the device platform restrictions, and for a device reused in self-deploying or pre-provisioning mode select Unblock device in the Autopilot devices list or delete its Intune device record.", "success": false, "reference": "autopilotFaq", "seeAlso": ["autopilotKnownIssues", "intuneEnrollmentErrors", "mdmRegistrationConstants"] },
+      "0x80180015": { "name": "MENROLL_E_NOTSUPPORTED", "meaning": "Mobile device management is generally not supported for this device.", "short": "MDM is not supported for this device.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180016": { "name": "MENROLL_E_NOTELIGIBLETORENEW", "meaning": "The device tried to renew its MDM certificate, but the server rejected the request.", "short": "The server rejected the certificate renewal.", "action": "Check the date and time of the device; Microsoft notes that enrolling again may resolve it.", "success": false, "reference": "mdmEnrollmentErrors", "seeAlso": ["mdmRegistrationConstants"] },
+      "0x80180017": { "name": "MENROLL_E_INMAINTENANCE", "meaning": "The account is in maintenance.", "action": "Try again later.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180018": { "name": "MENROLL_E_USERLICENSE", "meaning": "The licence of the user is in a bad state, which blocks enrollment.", "detail": "Microsoft's Autopilot page also lists too many enrolled devices for the user as a common cause.", "short": "The user's licence blocks enrollment.", "action": "Check that the user has a valid Intune licence, and how many devices the user has enrolled.", "success": false, "reference": "mdmRegistrationConstants", "seeAlso": ["autopilotFaq"] },
+      "0x80180019": { "name": "MENROLL_E_ENROLLMENTDATAINVALID", "meaning": "The server rejected the enrollment data; the server may not be configured correctly.", "short": "The server rejected the enrollment data.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018001a": { "name": "MENROLL_E_INSECUREREDIRECT", "meaning": "The server requested HTTP rather than HTTPS, which was not accepted.", "short": "The server asked for HTTP instead of HTTPS.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018001b": { "name": "MENROLL_E_PLATFORM_WRONG_STATE", "meaning": "An invalid operation was attempted, such as enrolling the same device twice or unenrolling an unknown device.", "short": "An operation that is not valid, such as enrolling twice.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018001c": { "name": "MENROLL_E_PLATFORM_LICENSE_ERROR", "meaning": "The version of Windows on the device does not support this enrollment type.", "short": "This Windows version does not support the enrollment type.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018001d": { "name": "MENROLL_E_PLATFORM_UNKNOWN_ERROR", "meaning": "An unknown error occurred on the client.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018001e": { "name": "MENROLL_E_PROV_CSP_CERTSTORE", "meaning": "Provisioning failed in the certificate store CSP.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180020": { "name": "MENROLL_E_PROV_CSP_DMCLIENT", "meaning": "Provisioning failed in a DM client CSP.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180021": { "name": "MENROLL_E_PROV_CSP_PFW", "meaning": "Provisioning failed in a Passport for Work CSP.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180022": { "name": "MENROLL_E_PROV_CSP_MISC", "meaning": "Provisioning failed in a CSP that Microsoft's list does not name.", "detail": "For an Autopilot enrollment in Intune, Microsoft gives as the cause that the device runs Windows Home edition.", "short": "Provisioning failed; with Autopilot, Windows Home is the documented cause.", "action": "Check the Windows edition: Microsoft's fix is to update the device to Pro edition or higher.", "success": false, "reference": "intuneEnrollmentErrors", "seeAlso": ["mdmRegistrationConstants"] },
+      "0x80180023": { "name": "MENROLL_E_PROV_UNKNOWN", "meaning": "Provisioning failed, and no specific CSP is indicated.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180024": { "name": "MENROLL_E_PROV_SSLCERTNOTFOUND", "meaning": "The public certificate was not found when it was bound to the private key, or in the provisioning payload.", "short": "The enrollment certificate was not found.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180025": { "name": "MENROLL_E_PROV_CSP_APPMGMT", "meaning": "Provisioning failed in the EnterpriseAppManagement CSP.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180026": { "name": "MENROLL_E_DEVICE_MANAGEMENT_BLOCKED", "meaning": "MDM was blocked, possibly by Group Policy or the SetManagedExternally function.", "detail": "For Intune, Microsoft gives as a cause that automatic MDM enrollment is on while the Intune PC software client is installed on the device.", "short": "MDM enrollment is blocked on the device.", "action": "Look for the Group Policy 'Disable MDM Enrollment' and for the Intune PC software client on the device.", "success": false, "reference": "mdmRegistrationConstants", "seeAlso": ["intuneEnrollmentErrors", "mdmEnrollmentErrors"] },
+      "0x80180027": { "name": "MENROLL_E_CERTPOLICY_PRIVATEKEYCREATION_FAILED", "meaning": "The private key could not be created.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180028": { "name": "MENROLL_E_CERTAUTH_FAILED_TO_FIND_CERT", "meaning": "Certificate authentication was requested, but no certificate to use was found.", "short": "No certificate was found for certificate authentication.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180029": { "name": "MENROLL_E_EMPTY_MESSAGE", "meaning": "The server responded with HTTP 200, but the message was empty.", "short": "The server's answer was empty.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x8018002b": { "meaning": "The user's UPN has an unverified or non-routable domain, such as .local, or the MDM user scope is None.", "detail": "Microsoft documents the code for automatic enrollment by Group Policy (event 76, 'Auto MDM Enroll: Failed').", "short": "The UPN's domain is not verified, or the MDM user scope is None.", "action": "Check that the user's UPN suffix is a verified domain, and that the MDM user scope in Microsoft Entra ID includes the user.", "success": false, "reference": "intuneEnrollmentErrors" },
+      "0x80180030": { "name": "MENROLL_E_USER_CANCELED", "meaning": "The user canceled the operation.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x80180031": { "name": "MENROLL_E_MDM_NOT_CONFIGURED", "meaning": "Mobile Device Management (MDM) is not configured.", "short": "MDM is not configured.", "success": false, "reference": "mdmRegistrationConstants" },
+      "0x800705b4": { "meaning": "A timeout, which Microsoft calls a general error.", "detail": "In Autopilot self-deploying mode a common cause is a device that is not TPM 2.0 capable, such as a virtual machine.", "short": "A timeout; in self-deploying mode often no TPM 2.0.", "action": "For self-deploying mode, check that the device has a physical TPM 2.0: a virtual machine does not work.", "success": false, "reference": "autopilotKnownIssues", "seeAlso": ["intuneEnrollmentErrors"], "flows": ["enrollment", "autopilotEsp", "autopilotDevicePreparation"] },
+      "0x80070774": { "meaning": "The domain controller cannot be found or reached, or the device is in a state that cannot join the domain.", "detail": "Microsoft documents the code for Autopilot with Microsoft Entra hybrid join. The causes it names are a user assigned to the device in a hybrid deployment, a deleted Microsoft Entra device object of the Autopilot device, and an Intune Connector for Active Directory in another domain than the one the devices are configured for.", "short": "The domain controller was not found (hybrid join).", "action": "In a hybrid deployment, unassign the user from the Autopilot device, and check the network path to a domain controller and the domain of the Intune Connector for Active Directory.", "success": false, "reference": "intuneEnrollmentErrors", "seeAlso": ["autopilotFaq"], "flows": ["enrollment", "autopilotEsp", "autopilotDevicePreparation"] },
+      "0x81039001": { "name": "E_AUTOPILOT_CLIENT_TPM_MAX_ATTESTATION_RETRY_EXCEEDED", "meaning": "TPM attestation failed in Autopilot pre-provisioning or self-deploying mode.", "detail": "It fails at the 'Securing your hardware' step. Microsoft describes it as intermittent on some devices.", "short": "TPM attestation failed after its retries.", "action": "Try the provisioning again: Microsoft notes that later attempts might resolve it.", "success": false, "reference": "autopilotKnownIssues" },
+      "0x81039023": { "meaning": "TPM attestation failed on Windows 11 in Autopilot pre-provisioning or self-deploying mode.", "detail": "Microsoft resolved it in the May 2022 cumulative update for Windows 11, version 21H2 (KB5013943).", "short": "TPM attestation failed (fixed by a Windows 11 update).", "action": "Install KB5013943 or a later cumulative update on the device.", "success": false, "reference": "autopilotKnownIssues" },
+      "0x81039024": { "meaning": "TPM attestation failed because known vulnerabilities were detected in the TPM.", "detail": "Microsoft documents the code for Windows 11 in Autopilot pre-provisioning or self-deploying mode.", "short": "The TPM has known vulnerabilities, so attestation failed.", "action": "Update the TPM firmware from the PC manufacturer's website.", "success": false, "reference": "autopilotKnownIssues" },
+      "0xc1036501": { "meaning": "The device cannot do an automatic MDM enrollment because there are multiple MDM configurations in Microsoft Entra ID.", "short": "Several MDM configurations in Microsoft Entra ID.", "action": "Check the MDM configurations in Microsoft Entra ID, under Mobility (MDM and MAM).", "success": false, "reference": "autopilotKnownIssues", "seeAlso": ["intuneEnrollmentErrors"] }
     }
   },
 
   "references": {
+    "mdmCertificateExpired": { "title": "Troubleshooting device actions in Intune: a device that does not check in before the MDM certificate expires cannot check in", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-management/troubleshoot-device-actions#wipe-and-retire-actions", "checked": "2026-12-27" },
+    "intuneEndpoints": { "title": "Network endpoints for Microsoft Intune", "url": "https://learn.microsoft.com/intune/fundamentals/endpoints", "checked": "2026-12-27" },
     "win32Add": { "title": "Add, assign, and monitor a Win32 app in Microsoft Intune", "url": "https://learn.microsoft.com/intune/app-management/deployment/add-win32#step-2-program", "checked": "2026-12-19" },
     "win32Troubleshoot": { "title": "Develop and deliver a working Win32 app through Intune", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/app-management/develop-deliver-working-win32-app-via-intune", "checked": "2026-12-18" },
     "msiErrors": { "title": "MsiExec.exe and InstMsi.exe error messages", "url": "https://learn.microsoft.com/windows/win32/msi/error-codes", "checked": "2026-12-19" },
@@ -161,12 +210,18 @@
     "platformScripts": { "title": "Use PowerShell scripts on Windows devices in Intune", "url": "https://learn.microsoft.com/intune/device-management/tools/run-powershell-scripts-windows", "checked": "2026-12-19" },
     "remediations": { "title": "Remediations", "url": "https://learn.microsoft.com/intune/device-management/tools/deploy-remediations", "checked": "2026-12-19" },
     "appxErrors": { "title": "Troubleshooting packaging, deployment, and query of Windows apps", "url": "https://learn.microsoft.com/windows/win32/appxpkg/troubleshooting#common-error-codes", "checked": "2026-12-19" },
+    "wuCorruption": { "title": "Fix Windows Update corruptions and installation failures", "url": "https://learn.microsoft.com/troubleshoot/windows-server/installing-updates-features-roles/fix-windows-update-errors", "checked": "2026-12-27" },
     "wuErrors": { "title": "Windows Update error codes by component", "url": "https://learn.microsoft.com/windows/deployment/update/windows-update-error-reference", "checked": "2026-12-19" },
     "espTroubleshoot": { "title": "Troubleshooting the Enrollment Status Page", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/understand-troubleshoot-esp", "checked": "2026-12-19" },
     "devicePreparationCsp": { "title": "DevicePreparation CSP", "url": "https://learn.microsoft.com/windows/client-management/mdm/devicepreparation-csp", "checked": "2026-12-19" },
     "devicePreparationKnownIssues": { "title": "Windows Autopilot device preparation known issues", "url": "https://learn.microsoft.com/autopilot/device-preparation/known-issues", "checked": "2026-12-18" },
     "imeOverview": { "title": "Intune Management Extension for Windows", "url": "https://learn.microsoft.com/intune/device-management/tools/management-extension-windows", "checked": "2026-12-19" },
     "mdmDiagnose": { "title": "Diagnose MDM failures in Windows", "url": "https://learn.microsoft.com/windows/client-management/diagnose-mdm-failures-in-windows-10", "checked": "2026-12-18" },
+    "mdmRegistrationConstants": { "title": "MDM registration error values", "url": "https://learn.microsoft.com/windows/win32/mdmreg/mdm-registration-constants", "checked": "2026-12-25" },
+    "mdmEnrollmentErrors": { "title": "Mobile device enrollment: enrollment error messages", "url": "https://learn.microsoft.com/windows/client-management/mobile-device-enrollment#enrollment-error-messages", "checked": "2026-12-25" },
+    "intuneEnrollmentErrors": { "title": "Troubleshooting Windows device enrollment errors in Intune", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors", "checked": "2026-12-25" },
+    "autopilotKnownIssues": { "title": "Windows Autopilot known issues", "url": "https://learn.microsoft.com/autopilot/known-issues", "checked": "2026-12-25" },
+    "autopilotFaq": { "title": "Windows Autopilot troubleshooting FAQ", "url": "https://learn.microsoft.com/autopilot/troubleshooting-faq", "checked": "2026-12-25" },
     "http429": { "title": "429 Too Many Requests: what it means and how to handle it", "url": "https://learn.microsoft.com/microsoft-cloud/dev/dev-proxy/concepts/http-429-too-many-requests", "checked": "2026-12-21" },
     "httpHresults": { "title": "Global HRESULT error codes (0x801901AD: HTTP_E_STATUS_429_TOO_MANY_REQUESTS)", "url": "https://learn.microsoft.com/xbox/playfab/multiplayer/lobby/playfabmultiplayerreference-cpp/pfmultiplayererrors#global-hresult-error-codes", "checked": "2026-12-21", "note": "A list for PlayFab developers. It is the Microsoft page that names this HRESULT; the 0x8019 codes in it hold the HTTP status in their last part, and 0x1AD is 429." },
     "refreshIntervals": { "title": "Policy refresh intervals", "url": "https://learn.microsoft.com/intune/device-configuration/troubleshoot-device-profiles#policy-refresh-intervals", "checked": "2026-12-21" },
@@ -178,14 +233,33 @@
     "network": { "title": "Network configuration", "text": "Check the proxy, DNS, firewall and TLS inspection for the hosts involved. A block there would explain the failure; if they are clear, the network is unlikely to be the cause." },
     "userToken": { "title": "User sign-in and token", "text": "Check that the user the app is assigned to was signed in when the agent asked for the content, and that the agent could get a token for that user (its 'Failed to Get UserToken' lines). If a token was obtained at that time, a missing token is unlikely to be the cause." },
     "deliveryOptimization": { "title": "Delivery Optimization", "text": "Check the download mode, peer and cache use, and throttling. A restriction there would explain a slow or stalled download; normal settings make it unlikely." },
+    "successAfterCause": { "title": "A success after the cause", "text": "Look for one sync, check-in or install that succeeded after the cause began. One success rules this cause out for the failures around it." },
+    "certificateInError": { "title": "What the failure says", "text": "Check whether the failed sync or check-in names a certificate or a secure connection in its error. An error about something else makes the certificate less likely to be the cause." },
+    "serviceSince": { "title": "Since when the service was stopped", "text": "Look in the System event log (Service Control Manager) for when the service stopped or was disabled. If the problems began before that, the service is not their cause." },
+    "endpointTestAgain": { "title": "Run the endpoint test again", "text": "Run the endpoint test again from the same network, as the same account. If it reaches the addresses now and the failures go on, the network is unlikely to be the cause." },
     "doctorDo": { "title": "Further tools", "text": "The DoctorDO PowerShell module diagnoses Delivery Optimization and can confirm or rule out a download problem. It is a third-party tool, not from Microsoft, and is by the same author as this module.", "reference": "doctorDo" }
+  },
+
+  "causeRules": {
+    "note": "Links from a cause found in the device facts to the findings it may explain (owner decision, 27 December 2026; ADR-0010). Every link is by time and never above Possible: no record ties the two. A rule names its cause by the fact finding's category and ID, its effects by finding rule (stepRules: only at those steps) or fact category, and its timing: startsAfterCause (the effect began at or after the cause and not before), presentAtCollection (the cause is one snapshot at collection, and the effect was still there or cannot be told), nearCause (the effect's period overlaps the cause's, widened by windowMinutes). A cause that is Informational or recovered makes no chain. The 24 hours and the 15 minutes are choices, not from a Microsoft page (unconfirmed).",
+    "rules": [
+      {"id":"afterCertificateExpired","cause":{"category":"Certificates","idPattern":"^Certificates\\.IntuneDevice\\.Expired"},"effects":{"rules":["SYNC-001","IME-001","ENR-002","ENR-003"]},"timing":"startsAfterCause","linkWords":"had expired, which may explain why","why":"Microsoft states that a device whose MDM certificate has expired cannot check in to the service. These failures began after the certificate this device uses for Intune expired, and none of them before. No record names the certificate in the failure, so the link is by time and by what Microsoft documents. That the Intune Management Extension presents the same certificate is seen in its logs and is not on a Microsoft page.","furtherChecks":["successAfterCause","certificateInError"],"reference":"mdmCertificateExpired"},
+      {"id":"whileImeServiceStopped","cause":{"category":"Services","idPattern":"^Service\\.(Disabled|NotRunning)\\.IntuneManagementExtension$"},"effects":{"rules":["W32-005","IME-001"]},"timing":"presentAtCollection","linkWords":"was not running, which may explain why","why":"The Intune Management Extension service installs Win32 apps and checks in for them. It was not running when the services were listed during the collection, and these problems were still there at that time. One list of services does not say since when it was stopped, so the link is by time alone.","furtherChecks":["serviceSince","successAfterCause"]},
+      {"id":"whilePushServiceStopped","cause":{"category":"Services","idPattern":"^Service\\.(Disabled|NotRunning)\\.dmwappushservice$"},"effects":{"rules":["SYNC-001"]},"timing":"presentAtCollection","linkWords":"was not running, which may explain why","why":"Microsoft says the dmwappushservice service is required on client devices for Intune management: it starts and orchestrates management sync sessions. It was not running when the services were listed during the collection, and the sync failures were still there at that time. One list of services does not say since when it was stopped, so the link is by time alone.","furtherChecks":["serviceSince","successAfterCause"]},
+      {"id":"whileDeliveryServiceStopped","cause":{"category":"Services","idPattern":"^Service\\.(Disabled|NotRunning)\\.DoSvc$"},"effects":{"rules":["W32-005"],"stepRules":[{"rule":"W32-001","steps":["content","download"]}]},"timing":"presentAtCollection","linkWords":"was not running, which may explain why","why":"Windows devices can download Intune Win32 app content through Delivery Optimization. Its service was not running when the services were listed during the collection, and these download problems were still there at that time. One list of services does not say since when it was stopped, so the link is by time alone.","furtherChecks":["serviceSince","deliveryOptimization"]},
+      {"id":"whileIntuneNotReached","cause":{"category":"Network","idPattern":"^Network\\.NotReached\\.(Intune|All)$"},"effects":{"rules":["SYNC-001","IME-001","ENR-001","ENR-002","ENR-003","W32-005"],"stepRules":[{"rule":"W32-001","steps":["content","download"]}]},"timing":"nearCause","windowMinutes":1440,"linkWords":"could not be reached, which may explain why","why":"The latest endpoint test in the package could not reach Intune's addresses, and these failures were recorded within 24 hours of that test. The test and the failures share no record: the test tries each address once, from its own account, and the network may have been different when the failure happened. So the link is by time alone.","furtherChecks":["network","endpointTestAgain"],"reference":"intuneEndpoints"},
+      {"id":"whileEntraNotReached","cause":{"category":"Network","idPattern":"^Network\\.NotReached\\.Entra$"},"effects":{"rules":["IME-001","ENR-001"],"categories":["Entra"]},"timing":"nearCause","windowMinutes":1440,"linkWords":"could not be reached, which may explain why","why":"The latest endpoint test in the package could not reach the addresses of Microsoft Entra ID, and these sign-in and check-in failures were recorded within 24 hours of that test. The test and the failures share no record, so the link is by time alone.","furtherChecks":["network","endpointTestAgain"],"reference":"intuneEndpoints"},
+      {"id":"whileUpdateNotReached","cause":{"category":"Network","idPattern":"^Network\\.NotReached\\.WindowsUpdate$"},"effects":{"rules":["WU-001"]},"timing":"nearCause","windowMinutes":1440,"linkWords":"could not be reached, which may explain why","why":"The latest endpoint test in the package could not reach the addresses of Windows Update, and these update failures were recorded within 24 hours of that test. The test and the failures share no record, so the link is by time alone.","furtherChecks":["network","endpointTestAgain"],"reference":"intuneEndpoints"},
+      {"id":"whileDeliveryNotReached","cause":{"category":"Network","idPattern":"^Network\\.NotReached\\.DeliveryOptimization$"},"effects":{"rules":["W32-005"],"stepRules":[{"rule":"W32-001","steps":["content","download"]}]},"timing":"nearCause","windowMinutes":1440,"linkWords":"could not be reached, which may explain why","why":"The latest endpoint test in the package could not reach the addresses of Delivery Optimization, and these download problems were recorded within 24 hours of that test. The test and the failures share no record, so the link is by time alone.","furtherChecks":["network","deliveryOptimization","endpointTestAgain"],"reference":"intuneEndpoints"},
+      {"id":"afterSignInFailure","cause":{"category":"Entra","idPattern":"^Entra\\.(DeviceAuthentication|SignIn|Join)\\."},"effects":{"rules":["IME-001","ENR-001"]},"timing":"nearCause","windowMinutes":15,"linkWords":"may explain why","why":"The Intune Management Extension and enrollment ask Microsoft Entra ID for a token. These failures were recorded within 15 minutes of sign-in errors in the Microsoft Entra ID logs. No record ties one to the other, so the link is by time alone.","furtherChecks":["userToken","successAfterCause"]}
+    ]
   },
 
   "timeRules": {
     "nextBatchReport": { "windowMinutes": 15, "why": "Batch reports (w32.report.ok, hs.report.ok) carry no IDs. The first one after the last record of an attempt, within this window, is taken as its report (Possible)." },
     "insideSyncSession": { "why": "A CSP event between a sync 208 and its 209 is linked to that session (Possible)." },
     "userTokenBeforeContent": { "windowMinutes": 5, "why": "A content request for an app assigned to a user session that went without a user token failed with 403 and 0x87D30065 (package C, docs/ISSUE-FLOWS.md sequence 4). The token failure (ime.usertoken.fail) and the content failure share no ID: a token failure in the minutes before (or at) a content failure is shown as a Possible cause, with further checks." },
-    "whileRetryLoop": { "linkWords": "possibly kept the agent busy, so", "why": "Win32 apps still waiting at collection while another app was in a retry loop: the loop is a Possible cause (one processing thread, trap pending-managed-installer)." },
+    "whileRetryLoop": { "linkWords": "possibly kept the agent busy, so", "why": "Win32 apps were still waiting at collection while another app was in a retry loop. The agent processes these apps on one thread, so the loop is a Possible cause." },
     "imeClockCheck": { "roundMinutes": 15, "toleranceMinutes": 2, "why": "The IME agent keeps the time zone it started with (trap ime-zone-switch). Records that carry a true UTC time beside the agent's local time show the difference: device preparation records (UTC start and duration in the message) and a Win32 app's LastUpdatedTimeUtc in the registry against the app's last state record in AppWorkload. A difference that is a multiple of 15 minutes (within 2 minutes) is the zone difference, and the agent's records near it are corrected by it." }
   },
 
@@ -344,21 +418,30 @@
       "references": [ "http429", "tenantStatus", "imeOverview" ]
     },
     {
-      "id": "ENR-001", "version": 1, "flow": "enrollment", "severity": "Critical",
+      "id": "ENR-001", "version": 2, "flow": "enrollment", "severity": "Critical",
       "title": "Enrollment failed at {stepLabel}{codeText}",
       "problem": "Enrollment failed", "problems": "enrollments failed",
-      "whatHappened": "An enrollment attempt failed at '{stepLabel}'{codeText} and no successful enrollment (72) followed it.",
+      "whatHappened": "An enrollment attempt failed at '{stepLabel}'{codeText}{afterText}.{basisText}",
       "whyItMatters": "A device that is not enrolled receives no Intune policy or app.",
       "recommendations": [ "Check network access to the enrollment endpoints and the user's licence and enrollment restrictions." ],
       "references": [ "mdmDiagnose" ]
     },
     {
-      "id": "ENR-002", "version": 1, "flow": "enrollment", "severity": "Low",
+      "id": "ENR-002", "version": 2, "flow": "enrollment", "severity": "Low",
       "title": "Certificate renewal request failed{codeText}",
       "problem": "Certificate renewal request failed", "problems": "certificate renewal requests failed",
-      "whatHappened": "A certificate request with no enrollment after it (a renewal) failed at '{stepLabel}'{codeText}.",
+      "whatHappened": "A certificate request failed at '{stepLabel}'{codeText}, and it was not followed by an enrollment.{basisText}",
       "whyItMatters": "A renewal that keeps failing ends with an expired device certificate, after which check-ins fail.",
       "recommendations": [ "Check network access to the enrollment endpoints around the time of the failure." ],
+      "references": [ "mdmDiagnose" ]
+    },
+    {
+      "id": "ENR-003", "version": 1, "flow": "enrollment", "severity": "Medium",
+      "title": "Enrollment or certificate renewal request failed{codeText}",
+      "problem": "Enrollment or certificate renewal request failed", "problems": "enrollment or certificate renewal requests failed",
+      "whatHappened": "A certificate request failed at '{stepLabel}'{codeText}, and it was not followed by an enrollment.{basisText}",
+      "whyItMatters": "A device that never enrolled receives no Intune policy or app. On an enrolled device, a renewal that keeps failing ends with an expired device certificate, after which check-ins fail.",
+      "recommendations": [ "Check in the Intune admin center whether the device is enrolled.", "Check network access to the enrollment endpoints and the user's licence and enrollment restrictions." ],
       "references": [ "mdmDiagnose" ]
     },
     {
@@ -392,9 +475,27 @@
       "id": "WU-001", "version": 1, "flow": "windowsUpdate", "step": "install", "severity": "Medium",
       "title": "Update {update} failed to install{codeText}",
       "problem": "Update did not install", "problems": "updates did not install",
-      "whatHappened": "Windows Update reported that {update} failed to install{codeText}{countText}.",
+      "whatHappened": "Windows Update reported that {update} failed to install{codeText}{countText}.{earlierText}",
       "whyItMatters": "The device is missing this update until a later install succeeds.",
       "recommendations": [ "Look up the code in the Windows Update error reference." ],
+      "references": [ "wuErrors" ]
+    },
+    {
+      "id": "WU-002", "version": 1, "flow": "windowsUpdate", "step": "install", "severity": "Medium",
+      "title": "Update {update} was recorded as installed, but Windows is still on build {build}",
+      "problem": "Update installed, but did not last", "problems": "updates installed, but did not last",
+      "whatHappened": "Windows Update recorded that {update} installed on {successDay}. Windows has started since then, and its build is {build}, not {expected}.{laterText}",
+      "whyItMatters": "The device does not have the fixes of this update, although Windows Update recorded a success.",
+      "recommendations": [ "Look in C:\\Windows\\Logs\\CBS\\CBS.log, and the older CBS logs beside it, at {successDay} and the restart after it for why Windows does not have this build.", "After the next cumulative update installs and the device restarts, check the build with winver." ],
+      "references": [ "wuCorruption" ]
+    },
+    {
+      "id": "WU-003", "version": 1, "flow": "windowsUpdate", "step": "install", "severity": "Low",
+      "title": "Update {update} failed to install{codeText}",
+      "problem": "Update failed earlier", "problems": "updates failed earlier",
+      "whatHappened": "Windows Update reported that {update} failed to install{codeText}{countText}.",
+      "whyItMatters": "This is an earlier failure, not an open issue.",
+      "recommendations": [ "If this device should have this version, look up the code in the Windows Update error reference." ],
       "references": [ "wuErrors" ]
     }
   ],
@@ -407,7 +508,9 @@
     "Updates": [ "windowsUpdate" ],
     "IME": [ "imeCheckIn", "win32App", "platformScript", "remediation" ],
     "Enrollment": [ "enrollment", "mdmSync" ],
-    "Autopilot": [ "enrollment", "autopilotEsp", "autopilotDevicePreparation", "win32App", "lobApp", "platformScript" ]
+    "Autopilot": [ "enrollment", "autopilotEsp", "autopilotDevicePreparation", "win32App", "lobApp", "platformScript" ],
+    "Agent": [ "imeCheckIn", "win32App", "platformScript", "remediation" ],
+    "Setup": [ "enrollment", "autopilotEsp", "autopilotDevicePreparation", "win32App", "lobApp", "platformScript" ]
   },
   "outcomes": {
     "note": "How an instance's outcome is named from its deciding attempt. 'steps': a completed state on any of them means the flow reached its goal. 'completed': the name of that outcome. 'endedCompleted': the name when a rule ended the flow as completed before those steps (for apps: already present). 'statusSteps': steps that send the current status, whatever it is; their record never proves that an earlier step in progress ended.",
@@ -439,6 +542,8 @@
   "limits": {
     "evidencePerStep": 12,
     "timelineEntries": 400,
-    "attemptsPerInstance": 50
+    "attemptsPerInstance": 50,
+    "updateNotTriedDays": 30,
+    "updateNotTriedNote": "A failed update that Windows has not tried again for this many days, while other updates of its type installed, is an earlier failure (Set-ITUpdateStanding). 30 days is a choice, not from a Microsoft page: longer than the month between two rounds of monthly updates."
   }
 }

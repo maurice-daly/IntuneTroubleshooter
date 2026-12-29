@@ -1,0 +1,255 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "What a Mac package says about FileVault and the protection built into macOS. Read by Get-ITMacSecurityFact. What Intune does with FileVault is Microsoft's (references.filevault, read on 28 December 2026); the compliance settings are Microsoft's (references.compliance, read the same day). What an account and a Mac need for FileVault is Apple's (references.manage and references.payload, read the same day). The words of fdesetup, csrutil, spctl and socketfilterfw were seen on a Mac and are quoted when they are not known. The Mac cannot show that Intune holds the recovery key, so nothing here says that it does.",
+  "payloads": {
+    "fileVault": "com.apple.MCX.FileVault2",
+    "escrow": "com.apple.security.FDERecoveryKeyEscrow",
+    "mcx": "com.apple.MCX",
+    "firewall": "com.apple.security.firewall",
+    "gatekeeper": "com.apple.systempolicy.control"
+  },
+  "policyLabels": {
+    "Enable": "Turn FileVault on",
+    "Defer": "Wait for the user to sign out or in",
+    "ForceEnableInSetupAssistant": "Turn on in Setup Assistant",
+    "DeferForceAtUserLoginMaxBypassAttempts": "Times the user may postpone",
+    "DeferDontAskAtUserLogout": "Do not ask at sign-out",
+    "UseRecoveryKey": "Make a personal recovery key",
+    "ShowRecoveryKey": "Show the recovery key to the user",
+    "RecoveryKeyRotationInMonths": "Change the key every (months)",
+    "Location": "Where the user is told to find the key",
+    "EncryptCertPayloadUUID": "Certificate that encrypts the key for Intune",
+    "dontAllowFDEDisable": "Do not let FileVault be turned off",
+    "EnableFirewall": "Turn the firewall on",
+    "BlockAllIncoming": "Block all incoming connections",
+    "EnableStealthMode": "Stealth mode",
+    "EnableAssessment": "Gatekeeper on",
+    "AllowIdentifiedDevelopers": "Allow apps from identified developers"
+  },
+  "findings": {
+    "off": {
+      "id": "FileVault.Off",
+      "key": "filevault|off",
+      "category": "FileVault",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "title": "A profile asks for FileVault, but the startup disk is not encrypted",
+      "summary": "The profile '{profile}' turns FileVault on, and at collection 'fdesetup status' said: {status} Nothing in the package shows that it is waiting for the user. Until FileVault is on, the data on the disk is not protected when the Mac is lost, and a compliance policy that requires encryption finds the Mac not compliant.",
+      "recommendation": "Check that the enrollment is user approved and that the FileVault profile has 'Defer' enabled, which Microsoft names as required. Then sync the Mac and have the user sign out and in. In the Intune admin center, read the profile's status for this Mac.",
+      "problem": "FileVault is off",
+      "problems": "Macs with FileVault off",
+      "references": [
+        "filevault",
+        "troubleshoot"
+      ]
+    },
+    "waiting": {
+      "id": "FileVault.Waiting",
+      "key": "filevault|waiting",
+      "category": "FileVault",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "FileVault is waiting for the user to turn it on",
+      "summary": "The profile '{profile}' turns FileVault on, and at collection the disk was not encrypted: {status} macOS is set to ask {users} at sign-out or sign-in. Until the user accepts, the disk is not encrypted. In Intune this can show as error -2016341107 (0x87d1138d): the user has not accepted the FileVault prompt.",
+      "recommendation": "Have the user sign out and in, and accept the prompt to turn on FileVault. To take the choice away, set how many times the user may postpone, or turn FileVault on in Setup Assistant (macOS 14 or later).",
+      "problem": "FileVault is waiting for the user",
+      "problems": "Macs where FileVault waits for the user",
+      "references": [
+        "errors",
+        "setupAssistant"
+      ]
+    },
+    "notApproved": {
+      "id": "FileVault.EnrollmentNotApproved",
+      "key": "filevault|notApproved",
+      "category": "FileVault",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "FileVault is off, and the enrollment is not user approved, which macOS requires for it",
+      "summary": "The profile '{profile}' turns FileVault on, and at collection 'fdesetup status' said: {status} The Mac is enrolled, but 'profiles status' does not say that the enrollment is user approved. Since macOS 10.15 a profile can turn FileVault on only when it is.",
+      "recommendation": "Have the user approve the management profile in System Settings > General > Device Management. Then sync the Mac, have the user sign out and in, and collect again.",
+      "problem": "FileVault is off because the enrollment is not user approved",
+      "problems": "Macs with FileVault off and an enrollment that is not user approved",
+      "references": [
+        "troubleshoot",
+        "payload"
+      ]
+    },
+    "noToken": {
+      "id": "FileVault.NoSecureToken",
+      "key": "filevault|noToken",
+      "category": "FileVault",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "FileVault is off, and {users} cannot turn it on without a secure token",
+      "summary": "The profile '{profile}' turns FileVault on, and at collection 'fdesetup status' said: {status} The account that would turn it on is {users}. {whose} a secure token, and Apple requires one for turning FileVault on, so asking the user again does not help. {able}",
+      "recommendation": "Give the account a secure token. When the bootstrap token is saved with Intune, have the user sign out and in at the sign-in window: macOS then tries to give the account one. Otherwise have an administrator who has a secure token run 'sysadminctl interactive -secureTokenOn <account> -password -' at the Mac. Then have the user sign out and in, and collect again.",
+      "problem": "The user has no secure token to turn FileVault on",
+      "problems": "Macs whose user has no secure token to turn FileVault on",
+      "references": [
+        "manage",
+        "tokens"
+      ]
+    },
+    "notInSetup": {
+      "id": "FileVault.NotInSetupAssistant",
+      "key": "filevault|notInSetup",
+      "category": "FileVault",
+      "severity": "Medium",
+      "confidence": "High confidence",
+      "title": "FileVault could not be turned on in Setup Assistant, although a profile asks for it",
+      "summary": "The profile '{profile}' asks Setup Assistant to turn FileVault on, and at collection FileVault was off. That could not work on this Mac: {reasons}. Other Macs with this profile can have the same problem.",
+      "recommendation": "In the settings catalog policy, set 'Defer' to Enabled beside 'Force Enable in Setup Assistant', and use 'Await final configuration' in the enrollment profile. Setup Assistant can do this on macOS 14 or later. A Mac that is already set up does not go through it again: there the user turns FileVault on at sign-out or sign-in.",
+      "problem": "FileVault could not be turned on in Setup Assistant",
+      "problems": "Macs where Setup Assistant could not turn FileVault on",
+      "references": [
+        "setupAssistant",
+        "payload"
+      ]
+    },
+    "noEscrow": {
+      "id": "FileVault.KeyMayNotBeInIntune",
+      "key": "filevault|noEscrow",
+      "category": "FileVault",
+      "severity": "Low",
+      "confidence": "Possible",
+      "title": "FileVault is on, but no profile sets up saving the recovery key to Intune",
+      "summary": "At collection FileVault was on and this Mac was enrolled in Intune, and no installed profile sets up the escrow of the recovery key (payload com.apple.security.FDERecoveryKeyEscrow). A disk that the user encrypted has a key that only the user knows, unless it was uploaded since. The Mac cannot show whether Intune holds a key: only Intune's encryption report can.",
+      "recommendation": "Look the Mac up in Intune's encryption report. If it has no key, assign a FileVault policy and have the user store the key on the Company Portal website, or make a new one, as Microsoft describes for assuming management.",
+      "problem": "The recovery key may not be in Intune",
+      "problems": "Macs whose recovery key may not be in Intune",
+      "references": [
+        "assume",
+        "filevault"
+      ]
+    },
+    "noKey": {
+      "id": "FileVault.NoPersonalKey",
+      "key": "filevault|noKey",
+      "category": "FileVault",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "FileVault is on without a personal recovery key",
+      "summary": "At collection FileVault was on and 'fdesetup haspersonalrecoverykey' answered false, so the Mac has no personal recovery key. Intune saves the personal key, so there is none to save, and a user who forgets the password cannot be helped with a key from Intune.",
+      "recommendation": "With a FileVault policy assigned, have a user who can unlock the disk make a new personal key (Microsoft's method 2 for assuming management), then sync the Mac and check Intune's encryption report.",
+      "problem": "No personal recovery key",
+      "problems": "Macs without a personal recovery key",
+      "references": [
+        "assume"
+      ]
+    },
+    "bootstrap": {
+      "id": "FileVault.BootstrapTokenNotEscrowed",
+      "key": "filevault|bootstrap",
+      "category": "FileVault",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "The bootstrap token of this Mac is not saved with Intune",
+      "summary": "At collection 'profiles status -type bootstraptoken' said the management service supports the bootstrap token and the Mac has not escrowed one. Apple uses the token to give new accounts a secure token and, on a Mac with Apple silicon, to authorise software updates that management asks for.",
+      "recommendation": "Have a user who is an administrator with a secure token sign in at the Mac: macOS then makes the token and sends it. Collect again to see whether it is escrowed.",
+      "problem": "Bootstrap token not escrowed",
+      "problems": "Macs whose bootstrap token is not escrowed",
+      "references": [
+        "tokens"
+      ]
+    },
+    "sipOff": {
+      "id": "Protection.SipOff",
+      "key": "protection|sip",
+      "category": "Protection",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "System Integrity Protection is off",
+      "summary": "At collection 'csrutil status' said: {status} A compliance policy that requires System Integrity Protection finds this Mac not compliant, and macOS protects its own files and processes less.",
+      "recommendation": "Turn System Integrity Protection on again: start the Mac in macOS Recovery, open Terminal and run 'csrutil enable', then restart.",
+      "problem": "System Integrity Protection is off",
+      "problems": "Macs with System Integrity Protection off",
+      "references": [
+        "compliance",
+        "sip"
+      ]
+    },
+    "gatekeeperOff": {
+      "id": "Protection.GatekeeperOff",
+      "key": "protection|gatekeeper",
+      "category": "Protection",
+      "severity": "Low",
+      "confidence": "Confirmed",
+      "title": "Gatekeeper is off",
+      "summary": "At collection 'spctl --status' said: {status} macOS then opens apps without checking who signed them. A compliance policy that limits where apps may come from can find this Mac not compliant.",
+      "recommendation": "Turn Gatekeeper on again in System Settings > Privacy & Security, or with a profile that sets it.",
+      "problem": "Gatekeeper is off",
+      "problems": "Macs with Gatekeeper off",
+      "references": [
+        "compliance",
+        "gatekeeper"
+      ]
+    },
+    "firewallOff": {
+      "id": "Protection.FirewallOff",
+      "key": "protection|firewall",
+      "category": "Protection",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "A profile turns the firewall on, but the firewall is off",
+      "summary": "The profile '{profile}' turns the firewall on, and at collection the firewall said: {status} So the setting is installed and has not taken effect.",
+      "recommendation": "Sync the Mac and restart it, then collect again. If the firewall stays off, look for another profile or tool that manages the firewall.",
+      "problem": "The firewall is off against the policy",
+      "problems": "Macs with the firewall off against the policy",
+      "references": [
+        "compliance"
+      ]
+    }
+  },
+  "references": {
+    "filevault": {
+      "title": "Encrypt macOS devices with FileVault using Intune",
+      "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-filevault-macos"
+    },
+    "troubleshoot": {
+      "title": "Troubleshooting FileVault deployment",
+      "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-filevault-macos#troubleshooting-filevault-deployment"
+    },
+    "errors": {
+      "title": "FileVault error code reference (0x87d1138d)",
+      "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-filevault-macos#error-code-reference"
+    },
+    "setupAssistant": {
+      "title": "FileVault: Setup Assistant enforcement (macOS 14+)",
+      "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-filevault-macos#setup-assistant-enforcement-macos-14"
+    },
+    "assume": {
+      "title": "Assume management of existing FileVault encryption",
+      "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-filevault-macos#assume-management-of-existing-filevault-encryption"
+    },
+    "escrow": {
+      "title": "FileVault key escrow and management",
+      "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-filevault-macos#filevault-key-escrow-and-management"
+    },
+    "compliance": {
+      "title": "Device compliance settings for macOS in Intune",
+      "url": "https://learn.microsoft.com/intune/device-security/compliance/ref-macos-settings"
+    },
+    "tokens": {
+      "title": "Use secure token, bootstrap token, and volume ownership in deployments (Apple)",
+      "url": "https://support.apple.com/guide/deployment/use-secure-and-bootstrap-tokens-dep24dbdcf9e/web"
+    },
+    "manage": {
+      "title": "Manage FileVault with device management (Apple)",
+      "url": "https://support.apple.com/guide/deployment/manage-filevault-with-device-management-dep0a2cb7686/web"
+    },
+    "payload": {
+      "title": "The FileVault payload: what each setting requires (Apple)",
+      "url": "https://raw.githubusercontent.com/apple/device-management/release/mdm/profiles/com.apple.MCX.FileVault2.yaml"
+    },
+    "sip": {
+      "title": "About System Integrity Protection on your Mac (Apple)",
+      "url": "https://support.apple.com/HT204899"
+    },
+    "gatekeeper": {
+      "title": "Gatekeeper on macOS (Apple)",
+      "url": "https://support.apple.com/HT202491"
+    }
+  }
+}

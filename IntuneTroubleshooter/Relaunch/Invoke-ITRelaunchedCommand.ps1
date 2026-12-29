@@ -74,6 +74,7 @@ try {
             $color = ''
             if ($_.MessageData -is [System.Management.Automation.HostInformationMessage] -and $null -ne $_.MessageData.ForegroundColor) {
                 $plain = $null
+                # Expected without a console (this process has no window): the host then has no colour of its own to compare with.
                 try { $plain = $Host.UI.RawUI.ForegroundColor } catch { $plain = $null }
                 if ($_.MessageData.ForegroundColor -ne $plain) { $color = [string]$_.MessageData.ForegroundColor }
             }

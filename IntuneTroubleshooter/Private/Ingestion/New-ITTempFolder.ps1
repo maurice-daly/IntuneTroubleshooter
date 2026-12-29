@@ -5,7 +5,9 @@ function New-ITTempFolder {
     .DESCRIPTION
         The folder is named IntuneTroubleshooter-<guid> under -Root (the user's temporary folder by default). Its access
         list is replaced with full control for the current user only, without inheritance, so other users of the computer
-        cannot read extracted package content even when the temporary folder is shared.
+        cannot read extracted package content even when the temporary folder is shared. On macOS and Linux, which
+        have no such access lists, the folder's mode is set to its owner only (700), which needs PowerShell 7.3 or
+        later.
 
         A file named session.lock stays open without sharing while the folder is in use. Folders left behind by a process
         that was killed have no open lock; they are removed the next time a folder is created, once they are older than
@@ -24,13 +26,21 @@ function New-ITTempFolder {
     $lock = $null
     $prepared = $false
     try {
-        $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-        $acl = New-Object System.Security.AccessControl.DirectorySecurity
-        $acl.SetAccessRuleProtection($true, $false)
-        $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
-        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($user, 'FullControl', $inherit, 'None', 'Allow')
-        $acl.AddAccessRule($rule)
-        Set-Acl -LiteralPath $path -AclObject $acl -ErrorAction Stop
+        if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) {
+            # macOS and Linux have no Windows access lists: the folder's mode is set to its owner only (700).
+            $ownerOnly = [System.IO.UnixFileMode]'UserRead, UserWrite, UserExecute'
+            [System.IO.File]::SetUnixFileMode($path, $ownerOnly)
+            if ([System.IO.File]::GetUnixFileMode($path) -ne $ownerOnly) { throw 'its mode could not be set to the owner only.' }
+        }
+        else {
+            $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+            $acl = New-Object System.Security.AccessControl.DirectorySecurity
+            $acl.SetAccessRuleProtection($true, $false)
+            $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+            $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($user, 'FullControl', $inherit, 'None', 'Allow')
+            $acl.AddAccessRule($rule)
+            Set-Acl -LiteralPath $path -AclObject $acl -ErrorAction Stop
+        }
         $lock = New-Object System.IO.FileStream((Join-Path $path 'session.lock'), [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
         $prepared = $true
     }

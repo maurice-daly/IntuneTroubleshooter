@@ -9,7 +9,7 @@
 
 Intune Troubleshooter reads a Microsoft Intune diagnostic package and tells you what went wrong on the device, where it
 stopped, and what to do next. It goes through the logs, event logs and registry exports for you, and writes one HTML
-report that you can search, filter and print.
+report that you can search, filter and print. It works for Windows and, as a preview, for macOS.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/report-overview-dark.png">
@@ -21,7 +21,7 @@ report that you can search, filter and print.
 ## What it does
 
 - **Finds the step that failed.** It follows each app, script, remediation, policy setting, update, enrollment and Autopilot
-  setup through its steps, and marks where it stopped.
+  setup through its steps, and marks where it stopped. On a Mac it follows apps, shell scripts, updates, enrollment and setup.
 - **Shows the evidence.** Every finding has a severity, a confidence, the log entries behind it, likely causes, and next
   steps with links to Microsoft's documentation.
 - **Says what it cannot tell.** A step the logs do not cover is shown as "No evidence", not guessed.
@@ -29,14 +29,17 @@ report that you can search, filter and print.
 
 ## Install
 
-You need Windows, with PowerShell 7 or Windows PowerShell 5.1.
+| To | You need |
+|---|---|
+| Use it on Windows | PowerShell 7 or Windows PowerShell 5.1 |
+| Collect on a Mac (preview) | macOS 15 or later, [PowerShell 7.3 or later](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-macos) and an administrator account |
 
 ```powershell
 Install-Module IntuneTroubleshooter -Scope CurrentUser
 ```
 
-If you're asked to install the NuGet provider or to trust the PowerShell Gallery, answer **Y**. PowerShell 7 is also used
-for the analysis when it is installed, whichever PowerShell you start from.
+If you're asked to install the NuGet provider or to trust the PowerShell Gallery, answer **Y**. On Windows, PowerShell 7 is
+also used for the analysis when it is installed, whichever PowerShell you start from.
 
 <details>
 <summary><b>Windows PowerShell 5.1: allow scripts once</b></summary>
@@ -53,7 +56,7 @@ If Group Policy sets the policy, ask whoever manages it rather than working arou
 
 ## Quick start
 
-### You are at the device
+### You are at the Windows device
 
 Getting started takes three commands. Open PowerShell as administrator and run:
 
@@ -89,8 +92,50 @@ five minutes for the IME to log the app list again, so the report shows app name
    Invoke-IntuneTroubleshooter -Path C:\Diagnostics\DeviceLogs.zip -ReportPath C:\Diagnostics\report.html
    ```
 
-A full analysis took 12 to 41 seconds in our tests, with packages of 10 to 55 MB. Collecting on the device adds 8 to 30
-seconds. Each command shows its own estimate before it starts.
+A full analysis of a Windows package took 12 to 41 seconds in our tests, with packages of 10 to 55 MB. Collecting on the
+device adds 8 to 30 seconds. On Windows, each command shows its own estimate before it starts.
+
+### You are at the Mac (preview)
+
+> [!NOTE]
+> Support for macOS is a preview: the part that collects on a Mac is new and has run on few Macs. If something looks wrong,
+> tell us in [Issues](https://github.com/maurice-daly/IntuneTroubleshooter/issues).
+
+Open Terminal, start PowerShell with `pwsh`, and run:
+
+```powershell
+Install-Module IntuneTroubleshooter -Scope CurrentUser
+Import-Module IntuneTroubleshooter
+New-IntuneDiagnosticPackage
+```
+
+Run it as yourself, from an administrator account. It asks for your password (`sudo`), because some logs and profiles can
+only be read as root. It only reads: it changes no setting and installs nothing. The report opens when it is finished, and
+stays in `~/Library/Application Support/IntuneTroubleshooter/Reports`.
+
+The collector leaves its ZIP at `/Library/Logs/IntuneTroubleshooter/MacDiagnostics.zip`, which only root and the Mac's
+administrators can read. The next run replaces it.
+
+### You need the logs of another Mac
+
+Intune's *Collect diagnostics* does not cover macOS. Let Intune run the module's collector as a shell script instead:
+
+1. Find the script, `Start-IntuneTroubleshooterMacCollector.sh`, in the module's `Collector` folder:
+
+   ```powershell
+   Invoke-Item (Join-Path (Get-Module IntuneTroubleshooter -ListAvailable)[0].ModuleBase Collector)
+   ```
+
+2. In the Intune admin center, add it as a
+   [shell script for macOS](https://learn.microsoft.com/intune/device-management/tools/run-shell-scripts-macos), with **Run
+   script as signed-in user** set to **No**, and assign it to a group that holds the Mac.
+3. When its status is **Success**, select the Mac under the script's device status, choose **Collect logs** and enter
+   `/Library/Logs/IntuneTroubleshooter/MacDiagnostics.zip`.
+4. Download the logs, and analyse the ZIP on Windows or on a Mac:
+
+   ```powershell
+   Invoke-IntuneTroubleshooter -Path ./MacDiagnostics.zip -ReportPath ./report.html
+   ```
 
 ## Commands
 
@@ -107,7 +152,8 @@ seconds. Each command shows its own estimate before it starts.
 
 ### New-IntuneDiagnosticPackage
 
-Every switch is optional.
+Every switch is optional. On a Mac, the switches under *Collecting more* stop the command, because they collect from Windows
+only.
 
 **The report**
 
@@ -115,6 +161,7 @@ Every switch is optional.
 |---|---|
 | `-Mode` | Reports on one or more areas only. Everything is still collected. See [Modes](#modes). |
 | `-NoOpen` | Does not open the report when it is finished. |
+| `-Redact` | Writes a redacted report, to share: see [Your data](#your-data). A package that is kept is not redacted. |
 | `-NoReport` | Collects only: no analysis and no report. Add `-Zip` or `-KeepFolder` to keep what was collected. |
 
 **Keeping the package** (by default it is deleted after the analysis)
@@ -123,9 +170,9 @@ Every switch is optional.
 |---|---|
 | `-Zip` | Keeps the package as a ZIP. |
 | `-KeepFolder` | Keeps the package as a folder. |
-| `-OutputPath` | Where to keep it: an existing local folder. On its own it keeps a ZIP there. Default: `%LOCALAPPDATA%\IntuneTroubleshooter\Packages`. |
+| `-OutputPath` | Where to keep it: an existing local folder. On its own it keeps a ZIP there. Default: `%LOCALAPPDATA%\IntuneTroubleshooter\Packages`, on a Mac `~/Library/Application Support/IntuneTroubleshooter/Packages`. |
 
-**Collecting more** (off by default)
+**Collecting more** (Windows only, off by default)
 
 | Switch&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it adds | Time or effect |
 |---|---|---|
@@ -143,12 +190,19 @@ The analysis does not need the last four. They are there to match Intune's own c
 > UEFI, and Windows then removes its oldest Autopilot trace. The module does not undo this. The command lists the changes and asks
 > before it collects anything.
 
+**On a Mac only**
+
+| Switch&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it does |
+|---|---|
+| `-AppleLogHours` | Also collects this many hours (1 to 168) of Apple's own log for device management and single sign-on. |
+| `-MacLapsAccount` | The name of the administrator account that Intune creates on the Mac ([macOS LAPS](https://learn.microsoft.com/intune/device-security/laps/setup-macos)), so the report can show it as expected. `{{serialNumber}}` is filled in. |
+
 **Network, safety and PowerShell**
 
 | Switch&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it does |
 |---|---|
-| `-SkipEndpointTest` | Does not test the Microsoft endpoints that Intune and Autopilot need. |
-| `-SkipAppNameRefresh` | Does not restart the Intune Management Extension to get the app names. By default, when its logs no longer hold the app list, an elevated run restarts it and waits up to five minutes for the list, so the report shows app names instead of IDs. The check-in that follows can install or retry a required app, as after a restart of Windows. |
+| `-SkipEndpointTest` | Does not test the Microsoft endpoints that Intune and Autopilot need, and on a Mac Apple's too. |
+| `-SkipAppNameRefresh` | Windows only. Does not restart the Intune Management Extension to get the app names. By default, when its logs no longer hold the app list, an elevated run restarts it and waits up to five minutes for the list, so the report shows app names instead of IDs. The check-in that follows can install or retry a required app, as after a restart of Windows. |
 | `-NoVersionCheck` | Does not ask the PowerShell Gallery for a newer version of the module. |
 | `-WhatIf` | Shows what would be collected, and runs nothing. |
 | `-Force` | Answers yes to the question of `-IncludeAutopilot` and `-IncludeTpm`. Needed where nobody can answer, such as a scheduled task. `-Confirm:$false` does the same. |
@@ -158,12 +212,14 @@ The analysis does not need the last four. They are there to match Intune's own c
 
 | Switch&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it does |
 |---|---|
-| `-Path` | **Required.** The ZIP from Intune, the folder it was extracted to, or a package you kept with `New-IntuneDiagnosticPackage`. |
+| `-Path` | **Required.** The ZIP from Intune, the folder it was extracted to, a package you kept with `New-IntuneDiagnosticPackage`, or the `MacDiagnostics.zip` of a Mac. |
 | `-Mode` | Analyses one or more areas only. See [Modes](#modes). |
+| `-MacLapsAccount` | For a package from a Mac: the name of the administrator account that Intune creates. |
 | `-ReportPath` | Writes the HTML report to this file and opens it. |
-| `-PdfPath` | Prints a shorter report to this PDF file. Needs Microsoft Edge or Google Chrome. |
+| `-PdfPath` | Prints a shorter report to this PDF file. Needs Windows, with Microsoft Edge or Google Chrome. |
 | `-JsonPath` | Saves the result as JSON, to compare runs or write the report later. |
 | `-NoOpen` | Does not open the report when it is finished. |
+| `-Redact` | Writes redacted files, to share: see [Your data](#your-data). The result on the screen is not redacted. |
 | `-Force` | Replaces the report, PDF and JSON files if they exist. Without it, an existing file is never replaced. |
 | `-NoVersionCheck` | Does not ask the PowerShell Gallery for a newer version of the module. |
 | `-NoRelaunch` | Stays in Windows PowerShell 5.1, also when PowerShell 7 is installed. |
@@ -175,7 +231,8 @@ The analysis does not need the last four. They are there to match Intune's own c
 | `-Path` | **Required.** The HTML file to write. |
 | `-JsonPath` | The result to read, saved earlier with `Invoke-IntuneTroubleshooter -JsonPath`. |
 | `-InputObject` | The result itself, usually from the pipeline. Use this or `-JsonPath`. |
-| `-PdfPath` | Also prints a shorter report to this PDF file. |
+| `-PdfPath` | Also prints a shorter report to this PDF file. Needs Windows, with Microsoft Edge or Google Chrome. |
+| `-Redact` | Writes a redacted report, to share: see [Your data](#your-data). |
 | `-Force` | Replaces the files if they exist. |
 | `-NoVersionCheck` | Does not ask the PowerShell Gallery for a newer version of the module. |
 
@@ -190,20 +247,23 @@ The analysis does not need the last four. They are there to match Intune's own c
 `-Mode` takes one name or several, separated by commas, and Tab completes them. A limited report leaves out the pages it
 does not need, and says so.
 
-| Mode | What it follows |
-|---|---|
-| `All` | Everything below. This is the default. |
-| `Applications` | Win32, Microsoft Store and line-of-business (MSI) apps |
-| `Scripts` | Platform scripts and remediations |
-| `Policies` | Policy settings and compliance readings |
-| `Updates` | Windows Update and Store app updates |
-| `IME` | The Intune Management Extension: its check-in, Win32 apps, scripts and remediations |
-| `Enrollment` | Enrollment and MDM sync |
-| `Autopilot` | Enrollment, the Enrollment Status Page and device preparation, with the apps and scripts of the setup |
+| Mode | What it follows on Windows | What it follows on a Mac |
+|---|---|---|
+| `All` | Everything below. This is the default. | Everything below. This is the default. |
+| `Applications` | Win32, Microsoft Store and line-of-business (MSI) apps | The apps the Intune agent installs (DMG and PKG) |
+| `Scripts` | Platform scripts and remediations | Shell scripts |
+| `Policies` | Policy settings and compliance readings | Settings in the installed profiles, compliance, FileVault and the protection of macOS |
+| `Updates` | Windows Update and Store app updates | Updates of macOS and of Microsoft apps |
+| `Agent` | The Intune Management Extension: its check-in, Win32 apps, scripts and remediations | The Intune agent: its check-in, apps and shell scripts |
+| `Enrollment` | Enrollment and MDM sync | Enrollment and setup, and the check-ins with the MDM server |
+| `Setup` | Enrollment, the Enrollment Status Page and device preparation, with the apps and scripts of the setup | Enrollment and setup, with the apps and shell scripts |
+
+`IME` is another name for `Agent`, and `Autopilot` for `Setup`. Both work for a Mac too; its report then says `Agent` or
+`Setup`.
 
 ## Examples
 
-Run the first two in PowerShell as administrator.
+Run the first two in PowerShell as administrator, on Windows.
 
 ```powershell
 # At the device: every item of Intune's Collect diagnostics, the slow ones too, but not its Autopilot and TPM areas
@@ -222,6 +282,9 @@ New-IntuneDiagnosticPackage -Zip -OutputPath D:\Cases
 
 # At the device: an Autopilot problem, with Intune's Autopilot files
 New-IntuneDiagnosticPackage -Mode Autopilot, Enrollment -IncludeAutopilot
+
+# At a Mac: also a day of Apple's own log, and the name of the administrator account Intune creates
+New-IntuneDiagnosticPackage -AppleLogHours 24 -MacLapsAccount '{{serialNumber}}-admin'
 
 # A package from Intune, in the current folder: HTML report and PDF
 Invoke-IntuneTroubleshooter -Path .\DeviceLogs.zip -ReportPath .\report.html -PdfPath .\report.pdf
@@ -250,9 +313,11 @@ The report is one HTML file. It loads nothing from the internet, so it also open
 | Timeline | What happened on the device, in order |
 | Apps and scripts | Each deployment, its outcome and the step it reached |
 | Settings | The settings applied from Intune, and the ones that failed |
-| Updates | Windows and Store app updates |
+| Identity | How the device is joined and enrolled, its certificates, and who is a local administrator. On a Mac also its setup and Platform SSO |
+| Security | BitLocker, or on a Mac FileVault and the protection of macOS |
+| Updates | Windows and Store app updates, or updates of macOS and of Microsoft apps |
 | Network | Adapters, and the result of the endpoint test |
-| Delivery Optimization | Its configuration, and where downloads came from |
+| Delivery Optimization | Its configuration, and where downloads came from. Windows only |
 | Coverage and limits | What was read, and what could not be |
 | Useful links | Microsoft's documentation, and tools for the next step |
 
@@ -264,14 +329,32 @@ uses the network:
 | When | What is sent | How to turn it off&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; |
 |---|---|---|
 | A report is written | One request to the PowerShell Gallery for the newest version, with the module name only | `-NoVersionCheck` |
-| You collect on a device | A test of the Microsoft endpoints that Intune and Autopilot need, without device or user data | `-SkipEndpointTest` |
-| You collect on a device | Two Windows tools that Intune also runs use the network themselves: `dsregcmd /status` contacts Microsoft Entra ID, and `MdmDiagnosticsTool` looks up the name of the MDM server | Cannot be turned off |
+| You collect on a device | A test of the Microsoft endpoints that Intune and Autopilot need, and on a Mac Apple's too, without device or user data | `-SkipEndpointTest` |
+| You collect on Windows | Two Windows tools that Intune also runs use the network themselves: `dsregcmd /status` contacts Microsoft Entra ID, and `MdmDiagnosticsTool` looks up the name of the MDM server | Cannot be turned off |
 | A PDF is printed | Nothing from the report. Microsoft Edge may try background traffic of its own. | Do not ask for a PDF |
 
 > [!WARNING]
-> Reports, saved results and packages are not redacted. They hold device names, user names, IDs and log lines, and with
-> Autopilot files also the hardware hash. Share them only with people who may see that, and never attach them to a public
-> issue.
+> Without `-Redact`, reports and saved results hold device names, user names, IDs and log lines, and with Autopilot files
+> also the hardware hash. Packages are never redacted. Share them only with people who may see that, and never attach
+> them to a public issue.
+
+### Sharing a report: `-Redact`
+
+```powershell
+Invoke-IntuneTroubleshooter -Path C:\Diagnostics\DeviceLogs.zip -ReportPath C:\Diagnostics\to-share.html -Redact
+```
+
+The report, the PDF and the JSON file then hold tokens such as `DEVICE-0001` and `user0001` in place of what names a person, a
+device or your organisation. One value has the same token everywhere, so the report can still be followed.
+
+| | |
+|---|---|
+| Replaced | User names, display names and mail addresses, device names, serial numbers, SIDs, the IDs of the tenant, the device and accounts, IP and MAC addresses, Wi-Fi names, your organisation's name in the fields and settings that hold it, its domains and servers, its support contacts and sign-in messages, user names in paths, the names of files a policy or the antivirus blocked, passwords, keys and tokens |
+| Taken out | The Autopilot hardware hash and the Windows product ID |
+| **Still shown** | The names and Intune IDs of apps, scripts, policies and profiles, product names, the names of firewall rules, and the values of other settings. They can hold the name of your organisation or of a person. |
+
+If a value that should be gone is still found after redacting, no file is written. But redaction works with known places and
+known forms, so something in free text can be missed. **Read the file before you share it.**
 
 ## Feedback
 

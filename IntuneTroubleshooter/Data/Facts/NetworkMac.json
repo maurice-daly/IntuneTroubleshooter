@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "description": "How the endpoint test results of a Mac are summarised per service for the Network reachability section (docs/MACOS-REPORT-PARITY.md, Network). Service names are those of the endpoint list in IntuneTroubleshooter/Collector/Start-IntuneTroubleshooterMacCollector.sh (list dated 2026-12-28); service is open text, so a name not here is shown as 'Unrecognised service: <name>', never mapped to a known one. The steps and the list of certificate issuers are those of Network.json, read with this file. That list does not cover Apple: for Apple's hosts, issuers.own says which organisation issues their certificates.",
+  "services": [
+    { "name": "Entra", "zone": "Microsoft Entra ID" },
+    { "name": "Intune", "zone": "Intune" },
+    { "name": "Microsoft", "zone": "Microsoft feature settings" },
+    { "name": "AppleEnrollment", "zone": "Apple device enrollment" },
+    { "name": "AppleSetup", "zone": "Apple device setup" },
+    { "name": "AppleUpdate", "zone": "Apple software update" },
+    { "name": "AppleApps", "zone": "Apple app services" },
+    { "name": "AppleCertificates", "zone": "Apple certificate checks" },
+    { "name": "ApplePush", "zone": "Apple push notifications" },
+    { "name": "Time", "zone": "Time" }
+  ],
+  "issuers": {
+    "own": [
+      {
+        "organisation": "Apple Inc.",
+        "basis": "Observed: each of the 45 Apple hosts of the endpoint list and its candidates that were asked on 28 December 2026 had a certificate issued by Apple Inc. Apple documents no such list. An issuer on Microsoft's list counts as known here too.",
+        "hosts": [
+          "(?i)(^|\\.)apple\\.com$",
+          "(?i)(^|\\.)cdn-apple\\.com$",
+          "(?i)(^|\\.)networking\\.apple$",
+          "(?i)(^|\\.)apple-cloudkit\\.com$",
+          "(?i)(^|\\.)icloud\\.com$",
+          "(?i)(^|\\.)mzstatic\\.com$"
+        ]
+      }
+    ]
+  },
+  "findings": {
+    "note": "As in Network.json: a finding from the latest endpoint test in the package only, for a service of 'services' of which the test reached no address at all, or one finding when it reached no address of any service. A service that was partly reached is not a finding: the Intune addresses for apps and scripts are one for each of three regions, and a Mac needs only its own. The texts take {zone}, {failed}, {steps} and {when}.",
+    "services": [ "Entra", "Intune", "AppleEnrollment", "ApplePush", "AppleUpdate" ],
+    "severity": { "Entra": "High", "Intune": "High", "default": "Medium" },
+    "confidence": "Confirmed",
+    "notReached": {
+      "title": "The endpoint test could not reach {zone}",
+      "summary": "The endpoint test{when} reached none of the {failed} addresses of {zone} it tried ({steps}). The test tries each address once, as root.",
+      "problem": "could not be reached by the endpoint test",
+      "problems": "could not be reached by the endpoint test"
+    },
+    "noneReached": {
+      "zone": "any Microsoft or Apple service",
+      "title": "The endpoint test reached no Microsoft or Apple address at all",
+      "summary": "The endpoint test{when} reached none of the {failed} addresses it tried ({steps}). The test tries each address once, as root.",
+      "problem": "No Microsoft or Apple address could be reached by the endpoint test",
+      "problems": "No Microsoft or Apple address could be reached by the endpoint test"
+    },
+    "recommendation": "Check that the network, the proxy and the firewall of this Mac let it reach the addresses Microsoft lists for Intune and Apple lists for device management, then run the collector again.",
+    "staleHours": 24,
+    "references": [ "endpoints", "appleEndpoints" ],
+    "addresses": {
+      "note": "Findings about named addresses, whatever their service, because each one counts: the service of the others can be partly reached. 'NotReached': the test failed. An address whose service has its own notReached finding is left out, and one that failed because of its issuer is in 'Inspected'. 'Inspected': the certificate came from an issuer that is not known for the address (issuers), whether curl trusted it or not. That is a sign of TLS inspection, not proof. Microsoft's two pages differ on login.microsoftonline.com, login.microsoft.com and sts.windows.net (the plug-in's page allows their inspection on current versions of macOS, the Platform SSO page does not), so 'Inspected' has only the addresses on which they agree. Texts take {hosts}, {issuers} and {when}.",
+      "groups": [
+        {
+          "key": "NotReached.SingleSignOn",
+          "kind": "NotReached",
+          "hosts": [ "app-site-association.cdn-apple.com", "app-site-association.networking.apple", "login.microsoftonline.com", "login.microsoft.com", "sts.windows.net", "config.edge.skype.com" ],
+          "severity": "Medium",
+          "confidence": "Confirmed",
+          "subject": "Single sign-on",
+          "title": "The endpoint test could not reach every address that single sign-on needs",
+          "summary": "The endpoint test{when} did not reach {hosts}. Microsoft lists each address named here as one that its single sign-on plug-in and Platform SSO need. The test tries each address once, as root.",
+          "problem": "needs an address that the endpoint test could not reach",
+          "problems": "need addresses that the endpoint test could not reach",
+          "recommendation": "Let this Mac reach the addresses named here on port 443, through the proxy and the firewall, then run the collector again. If this Mac uses no single sign-on extension, this does not matter to it.",
+          "references": [ "ssoPlugin", "platformSso" ]
+        },
+        {
+          "key": "Inspected.SingleSignOn",
+          "kind": "Inspected",
+          "hosts": [ "app-site-association.cdn-apple.com", "app-site-association.networking.apple", "enterpriseregistration.windows.net", "certauth.enterpriseregistration.windows.net" ],
+          "severity": "Medium",
+          "confidence": "Possible",
+          "subject": "Single sign-on",
+          "title": "The connection to addresses that single sign-on needs may be inspected",
+          "summary": "In the endpoint test{when}, the certificate of {hosts} came from an issuer that is not known for it: {issuers}. That is a sign of a proxy or a security product that opens the connection, not proof. Microsoft says these addresses must be left out of TLS inspection: single sign-on and device registration do not work reliably otherwise.",
+          "problem": "uses an address whose connection may be inspected",
+          "problems": "use addresses whose connection may be inspected",
+          "recommendation": "Ask who manages the proxy or the security product whether it inspects these addresses. If it does, leave them out of TLS inspection, then run the collector again.",
+          "references": [ "platformSso", "deviceRegistration" ]
+        }
+      ]
+    }
+  },
+  "references": {
+    "endpoints": {
+      "title": "Network endpoints for Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/fundamentals/endpoints",
+      "checked": "2026-12-28"
+    },
+    "appleEndpoints": {
+      "title": "Use Apple products on enterprise networks",
+      "url": "https://support.apple.com/en-us/101555",
+      "checked": "2026-12-28"
+    },
+    "ssoPlugin": {
+      "title": "Microsoft Enterprise SSO plug-in for Apple devices",
+      "url": "https://learn.microsoft.com/entra/identity-platform/apple-sso-plugin",
+      "checked": "2026-12-28"
+    },
+    "platformSso": {
+      "title": "macOS Platform single sign-on known issues and troubleshooting",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-macos-platform-single-sign-on-extension",
+      "checked": "2026-12-28"
+    },
+    "deviceRegistration": {
+      "title": "Plan your Microsoft Entra device deployment",
+      "url": "https://learn.microsoft.com/entra/identity/devices/plan-device-deployment",
+      "checked": "2026-12-28"
+    }
+  }
+}

@@ -51,9 +51,54 @@ function Get-IntuneDiagnosticSummary {
             return
         }
 
+        # A package the collector for macOS made has no results.xml and no items of Intune's list: its summary comes
+        # from the collector's own record.
+        $mac = $null
+        try { $mac = Get-ITMacCollection -Listing $listing }
+        catch {
+            $PSCmdlet.WriteError((New-Object System.Management.Automation.ErrorRecord($_.Exception, 'PlatformNotRead', 'InvalidData', $Path)))
+            return
+        }
+        if ($null -ne $mac) {
+            $record = $mac.Record
+            $collectedAt = Get-ITCollectionTime -Path $resolved
+            if ($null -eq $collectedAt -and $record.StartedUtc -is [datetime]) {
+                $start = $record.StartedUtc
+                $collectedAt = [datetime]::SpecifyKind($start.AddTicks(-($start.Ticks % [timespan]::TicksPerSecond)), [System.DateTimeKind]::Utc)
+            }
+            $limitations = New-Object 'System.Collections.Generic.List[string]'
+            foreach ($problem in (Get-ITPropertyValue $listing 'Problems')) { if ($problem) { $limitations.Add($problem) } }
+            if ($listing.UnsafeEntries.Count) { $limitations.Add("$($listing.UnsafeEntries.Count) entry(ies) of the ZIP have a name that is not safe to read, and were left out.") }
+            if ($record.Error) { $limitations.Add($record.Error) }
+            foreach ($note in $record.Unrecognised) { $limitations.Add("$($mac.Prefix)collection.json: $note") }
+            $size = [long]0
+            foreach ($file in $mac.Files.Values) { $size += [long]$file.Length }
+            return [pscustomobject]@{
+                PSTypeName        = 'IntuneTroubleshooter.DiagnosticSummary'
+                Path              = $resolved
+                SourceType        = $listing.SourceType
+                CollectedAtUtc    = $collectedAt
+                ManifestFound     = $false
+                CollectedCount    = [int]$record.Collected
+                NotCollectedCount = [int]$record.NotFound + [int]$record.Failed + [int]$record.Skipped + [int]$record.TimedOut
+                # Items whose outcome is not one the module knows: counted as neither collected nor not collected.
+                UnrecognisedCount = @($record.Items | Where-Object { $null -eq $_.Outcome }).Count
+                SizeBytes         = $size
+                Supplements       = @()
+                LocalCollection   = $record
+                CatalogVersion    = (Get-ITArtifactCatalog).version
+                Limitations       = $limitations.ToArray()
+                Artifacts         = @()
+                # Only the summary of a Mac package has it, as with a session (Test-ITMacSession).
+                Platform          = 'macOS'
+            }
+        }
+
         $discovery = Get-ITPackageArtifact -Listing $listing
         if ($discovery.Artifacts.Count -eq 0) {
-            $exception = New-Object System.IO.InvalidDataException("'$resolved' does not look like an Intune diagnostic package.")
+            # What could not be listed or read may be why nothing was recognised, so it is said with the refusal.
+            $unread = @($listing.Problems | Where-Object { $_ })
+            $exception = New-Object System.IO.InvalidDataException("'$resolved' does not look like an Intune diagnostic package.$(if ($unread.Count) { " Not all of it could be read: $(Format-ITFoundValue (@($unread | Select-Object -First 3) -join ' ') 600)" })")
             $PSCmdlet.WriteError((New-Object System.Management.Automation.ErrorRecord($exception, 'NotADiagnosticPackage', 'InvalidData', $Path)))
             return
         }

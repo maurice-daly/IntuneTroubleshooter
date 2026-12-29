@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "Names for the payloads of the profiles installed on a Mac (commands/profiles.json, from 'profiles show -all'). 'payloads' gives each payload type Apple documents a product to group it under and Apple's published schema for it; the file names were checked in github.com/apple/device-management (branch release, mdm/profiles) on 28 December 2026. A payload type that is not here is shown under its own type, without a link: an address is never guessed. 'preferences' names the apps whose managed preferences are known by their preference domain. A payload type that Apple does not define is a managed preference domain, and so is each domain inside com.apple.ManagedClient.preferences: only for those is a difference between two profiles called a conflict, because that is the case Microsoft documents (references.conflicts).",
+  "schemaBase": "https://github.com/apple/device-management/blob/release/mdm/profiles/",
+  "payloads": {
+    "com.apple.MCX.FileVault2": { "product": "FileVault", "schema": "com.apple.MCX.FileVault2.yaml" },
+    "com.apple.security.FDERecoveryKeyEscrow": { "product": "FileVault", "schema": "com.apple.security.FDERecoveryKeyEscrow.yaml" },
+    "com.apple.MCX": { "product": "Managed preferences (com.apple.MCX)" },
+    "com.apple.security.firewall": { "product": "Firewall", "schema": "com.apple.security.firewall.yaml" },
+    "com.apple.extensiblesso": { "product": "Single sign-on extension", "schema": "com.apple.extensiblesso.yaml" },
+    "com.apple.mobiledevice.passwordpolicy": { "product": "Passcode", "schema": "com.apple.mobiledevice.passwordpolicy.yaml" },
+    "com.apple.loginwindow": { "product": "Login window", "schema": "com.apple.loginwindow.yaml" },
+    "com.apple.TCC.configuration-profile-policy": { "product": "Privacy preferences", "schema": "com.apple.TCC.configuration-profile-policy.yaml" },
+    "com.apple.system-extension-policy": { "product": "System extensions", "schema": "com.apple.system-extension-policy.yaml" },
+    "com.apple.syspolicy.kernel-extension-policy": { "product": "Kernel extensions", "schema": "com.apple.syspolicy.kernel-extension-policy.yaml" },
+    "com.apple.servicemanagement": { "product": "Login and background items", "schema": "com.apple.servicemanagement.yaml" },
+    "com.apple.webcontent-filter": { "product": "Web content filter", "schema": "com.apple.webcontent-filter.yaml" },
+    "com.apple.notificationsettings": { "product": "Notifications", "schema": "com.apple.notificationsettings.yaml" },
+    "com.apple.security.root": { "product": "Certificates", "schema": "com.apple.security.root.yaml" },
+    "com.apple.security.pkcs1": { "product": "Certificates", "schema": "com.apple.security.pkcs1.yaml" },
+    "com.apple.security.pkcs12": { "product": "Certificates", "schema": "com.apple.security.pkcs12.yaml" },
+    "com.apple.security.scep": { "product": "Certificates", "schema": "com.apple.security.scep.yaml" },
+    "com.apple.security.acme": { "product": "Certificates", "schema": "com.apple.security.acme.yaml" },
+    "com.apple.mdm": { "product": "Device management", "schema": "com.apple.mdm.yaml" },
+    "com.apple.SoftwareUpdate": { "product": "Software Update", "schema": "com.apple.SoftwareUpdate.yaml" },
+    "com.apple.wifi.managed": { "product": "Wi-Fi", "schema": "com.apple.wifi.managed.yaml" },
+    "com.apple.vpn.managed": { "product": "VPN", "schema": "com.apple.vpn.managed.yaml" },
+    "com.apple.dnsSettings.managed": { "product": "DNS settings", "schema": "com.apple.dnsSettings.managed.yaml" },
+    "com.apple.systempolicy.control": { "product": "Gatekeeper", "schema": "com.apple.systempolicy.control.yaml" },
+    "com.apple.applicationaccess": { "product": "Restrictions", "schema": "com.apple.applicationaccess.yaml" },
+    "com.apple.dock": { "product": "Dock", "schema": "com.apple.dock.yaml" },
+    "com.apple.screensaver": { "product": "Screen saver", "schema": "com.apple.screensaver.yaml" }
+  },
+  "managedPreferences": { "type": "com.apple.ManagedClient.preferences", "schema": "com.apple.ManagedClient.preferences.yaml" },
+  "preferences": {
+    "com.microsoft.Edge": "Microsoft Edge",
+    "com.microsoft.EdgeUpdater": "Microsoft Edge",
+    "com.microsoft.wdav": "Microsoft Defender",
+    "com.microsoft.wdav.atp": "Microsoft Defender",
+    "com.microsoft.wdav.tray": "Microsoft Defender",
+    "com.microsoft.OneDrive": "Microsoft OneDrive",
+    "com.microsoft.OneDriveUpdater": "Microsoft OneDrive",
+    "com.microsoft.autoupdate2": "Microsoft AutoUpdate",
+    "com.microsoft.office": "Microsoft 365 apps",
+    "com.microsoft.Outlook": "Microsoft Outlook",
+    "com.microsoft.CompanyPortalMac": "Company Portal",
+    "com.google.Chrome": "Google Chrome"
+  },
+  "limits": { "depth": 6, "listItems": 200 },
+  "results": {
+    "installed": "The profile is installed. Whether the setting took effect is not checked.",
+    "same": "The profile is installed. {others} too, with the same value.",
+    "notCompared": "The profile is installed. {others} too. The values were not collected, so whether they differ is not known.",
+    "combined": "The profile is installed. {others} too, with a different value. macOS combines the payloads of this type by its own rules, which this module does not model.",
+    "conflict": "{others} too, with a different value. Which value is in force is not known: for preferences that conflict, Apple applies one at random."
+  },
+  "findings": {
+    "conflict": {
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "titleOne": "Profile setting {setting} of {product} is set to different values by {profiles} profiles",
+      "titleMany": "{count} profile settings of {product} are set to different values by {profiles} profiles",
+      "summary": "At collection, {profiles} installed profiles ({names}) set {what} of {domain} for {level} to different values. Which value is in force is not known: Microsoft documents that when settings delivered this way conflict, Apple applies one at random, so the Mac may not behave the same from one day to the next.",
+      "recommendation": "In the Intune admin center, find the profiles by the names shown here, decide which one should hold each setting, and take it out of the others. Then sync the Mac and collect again.",
+      "problem": "Two profiles set it to different values",
+      "problems": "profile settings set to different values",
+      "references": [ "conflicts" ]
+    }
+  },
+  "references": {
+    "conflicts": { "title": "Custom iOS/iPadOS or macOS policies that conflict (Microsoft Learn)", "url": "https://learn.microsoft.com/intune/device-configuration/troubleshoot-device-profiles#custom-iosipados-or-macos-policies-that-conflict" }
+  }
+}

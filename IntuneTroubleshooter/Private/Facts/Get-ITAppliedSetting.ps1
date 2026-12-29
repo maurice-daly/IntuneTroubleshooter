@@ -104,6 +104,7 @@ function Read-ITNodeCache {
             $value = $null
             if ($key.Values.TryGetValue('ExpectedValue', [ref] $value)) { $expected = $value.Data }
             $decoded = [string]$uri
+            # Expected outcome: a URI that cannot be un-escaped is kept as it was found, and is matched (or not) as that.
             if ($decoded.Contains('%')) { try { $decoded = [System.Uri]::UnescapeDataString($decoded) } catch { $decoded = [string]$uri } }
             [pscustomobject]@{ Uri = $decoded; Expected = $(if ($null -ne $expected) { [string]$expected }); Key = $key.Path }
         })
@@ -225,7 +226,10 @@ function Format-ITSettingValue {
             $text = $entry.Trim()
             if ($text.StartsWith($rights.sidPrefix)) {
                 $sid = $text.Substring($rights.sidPrefix.Length)
-                $known = Get-ITPropertyValue $rights.wellKnownSids $sid
+                # An entry that is only the prefix has no SID to look up: it is reported, not read as a known one.
+                $known = $null
+                if ($sid) { $known = Get-ITPropertyValue $rights.wellKnownSids $sid }
+                else { $flags.Add("'$text' has the '$($rights.sidPrefix)' that marks a SID but no SID after it.") }
                 [pscustomobject]@{ Entry = $text; Kind = 'SID'; Sid = $sid; Name = $known }
             }
             elseif ($text -match $Catalog.userScopePattern) {

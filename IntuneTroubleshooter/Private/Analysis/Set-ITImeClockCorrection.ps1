@@ -41,8 +41,10 @@ function Set-ITImeClockCorrection {
         - the registry value LastUpdatedTimeUtc of a Win32 app is written with the app's last state record in AppWorkload
           (w32.exec.state, w32.dl.state).
         The offset of an anchor is the record time minus the true time, rounded to 15 minutes; an anchor whose rest is
-        over 2 minutes is not used. A record of an agent log is corrected by the offset of the nearest anchor in time,
-        when that offset is not 0. Without anchors nothing is corrected and nothing is assumed.
+        over 2 minutes is not used, nor is one more than 26 hours off (no two time zones are further apart: its start or
+        duration is not what it is taken for), which Limits then says. A record of an agent log is corrected by the
+        offset of the nearest anchor in time, when that offset is not 0. Without anchors nothing is corrected and nothing
+        is assumed.
 
         The corrected matches keep their record, and their TimeBasis says 'Corrected'. A limitation is added for each
         offset found.
@@ -94,17 +96,25 @@ function Set-ITImeClockCorrection {
     }
 
     $usable = [System.Collections.Generic.List[object]]::new()
+    # Two time zones are at most 26 hours apart (UTC-12 and UTC+14). An anchor further off than that is not a time zone:
+    # its start or duration is not what this module takes it for (a duration of '30' reads as 30 days), and correcting
+    # by it would move the agent's records by days. It is not used, and Limits says so.
+    $zoneLimit = [TimeSpan]::FromHours(26).Ticks
+    $beyond = 0
     foreach ($anchor in $anchors) {
         $rounded = [long][Math]::Round($anchor.Delta / $quarter) * $quarter
         if ([Math]::Abs($anchor.Delta - $rounded) -gt [TimeSpan]::FromMinutes(2).Ticks) { continue }
+        if ([Math]::Abs($rounded) -gt $zoneLimit) { $beyond++; continue }
         $usable.Add([pscustomobject]@{ TimeUtc = $anchor.TimeUtc; Offset = $rounded; Kind = $anchor.Kind })
     }
+    if ($beyond -gt 0) { $Context.Limits.Add("$beyond record(s) that carry a true time are more than 26 hours from the time the IME agent wrote for them, which no time zone explains. They were not used to correct the times of the agent's logs.") }
     $offsets = @($usable | ForEach-Object { [int]([TimeSpan]$_.Offset).TotalMinutes } | Sort-Object -Unique)
     $corrected = 0
     if ($usable.Count -gt 0 -and @($offsets | Where-Object { $_ -ne 0 }).Count -gt 0) {
         $anchorArray = $usable.ToArray()
         $anchorTicks = [long[]]@(foreach ($anchor in $anchorArray) { $anchor.TimeUtc.Ticks })
         [Array]::Sort([Array]$anchorTicks, [Array]$anchorArray)
+        $lastTick = [datetime]::MaxValue.Ticks
         foreach ($id in @($Index.Matches.Keys)) {
             foreach ($match in $Index.Matches[$id]) {
                 if ($null -eq $match.TimeUtc -or $agentSources -notcontains $match.Source) { continue }
@@ -120,6 +130,10 @@ function Set-ITImeClockCorrection {
                     if ($distance -lt $gap) { $gap = $distance; $nearest = $anchorArray[$candidate] }
                 }
                 if ($null -eq $nearest -or $nearest.Offset -eq 0) { continue }
+                # A record dated at the edge of what a date can hold (year 1 or 9999 in a log line) cannot be moved:
+                # it stays as written. AddTicks would throw, with some records corrected and the others not.
+                $shifted = $ticks - $nearest.Offset
+                if ($shifted -lt 0 -or $shifted -gt $lastTick) { continue }
                 $match.TimeUtc = $match.TimeUtc.AddTicks(-$nearest.Offset)
                 $match.Order = $match.Order - $nearest.Offset
                 $match.SortKey = [decimal]$match.Order * 1000000000 + $match.SourceRank * 10000000 + $match.Seq

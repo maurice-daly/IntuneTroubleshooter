@@ -16,16 +16,22 @@ function ConvertFrom-ITDsregcmd {
     $sections = [ordered]@{}
     $values = [ordered]@{}
     $current = $null
+    # The two patterns are written so that a line is read once, whatever it holds: the text is from a package, and the
+    # plain forms ('^\|\s*(?<name>.+?)\s*\|$' and '^\s*(?<name>[^:]+?)\s+:\s?(?<value>.*)$') took time with the cube of
+    # the length of a run of spaces (over an hour for one line of 32,000 spaces and no colon). They match the same
+    # lines with the same name and value: a heading is '|', a name without the white space around it (or one white
+    # space character when there is nothing else), '|'; a setting is two or more characters that end in white space,
+    # the first colon of the line, and the value.
     foreach ($line in ($Text -split '\r?\n')) {
         $trimmed = $line.Trim()
         if (-not $trimmed -or $trimmed -match '^\+-+\+$') { continue }
-        $heading = [regex]::Match($trimmed, '^\|\s*(?<name>.+?)\s*\|$')
+        $heading = [regex]::Match($trimmed, '^\|(?:(?>\s*)(?<name>\S(?:.*?\S)?)(?>\s*)|\s*(?<name>\s))\|$')
         if ($heading.Success) {
             $current = [ordered]@{}
             $sections[$heading.Groups['name'].Value] = $current
             continue
         }
-        $pair = [regex]::Match($line, '^\s*(?<name>[^:]+?)\s+:\s?(?<value>.*)$')
+        $pair = [regex]::Match($line, '^(?<name>(?>[^:]{2,}))(?<=\s):\s?(?<value>.*)$')
         if ($pair.Success -and $null -ne $current) {
             $name = $pair.Groups['name'].Value.Trim()
             $value = $pair.Groups['value'].Value.Trim()
@@ -52,8 +58,11 @@ function ConvertFrom-ITWinHttpProxy {
     param([Parameter(Mandatory)][AllowEmptyString()][string] $Text)
 
     $settings = [ordered]@{}
+    # The pattern reads a line once, whatever it holds (see ConvertFrom-ITDsregcmd): everything before the first colon
+    # of the line is the name, as with '^\s*(?<name>[^:]+?)\s*:\s+(?<value>\S.*)$', which took time with the cube of
+    # the length of a run of spaces.
     foreach ($line in ($Text -split '\r?\n')) {
-        $pair = [regex]::Match($line, '^\s*(?<name>[^:]+?)\s*:\s+(?<value>\S.*)$')
+        $pair = [regex]::Match($line, '^(?<name>(?>[^:]+)):\s+(?<value>\S.*)$')
         if ($pair.Success) { $settings[$pair.Groups['name'].Value.Trim()] = $pair.Groups['value'].Value.Trim() }
     }
     $proxy = $settings['Proxy Server(s)']

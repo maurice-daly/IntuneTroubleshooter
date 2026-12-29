@@ -4,7 +4,7 @@ function New-ITReportEnvelope {
         The data the report page reads: the analysis result with what the page needs around it, as compact JSON.
     .DESCRIPTION
         The envelope (ReportSchema 0.1.0, docs/adr/0011-html-report.md) holds, in this order: ReportSchema, Generator
-        (module name and version with its prerelease label), GeneratedUtc, Redacted (false: redaction is not built),
+        (module name and version with its prerelease label), GeneratedUtc, Redacted (true for a copy made with -Redact),
         TimeZone (Get-ITReportTimeZone, covering every time in the result from a day before the earliest to a day after
         the latest, the collection time and the generation time), VersionCheck (Get-ITVersionCheck), Project (name,
         author, address) and Result.
@@ -13,14 +13,18 @@ function New-ITReportEnvelope {
         string in it can end the script element the page keeps it in. The same JSON gives the range of times; the
         envelope's other parts are written by the same writer and the result's JSON is put in as its last value.
     .OUTPUTS
-        An object with Json (the envelope as compact JSON) and TimeZone and VersionCheck (as put in).
+        An object with Json (the envelope as compact JSON), TimeZone and VersionCheck (as put in), and ProjectJson (the
+        part about the module itself, which the check of a redacted report leaves out).
+    .PARAMETER Redacted
+        The result is the copy from Protect-ITAnalysisResult. The page then says that the report is redacted.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Makes an object only.')]
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] $Result,
         [Parameter(Mandatory)][System.Collections.IDictionary] $VersionCheck,
-        [datetime] $GeneratedUtc = [datetime]::UtcNow
+        [datetime] $GeneratedUtc = [datetime]::UtcNow,
+        [switch] $Redacted
     )
     $GeneratedUtc = [datetime]::SpecifyKind($GeneratedUtc, [DateTimeKind]::Utc)
     $resultJson = ConvertTo-ITAnalysisJson -InputObject $Result -Compress
@@ -45,7 +49,7 @@ function New-ITReportEnvelope {
         ReportSchema = '0.1.0'
         Generator    = [ordered]@{ Name = 'IntuneTroubleshooter'; Version = (Get-ITModuleVersionText) }
         GeneratedUtc = $GeneratedUtc
-        Redacted     = $false
+        Redacted     = [bool]$Redacted
         TimeZone     = $zone
         VersionCheck = $VersionCheck
         Project      = [ordered]@{ Name = 'IntuneTroubleshooter'; Author = 'Maurice Daly'; Url = 'https://github.com/maurice-daly/IntuneTroubleshooter' }
@@ -55,6 +59,7 @@ function New-ITReportEnvelope {
     $tail = ',"Result":null}'
     if (-not $head.EndsWith($tail, [StringComparison]::Ordinal)) { throw "The report data could not be put together: the envelope did not end with Result ('$(Format-ITFoundValue $head.Substring([Math]::Max(0, $head.Length - 40)))')." }
     [pscustomobject]@{
+        ProjectJson  = '"Project":' + (ConvertTo-ITAnalysisJson -InputObject $envelope['Project'] -Compress)
         Json         = $head.Substring(0, $head.Length - $tail.Length) + ',"Result":' + $resultJson + '}'
         TimeZone     = $zone
         VersionCheck = $VersionCheck

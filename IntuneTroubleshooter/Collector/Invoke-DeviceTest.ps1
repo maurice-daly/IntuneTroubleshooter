@@ -37,7 +37,7 @@ param(
     [string] $Test = 'network,connectivity,delivery-optimization'
 )
 
-$script:ITVersion = '0.8.0'   # with the collector's version; it is in the user agent and in result.json
+$script:ITVersion = '0.9.0'   # with the collector's version; it is in the user agent and in result.json
 $script:ITConfig = @{
     EndpointBudgetSeconds       = 45   # hard limit for one run; endpoints not reached by then are listed as not tested
     EndpointParallel            = 32   # endpoints tested at the same time
@@ -429,7 +429,7 @@ function ConvertTo-ITProxyRoute {
         $scheme = '*'
         if ($part -match '^([A-Za-z]+)=(.+)$') { $scheme = $Matches[1].ToLowerInvariant(); $part = $Matches[2] }
         $part = $part -replace '^[A-Za-z]+://', ''
-        if ($part -notmatch '^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::(\d{1,5}))?/?$') { return $null }
+        if ($part -notmatch '^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::([0-9]{1,5}))?/?$') { return $null }
         $port = $(if ($Matches[2]) { [int]$Matches[2] } else { 80 })
         if ($port -lt 1 -or $port -gt 65535) { return $null }
         $map[$scheme] = @{ Host = $Matches[1].Trim('[', ']'); Port = $port }
@@ -840,6 +840,8 @@ function Close-ITProbe {
     param($Probe)
     foreach ($name in 'Ssl', 'Client', 'Udp') {
         if ($Probe[$name]) {
+            # Expected, and nothing is lost: closing a connection the other side already dropped can throw. The endpoint's
+            # result is recorded before this, and the next object (the socket under a TLS stream) is still closed.
             try { $Probe[$name].Dispose() } catch { Write-Verbose "Closing a test connection: $($_.Exception.Message)" }
             $Probe[$name] = $null
         }

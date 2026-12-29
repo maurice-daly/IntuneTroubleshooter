@@ -1,0 +1,884 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "What -Redact replaces in a report (docs/adr/0013-security-and-privacy.md), and with what. Read by Get-ITPrivacyCatalog. Structured values are found by where they stand in the result (fields) or by the name of the setting they are the value of (settings: 'Area/Setting'; keep lists values that stay); each is then replaced wherever it stands in text. patterns finds values by their form, in this order; labels finds a value by the word in front of it. Regular expressions are .NET, without regard to case unless caseSensitive is true. U+FDD0 to U+FDD2 are marks the module puts in the text while it works: no pattern may match them. A place is the path of a value in the result, without list positions; {Name} after a step is the Name or Field of that object, for the names in namedFacts.",
+  "tokens": {
+    "device": "DEVICE-{0:0000}",
+    "serial": "SERIAL-{0:0000}",
+    "user": "user{0:0000}",
+    "person": "PERSON-{0:0000}",
+    "domain": "domain{0:0000}.example",
+    "netbios": "DOMAIN{0:0000}",
+    "host": "host{0:0000}",
+    "sid": "S-1-5-21-0-0-{0}",
+    "entraSid": "S-1-12-1-0-0-0-{0}",
+    "otherSid": "S-1-5-21-0-0-0-{0}",
+    "guid": "00000000-0000-8000-8000-{0:x12}",
+    "privateAddress": "IP-PRIVATE-{0:0000}",
+    "publicAddress": "IP-PUBLIC-{0:0000}",
+    "ipv6Address": "IPV6-{0:0000}",
+    "mac": "MAC-{0:0000}",
+    "ssid": "SSID-{0:0000}",
+    "issuer": "CERT-ISSUER-{0:0000}",
+    "organisation": "ORG-{0:0000}",
+    "package": "PACKAGE-{0:0000}",
+    "blockedFile": "FILE-{0:0000}",
+    "secret": "SECRET-{0:0000}",
+    "recoveryKey": "RECOVERY-KEY-{0:0000}",
+    "productKey": "PRODUCT-KEY-{0:0000}",
+    "text": "TEXT-{0:0000}"
+  },
+  "tokenForm": "(?<![A-Za-z0-9])(?:domain\\d{4,}\\.example|(?:DEVICE|SERIAL|PERSON|IP-PRIVATE|IP-PUBLIC|IPV6|MAC|SSID|CERT-ISSUER|ORG|PACKAGE|FILE|SECRET|RECOVERY-KEY|PRODUCT-KEY|TEXT)-\\d{4,}|DOMAIN\\d{4,}|(?:user|host)\\d{4,}|S-1-12-1-0-0-0-\\d+|S-1-5-21-0-0-\\d+(?:-\\d+)?|00000000-0000-8000-8000-[0-9a-f]{12})(?![A-Za-z0-9])",
+  "removedText": "Removed from this redacted report.",
+  "removedStatus": "Redacted",
+  "namedFacts": [
+    "TenantId",
+    "CloudAssignedTenantId",
+    "TenantDomain",
+    "CloudAssignedTenantDomain",
+    "TenantName",
+    "EntraDeviceId",
+    "AadDeviceId",
+    "AzureAdDeviceId",
+    "ZtdRegistrationId",
+    "ZtdCorrelationId",
+    "DeviceName",
+    "DeviceNameTemplate",
+    "CloudAssignedDeviceName",
+    "SerialNumber",
+    "ProductId",
+    "Hash",
+    "Account",
+    "LastSignedInUser"
+  ],
+  "fields": [
+    {
+      "class": "removed",
+      "match": "^Facts\\.Autopilot\\.HardwareHash\\.(?:Hash|ProductId)(?:\\{\\w+\\})?$",
+      "note": "The Autopilot hardware hash and the Windows product ID are taken out, not replaced (owner decision of 20 December 2026)."
+    },
+    {
+      "class": "keptId",
+      "match": "^(?:(?:Applications|Scripts|Updates)\\.(?:Key|Id)|Applications\\.Duplicates|.*\\.Running\\.(?:Key|Subject)|Facts\\.StateHistory\\.Items\\.(?:Id|Key)|Facts\\.DeliveryOptimization\\.Apps\\.\\w+\\.Id|Facts\\.Settings\\.(?:.+\\.)?(?:Uuid|Identifier|ProfileUuid|ProfileIdentifier|PayloadUuid|PayloadIdentifier|CspUri|Setting|Uri)|Facts\\.Setup\\..+\\.Identifier|(?:Flows|Timeline)\\.Key)$",
+      "note": "The Intune ID of an app, script, policy or profile stays readable, as its name does."
+    },
+    {
+      "class": "device",
+      "match": "(?:\\{DeviceName\\}\\.Value|\\.HostName|\\.ComputerName|\\.DeviceName)$"
+    },
+    {
+      "class": "nameTemplate",
+      "match": "\\{(?:DeviceNameTemplate|CloudAssignedDeviceName)\\}\\.(?:Value|Text)$",
+      "note": "The words in a name template are often the short name of the organisation; its variables stay."
+    },
+    {
+      "class": "serial",
+      "match": "\\{SerialNumber\\}\\.(?:Value|Text)$"
+    },
+    {
+      "class": "person",
+      "match": "^Facts\\.Device\\.LastSignedInUser(?:\\{\\w+\\})?\\.Value\\.DisplayName$"
+    },
+    {
+      "class": "user",
+      "match": "^Facts\\.Device\\.LastSignedInUser(?:\\{\\w+\\})?\\.Value\\.User$"
+    },
+    {
+      "class": "user",
+      "match": "^Facts\\.LocalAdministrators\\.(?:(?:Members|Removed)\\.(?:Name|AddedBy|CreatedBy)|SignedIn|Laps\\.(?:AccountName|ConfiguredName)|Policy\\.Entries\\.Member)$"
+    },
+    {
+      "class": "user",
+      "match": "^Facts\\.Security\\.FileVault\\.(?:SecureTokens\\.User|Accounts\\.User|UnlockUsers|WaitingFor)$"
+    },
+    {
+      "class": "user",
+      "match": "^Facts\\.(?:Collection\\.Local\\.(?:ConsoleUser|Account|CollectedBy)|Network\\.(?:Runs|Groups)\\.Account|StateHistory\\.Items\\.User)$"
+    },
+    {
+      "class": "user",
+      "match": "^Facts\\.Collection\\.Account(?:\\{\\w+\\})?\\.Value$"
+    },
+    {
+      "class": "user",
+      "match": "\\.(?:UserName|UserPrincipalName|Upn|EnrolledUser)$"
+    },
+    {
+      "class": "accountKey",
+      "match": "(?:\\.InstanceKey|\\.FindingKey|\\.Key|^Facts\\.LocalAdministrators\\.(?:Members|Removed)\\.Sid)$",
+      "note": "The key of an account can be its name; the same replacement as the name keeps the links of the page."
+    },
+    {
+      "class": "identityId",
+      "match": "(?:\\{(?:TenantId|CloudAssignedTenantId|EntraDeviceId|AadDeviceId|AzureAdDeviceId|ZtdRegistrationId|ZtdCorrelationId)\\}(?:\\.Sources(?:\\{\\w+\\})?)?\\.(?:Value|Text)|\\.(?:\\w*TenantId|EntraDeviceId|AadDeviceId|IntuneDeviceId|UserId|AccountId))$"
+    },
+    {
+      "class": "organisation",
+      "match": "(?:\\{(?:TenantName|TenantDomain|CloudAssignedTenantDomain)\\}(?:\\.Sources(?:\\{\\w+\\})?)?\\.(?:Value|Text)|\\.(?:\\w*TenantName|\\w*TenantDomain|Computer\\.Domain|DnsSuffix|\\w*Organization))$"
+    },
+    {
+      "class": "host",
+      "match": "^Facts\\.(?:Network\\.(?:.+\\.)?(?:Host|Server)|Identity\\..+\\.Server|Device\\.Management(?:\\{\\w+\\})?\\.Value\\.Server)$"
+    },
+    {
+      "class": "hostText",
+      "match": "^Facts\\.Network\\.Runs\\.Proxy\\.\\w+$",
+      "note": "The answer of netsh or the proxy settings: every name with a dot in it, and every name before a port, is a host."
+    },
+    {
+      "class": "issuer",
+      "match": "^Facts\\.(?:Network|LocalIdentity)\\..*Issuer$"
+    },
+    {
+      "class": "ssid",
+      "match": "\\.(?:Ssid|WiFiName|WirelessNetwork)$"
+    },
+    {
+      "class": "package",
+      "match": "^Package\\.Path$"
+    },
+    {
+      "class": "blockedFile",
+      "match": "\\.Blocked(?:File|Program|Script|Package)s?(?:Name|Path)?s?(?:\\.(?:Name|Path|File))?$",
+      "note": "A file that a policy or the antivirus stopped: it shows what a person tried to run (owner decision of 28 December 2026). A new page or finding that shows one puts it in a property with such a name."
+    },
+    {
+      "class": "versionText",
+      "match": "^(?:Updates|Applications)\\.(?:Name|Subject|Title)$",
+      "note": "Four numbers with dots in the name of an update or an app are its version, not an address."
+    },
+    {
+      "class": "version",
+      "match": "(?:Version|Build|Minimum|Revision)$",
+      "note": "Four numbers with dots here are a version, not an address."
+    }
+  ],
+  "structural": [
+    "State",
+    "Status",
+    "Outcome",
+    "Severity",
+    "Confidence",
+    "Category",
+    "Flow",
+    "Step",
+    "FailingStep",
+    "CurrentStep",
+    "Kind",
+    "Zone",
+    "DrawZone",
+    "Presence",
+    "Rule",
+    "Basis",
+    "Mode",
+    "Evidence",
+    "Assessment",
+    "Scope",
+    "Result",
+    "Origin",
+    "Placed",
+    "PlacedBy",
+    "Drawable",
+    "Variant",
+    "Trigger",
+    "Verdict",
+    "TimeBasis",
+    "PatternStatus",
+    "Mark"
+  ],
+  "wellKnownAccounts": "^(?:(?:the )?system(?: account)?|administrator|administrateur|administrador|amministratore|j\\u00e4rjestelm\\u00e4nvalvoja|rendszergazda|root|guest|gast|invit\\u00e9|invitado|ospite|default|default user|all users|defaultaccount|defaultuser\\d*|defaultapppool|wdagutilityaccount|remote desktop users|remote management users|backup operators|power users|network configuration operators|hyper-v administrators|event log readers|performance (?:log|monitor) users|cryptographic operators|distributed com users|iis_iusrs|replicator|(?:print|server|account) operators|guests|service|batch|interactive|creator owner|local account(?: and member of administrators group)?|window manager group|wsiaccount|public|shared|local service|network service|localsystem|trustedinstaller|krbtgt|nobody|daemon|anonymous(?: logon)?|everyone|authenticateduser|admins|domain (?:admins|users|computers|guests|controllers)|dwm-\\d+|umfd-\\d+|_[a-z][a-z0-9_]*|domain admins|domain users|enterprise admins|global administrators|administrators|users|authenticated users|on the mac, by hand.*|none|unknown|not known|not recorded|n/a|\\(null\\)|\\.localized)$",
+  "accountText": [
+    "^On the Mac, by hand, as (?!an account )(?<user>.+)$",
+    "^(?<user>[^,(]+?)(?:, (?:(?:not )?elevated|elevation unknown)\\b.*| \\((?:collected|on the|not ).*)$"
+  ],
+  "commonWords": [
+    "access",
+    "account",
+    "accounts",
+    "active",
+    "actions",
+    "adm",
+    "admin",
+    "admins",
+    "agent",
+    "all",
+    "and",
+    "any",
+    "app",
+    "apple",
+    "apps",
+    "assistant",
+    "audit",
+    "auto",
+    "backup",
+    "base",
+    "branch",
+    "build",
+    "business",
+    "center",
+    "check",
+    "client",
+    "cloud",
+    "com",
+    "company",
+    "computer",
+    "config",
+    "contact",
+    "control",
+    "corp",
+    "corporate",
+    "customer",
+    "daily",
+    "data",
+    "default",
+    "demo",
+    "deploy",
+    "desk",
+    "desktop",
+    "dev",
+    "developer",
+    "device",
+    "devices",
+    "disabled",
+    "domain",
+    "employee",
+    "enabled",
+    "engineer",
+    "enroll",
+    "enrollment",
+    "error",
+    "event",
+    "failed",
+    "file",
+    "files",
+    "first",
+    "group",
+    "helper",
+    "help",
+    "helpdesk",
+    "home",
+    "host",
+    "hybrid",
+    "info",
+    "install",
+    "installer",
+    "internal",
+    "intune",
+    "it",
+    "job",
+    "join",
+    "key",
+    "kiosk",
+    "lab",
+    "laptop",
+    "laps",
+    "last",
+    "library",
+    "local",
+    "localadmin",
+    "localadministrator",
+    "localsupport",
+    "log",
+    "logon",
+    "mac",
+    "macos",
+    "main",
+    "manage",
+    "management",
+    "manager",
+    "master",
+    "microsoft",
+    "mobile",
+    "model",
+    "name",
+    "net",
+    "network",
+    "new",
+    "none",
+    "not",
+    "office",
+    "off",
+    "old",
+    "on",
+    "operator",
+    "owner",
+    "own",
+    "package",
+    "password",
+    "pc",
+    "person",
+    "policy",
+    "portal",
+    "power",
+    "print",
+    "private",
+    "profile",
+    "programs",
+    "project",
+    "prod",
+    "public",
+    "remote",
+    "report",
+    "root",
+    "run",
+    "running",
+    "scan",
+    "script",
+    "security",
+    "sec",
+    "server",
+    "service",
+    "services",
+    "session",
+    "set",
+    "setup",
+    "shared",
+    "shell",
+    "sign",
+    "software",
+    "staff",
+    "standard",
+    "start",
+    "started",
+    "state",
+    "stop",
+    "store",
+    "student",
+    "studio",
+    "support",
+    "svc",
+    "sync",
+    "sys",
+    "system",
+    "task",
+    "teacher",
+    "team",
+    "tech",
+    "temp",
+    "template",
+    "test",
+    "tester",
+    "testing",
+    "the",
+    "time",
+    "tool",
+    "tools",
+    "training",
+    "trial",
+    "update",
+    "updates",
+    "user",
+    "users",
+    "value",
+    "version",
+    "vm",
+    "web",
+    "windows",
+    "word",
+    "work",
+    "worker",
+    "workstation",
+    "yes",
+    "no",
+    "true",
+    "false"
+  ],
+  "accountContexts": [
+    {
+      "before": "\\b(?:local account|user account|the account|account|signed[ -]in user|logged on user|user)\\s?(?:name)?\\s?[:=]?\\s?['\\\"]?",
+      "after": "(?=['\\\",;.)]|\\s(?:is|was|has|\\(|on|by|from|at)|\\s*$|[\\uFDD2\\r\\n])"
+    },
+    {
+      "before": "(?:^|[\\uFDD2\\\"]|:\\s)",
+      "after": "(?=\\s(?:is an? (?:unexpected )?(?:local )?administrator|\\((?:user ID|S-1-|\\uFDD0)))"
+    },
+    {
+      "before": "(?<![\\\\/])\\b[A-Za-z0-9][A-Za-z0-9._-]{0,62}\\\\{1,2}",
+      "after": "(?![\\w\\\\/.-])"
+    },
+    {
+      "before": "\\uFDD1\\\\{1,2}",
+      "after": "(?![\\w\\\\/.-])"
+    },
+    {
+      "before": "(?:a user account was created: |administrators group: |, by |created by |added by )",
+      "after": "(?![\\w-])"
+    }
+  ],
+  "organisationContexts": [
+    {
+      "before": "\\btenant(?:\\s?(?:name|domain))?\\s*[:=]?\\s*['\\\"(]?",
+      "after": "(?![\\w-])"
+    },
+    {
+      "before": "['\\\"(]",
+      "after": "(?=['\\\")])"
+    },
+    {
+      "before": "",
+      "after": "(?=\\s\\(\\uFDD0)"
+    },
+    {
+      "before": "\\borgani[sz]ation(?:\\s?name)?\\s?[:=]\\s?['\\\"(]?",
+      "after": "(?![\\w-])"
+    }
+  ],
+  "settings": [
+    {
+      "class": "ssid",
+      "match": "(?:^|[/.])(?:SSID(?:_STR)?|HESSID|Hidden_?Network\\w*|(?:Wi-?Fi|Wireless|Preferred)?_?Networks?_?Names?|Wi-?Fi_?Networks?|ConfiguredTlsAuthenticationNetworkName)$",
+      "note": "The name of a network."
+    },
+    {
+      "class": "organisation",
+      "match": "(?:^|[/.])(?:AccountDisplayName|(?:Registered|Payload)?_?Organi[sz]ation(?:Name)?|OrgName|Company(?:Display)?Name|DepartmentName|TenantName|PreferredAadTenantDomainName)$",
+      "note": "The organisation or its account."
+    },
+    {
+      "class": "user",
+      "match": "(?:^|[/.])(?:(?:Default|AutoLog[io]n|Login|Logon|Account)?_?User_?Name|AccountName|LoginName|LogonName|UserPrincipalName|DefaultUser|AutoLog[io]nUser|Admin(?:istrator)?AccountName|AutomaticAccountManagementNameOrPrefix|Accounts_Rename(?:Administrator|Guest)Account|OuterIdentity)$",
+      "keep": "^(?:(?:preferred_|unique_|given_|family_|first_|last_)?(?:user)?name|upn|sub|oid|e?mail|email|mail_?nickname|short_?name|displayname|full_?name|(?:onprem\\w*)?samaccountname|onpremisesuserprincipalname|userprincipalname|com\\.apple\\.[a-z0-9._-]+|\\{\\{.+\\}\\}|%\\w+%|\\$\\w+)$",
+      "note": "An account. On a Mac, AccountName in a Platform SSO profile is the name of a claim, which stays."
+    },
+    {
+      "class": "person",
+      "match": "(?:^|[/.])(?:FullName|RealName|RegisteredOwner)$",
+      "keep": "^(?:(?:preferred_|unique_|given_|family_|first_|last_)?(?:user)?name|upn|sub|oid|e?mail|email|mail_?nickname|short_?name|displayname|full_?name|(?:onprem\\w*)?samaccountname|onpremisesuserprincipalname|userprincipalname|com\\.apple\\.[a-z0-9._-]+|\\{\\{.+\\}\\}|%\\w+%|\\$\\w+)$",
+      "note": "A person. FullName in a Platform SSO profile is the name of a claim, which stays."
+    },
+    {
+      "class": "accountList",
+      "match": "^(?:UserRights/|(?:.+/)?(?:UnlockUsers|AllowedUsers|DeniedUsers|AuthorizedUsers|AdminUsers)$)",
+      "note": "The accounts a right is given to. SIDs and built-in groups stay."
+    },
+    {
+      "class": "device",
+      "match": "(?:^|[/.])(?:ComputerName|DeviceName|HostName|LocalHostName|NetBIOSName)$",
+      "note": "The name of a device."
+    },
+    {
+      "class": "netbios",
+      "match": "(?:^|[/.])(?:Default(?:Logon)?Domain(?:Name)?|ADDomain|NetBIOSDomain(?:Name)?)$",
+      "note": "The short name of a domain."
+    },
+    {
+      "class": "text",
+      "match": "^com\\.apple\\.security\\.FDERecoveryKeyEscrow/Location$|^WindowsDefenderSecurityCenter/(?:Email|Phone|URL)$|(?:^|[/.])(?:InteractiveLogon_Message(?:Text|Title)ForUsersAttemptingToLogOn|CustomizeWarningMessages|DOVpnKeywords|(?:OEM)?Support_?(?:Provider|Phone|URL|Hours|Email|Contact|Information)\\w*|(?:Help|Service)_?Desk\\w*|IT_?(?:Contact|Department)\\w*|LoginwindowText|BannerText|Legal_?Notice(?:Caption|Text)|(?:Lock_?Screen|Login|Logon)_?(?:Message|Footnote|Text)|RestrictSigninToPattern|DefaultPrinterName|PrinterNames)$",
+      "note": "Text the organisation wrote. All of it is replaced."
+    },
+    {
+      "class": "hostList",
+      "match": "(?:^|[/.])(?:EnterpriseCloudResources|EnterpriseNetworkDomainNames|Enterprise(?:Internal)?ProxyServers|NeutralResources|DOCacheHost|TelemetryProxy|UPNNameHints|Auth(?:Server|NegotiateDelegate)Allowlist|TLSTrustedServerNames|Hosts|(?:\\w*_)?(?:DNS|Proxy)_?(?:Servers?|Suffix\\w*|Domains?|NameServers?|PrimaryDnsSuffix)|Proxy(?:Settings|BypassList|PacUrl|Mode)?|\\w*(?:Allowed|Blocked|Restricted|Trusted)\\w*Domains?\\w*|\\w*Domains?ForSync\\w*)$",
+      "note": "Hosts and domains of the organisation. Public ones stay."
+    }
+  ],
+  "settingValues": "^(?:Value|ValueDisplay|ValueItems(?:\\.(?:Entry|Name|Value))?|ListItems|DefaultValue|IntuneExpected|ExpectedComparison|OtherSources\\.Value|Events\\.Value)$",
+  "settingKept": "^(?:true|false|yes|no|on|off|enabled|disabled|none|unset|not (?:configured|set|recorded|compared)|equal|value not collected|\\(empty(?: list)?\\)|\\d+ (?:values?|entry|entries|settings?)(?:, not (?:collected|expanded))?|-?\\d{1,2}|<(?:enabled|disabled)\\s*/>)$",
+  "settingContexts": [
+    {
+      "before": "\\bsets ",
+      "after": "(?=;|\\s*$|[\\uFDD2\\r\\n])"
+    },
+    {
+      "before": "\\bIntune expects ",
+      "after": "(?=\\s*$|[\\uFDD2\\r\\n])"
+    },
+    {
+      "before": "\\bString: \\(",
+      "after": "(?=\\))"
+    },
+    {
+      "before": "\\bvalue=\\\\?\\\"",
+      "after": "(?=\\\\?\\\")"
+    }
+  ],
+  "keptDomains": [
+    "azuread",
+    "microsoftaccount",
+    "nt authority",
+    "nt-autorit\u00e4t",
+    "autorite nt",
+    "builtin",
+    "nt service",
+    "workgroup",
+    "window manager",
+    "font driver host",
+    "iis apppool",
+    "nt virtual machine"
+  ],
+  "keptSids": "^S-1-(?:[0-4](?:-\\d+)*|5-(?:[1-9]|1[0-9]|20|2[2-9]|3[0-9]|[4-9]\\d|\\d{3,})(?:-\\d+)*|15-\\d+(?:-\\d+)*|16-\\d+|18-\\d+)$",
+  "keptGuids": "^(?:0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12}|[0-9a-f]{8}-0000-0000-c000-000000000[0-9a-f]{3})$",
+  "keptAddresses": "^(?:0\\.0\\.0\\.0|127\\.\\d+\\.\\d+\\.\\d+|255\\.\\d+\\.\\d+\\.\\d+|169\\.254\\.\\d+\\.\\d+|2(?:2[4-9]|3\\d)\\.\\d+\\.\\d+\\.\\d+|::1?|fe80::|ff0[0-9a-f]::?.*)$",
+  "privateAddresses": "^(?:10\\.|192\\.168\\.|172\\.(?:1[6-9]|2\\d|3[01])\\.|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.)",
+  "genericDevices": "^(?:mac|imac|macbook|mac[ -]?book[ -]?(?:pro|air|neo)|i?mac[ -]?(?:pro|mini|studio)|localhost|my-?pc|desktop|laptop|computer)$",
+  "placeholderSerials": "^(?:0+|1234567890?|123456789|none|not (?:specified|applicable|available|given.*)|n/a|default string|system serial number|to be filled by o\\.?e\\.?m\\.?|unknown|invalid|empty)$",
+  "publicIssuers": "(?:^|[=/,;]\\s*|\\b(?:O|CN)\\s*=\\s*\\\"?)(?:Microsoft|Apple|DigiCert|GlobalSign|Let's Encrypt|ISRG|Sectigo|COMODO|USERTRUST|Entrust|Amazon|Google Trust|GTS |WR\\d|Baltimore|CyberTrust|GeoTrust|Thawte|VeriSign|Symantec|GoDaddy|Go Daddy|Starfield|QuoVadis|IdenTrust|AAA Certificate|MS DM Server|MdmDevice)",
+  "publicDomains": [
+    "adobe.com",
+    "aka.ms",
+    "akadns.net",
+    "akamaiedge.net",
+    "akamaized.net",
+    "amazontrust.com",
+    "amd.com",
+    "apple-cloudkit.com",
+    "apple.com",
+    "apple.news",
+    "azure.cn",
+    "azure.com",
+    "azure.net",
+    "azure.us",
+    "azureedge.net",
+    "azurefd.net",
+    "bing.com",
+    "cdn-apple.com",
+    "cloud.microsoft",
+    "dell.com",
+    "digicert.com",
+    "doctor-do.com",
+    "entrust.net",
+    "github.com",
+    "github.io",
+    "githubusercontent.com",
+    "globalsign.com",
+    "google.com",
+    "googleapis.com",
+    "gstatic.com",
+    "gvt1.com",
+    "hotmail.com",
+    "hp.com",
+    "icloud-content.com",
+    "icloud.com",
+    "intel.com",
+    "intunetroubleshooter.com",
+    "itunes.com",
+    "lencr.org",
+    "lenovo.com",
+    "letsencrypt.org",
+    "live.com",
+    "live.net",
+    "localhost",
+    "lync.com",
+    "microsoft.com",
+    "microsoft.us",
+    "microsoftazuread-sso.com",
+    "microsoftonline-p.com",
+    "microsoftonline.cn",
+    "microsoftonline.com",
+    "microsoftonline.us",
+    "mozilla.net",
+    "mozilla.org",
+    "msauth.net",
+    "msauthimages.net",
+    "msedge.net",
+    "msftauth.net",
+    "msftauthimages.net",
+    "msftconnecttest.com",
+    "msftncsi.com",
+    "msn.com",
+    "msocdn.com",
+    "mzstatic.com",
+    "networking.apple",
+    "nuget.org",
+    "nvidia.com",
+    "office.com",
+    "office.net",
+    "office365.com",
+    "office365.us",
+    "oneget.org",
+    "outlook.com",
+    "passport.net",
+    "powershellgallery.com",
+    "s-microsoft.com",
+    "sectigo.com",
+    "skype.com",
+    "symcb.com",
+    "symcd.com",
+    "tcp.ms",
+    "trafficmanager.net",
+    "usertrust.com",
+    "verisign.com",
+    "w3.org",
+    "windows.com",
+    "windows.net",
+    "windowsupdate.com",
+    "winget.run",
+    "xmlsoap.org"
+  ],
+  "customerSuffixes": [
+    "onmicrosoft.com",
+    "onmicrosoft.us",
+    "onmicrosoft.cn",
+    "sharepoint.com",
+    "blob.core.windows.net",
+    "file.core.windows.net",
+    "queue.core.windows.net",
+    "table.core.windows.net",
+    "vault.azure.net",
+    "azurewebsites.net",
+    "azure-api.net",
+    "database.windows.net",
+    "servicebus.windows.net",
+    "cloudapp.net",
+    "cloudapp.azure.com",
+    "b2clogin.com",
+    "ciamlogin.com",
+    "msappproxy.net",
+    "crm.dynamics.com",
+    "visualstudio.com"
+  ],
+  "keptHosts": "^(?:[a-z0-9-]*(?:mscdn|naprodimedata|imeapp|appinstallerstorage|swdc?\\d|azwatson|ztd|cxcs|wns|wdcp)[a-z0-9-]*\\.(?:azureedge\\.net|blob\\.core\\.windows\\.net)|wpad|isatap)$",
+  "secondLevelLabels": [
+    "ac",
+    "co",
+    "com",
+    "edu",
+    "gen",
+    "go",
+    "gob",
+    "gov",
+    "gouv",
+    "ltd",
+    "me",
+    "mil",
+    "ne",
+    "net",
+    "nom",
+    "or",
+    "org",
+    "plc",
+    "sch"
+  ],
+  "notServers": [
+    "microsoft",
+    "windows",
+    "registry",
+    "device",
+    "devices",
+    "users",
+    "program",
+    "programdata",
+    "software",
+    "system",
+    "systemroot",
+    "."
+  ],
+  "commonFiles": "^(?:(?:set-?up|install|installer|uninstall|update|updater|deploy-application|invoke-appdeploytoolkit|powershell|powershell_ise|pwsh|cmd|msiexec|wscript|cscript|mshta|rundll32|regsvr32|reg|regedit|explorer|conhost|dism|winget|java|javaw|python)\\.\\w{2,10}|.*[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}.*)$",
+  "notFolders": "^(?:computers|groups|\\*|%\\w+%|\\{.*\\}|<.*>)$",
+  "patterns": [
+    {
+      "name": "secret",
+      "regex": "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(?:\\.[A-Za-z0-9_-]*)*",
+      "caseSensitive": true
+    },
+    {
+      "name": "secret",
+      "regex": "(?:[?&;]|\\\\u0026|%26|%3F)(?:sig|signature|token|access_token|refresh_token|id_token|client_secret|client_assertion|apikey|api_key|subscription-key|password|pwd)(?:=|%3D)(?<value>[^\\s\\\"'<>&;\\x00-\\x1f\\uFDD0-\\uFDD2]{4,})"
+    },
+    {
+      "name": "secret",
+      "regex": "(?:[?&;]|\\\\u0026)(?:code|key)=(?<value>[^\\s\\\"'<>&;\\x00-\\x1f\\uFDD0-\\uFDD2]{20,})"
+    },
+    {
+      "name": "secret",
+      "regex": "\\bbearer[\\s:]{1,3}(?<value>[A-Za-z0-9._~+/=-]{16,})"
+    },
+    {
+      "name": "secret",
+      "regex": "\\bauthorization[\\\"']?\\s?[:=]\\s?[\\\"']?(?:basic|negotiate|ntlm|digest)\\s(?<value>[A-Za-z0-9._~+/=-]{8,})"
+    },
+    {
+      "name": "secret",
+      "regex": "(?:\\b(?:password|passwd|pwd|passphrase|client_?secret|api[_-]?key|access[_-]?key|accountkey|sharedaccesskey|sharedaccesssignature|registrationtoken|onboardingblob|psk|keymaterial)(?:=[\\\"']?|\\\\?[\\\"']\\s?:\\s?\\\\?[\\\"'])|\\s[-/]+(?:password|passwd|pwd|token|apikey|secret|licen[cs]ekey)[ =:][\\\"']?)(?<value>[^\\s\\\"',;<>&\\\\\\x00-\\x1f\\uFDD0-\\uFDD2]{4,})"
+    },
+    {
+      "name": "recoveryKey",
+      "regex": "(?<![A-Za-z0-9-])(?=[A-Z0-9-]*\\d)[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5}(?![A-Za-z0-9]|-[A-Za-z0-9])"
+    },
+    {
+      "name": "recoveryKey",
+      "regex": "(?<![\\d-])\\d{6}(?:-\\d{6}){7}(?![\\d-])"
+    },
+    {
+      "name": "productKey",
+      "regex": "(?<![A-Za-z0-9-])(?=[A-Z0-9-]*\\d)[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}(?![A-Za-z0-9]|-[A-Za-z0-9])"
+    },
+    {
+      "name": "productKey",
+      "regex": "(?<![A-Za-z0-9-])\\d{5}-\\d{5}-\\d{5}-[A-Z0-9]{5}(?![A-Za-z0-9]|-[A-Za-z0-9])"
+    },
+    {
+      "name": "keyText",
+      "regex": "(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/=])",
+      "caseSensitive": true
+    },
+    {
+      "name": "keyText",
+      "regex": "(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{40,}(?![A-Za-z0-9_-])",
+      "caseSensitive": true
+    },
+    {
+      "name": "mail",
+      "regex": "(?:(?<=%[0-9A-F]{2})|(?<![A-Z0-9._+#'~%-]))[A-Z0-9][A-Z0-9._+#'~-]{0,127}(?:@|%40|\\\\u0040)(?:[A-Z0-9](?:[A-Z0-9-]{0,62}[A-Z0-9])?\\.){1,8}[A-Z][A-Z0-9-]{0,22}[A-Z](?![A-Z0-9])"
+    },
+    {
+      "name": "folder",
+      "regex": "(?<![A-Za-z0-9_])(?:(?:Users|Documents and Settings)(?:\\\\{1,4}|\\\\/|%5C|%2F)|(?:(?-i:Users)|(?<=:/)Users)(?<!https?://(?:learn|docs|support|techcommunity|developer)\\.[^\\s\\uFDD2]{0,300})/)(?<value>(?:[^\\\\/:*?\\\"<>|\\s,;'()\\[\\]{}%\\x00-\\x1f\\uFDD0-\\uFDD2]|'(?=[A-Za-z]{2}))+(?:\\x20(?:[^\\\\/:*?\\\"<>|\\s,;'()\\[\\]{}%\\x00-\\x1f\\uFDD0-\\uFDD2]|'(?=[A-Za-z]{2}))+){1,3}(?=[\\\\/])|(?:[^\\\\/:*?\\\"<>|\\s,;'()\\[\\]{}%\\x00-\\x1f\\uFDD0-\\uFDD2]|'(?=[A-Za-z]{2}))+(?<!\\.))"
+    },
+    {
+      "name": "sid",
+      "regex": "(?<![A-Za-z0-9])S-1-\\d{1,10}(?:-\\d{1,10}){1,15}(?!\\d)"
+    },
+    {
+      "name": "guid",
+      "regex": "(?:(?<=%[0-9A-F]{2}|\\\\u[0-9A-F]{4})|(?<![0-9A-Z]))[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}(?![0-9A-F])"
+    },
+    {
+      "name": "mac",
+      "regex": "(?<![0-9A-Z]|[0-9A-F]-)[0-9A-F]{2}(?:(?:-[0-9A-F]{2}){7}|(?:-[0-9A-F]{2}){5})(?![0-9A-Z]|-[0-9A-F])"
+    },
+    {
+      "name": "mac",
+      "regex": "(?<![0-9A-Z]|[0-9A-F]:)[0-9A-F]{2}(?::[0-9A-F]{2}){5}(?![0-9A-Z]|:[0-9A-F])"
+    },
+    {
+      "name": "ipv6",
+      "regex": "(?<![0-9A-Z:.])(?:[0-9A-F]{0,4}:){2,7}[0-9A-F]{0,4}(?![0-9A-Z:])"
+    },
+    {
+      "name": "ipv4",
+      "regex": "(?<![0-9A-Z.]|\\b(?:version|versions|ver|build|release|revision)\\\\?[\\\"']?\\s?(?:is|of|[:=])?\\s?\\\\?[\\\"']?)(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}(?![0-9A-Z]|\\.\\d|_(?:x64|x86|arm|neutral|~))"
+    },
+    {
+      "name": "urlHost",
+      "regex": ":(?://|\\\\/\\\\/|%2F%2F)(?:[^\\s/@:\\\"'<>\\x00-\\x1f\\uFDD0-\\uFDD2]{1,64}(?::[^\\s/@\\\"'<>\\x00-\\x1f\\uFDD0-\\uFDD2]{0,64})?@)?(?:\\uFDD0[\\uE000-\\uF8FF]{2}\\uFDD1[._-]?)*(?<value>[A-Z0-9](?:[A-Z0-9._-]{0,250}[A-Z0-9])?)(?![A-Z0-9])"
+    },
+    {
+      "name": "uncHost",
+      "regex": "(?<![\\\\A-Z0-9:.)\\]}%_$-])\\\\\\\\(?<value>[A-Z0-9](?:[A-Z0-9._-]{0,250}[A-Z0-9])?)(?=\\\\[^\\\\\\s])"
+    },
+    {
+      "name": "uncHost",
+      "regex": "(?<![\\\\A-Z0-9:.)\\]}%_$-])\\\\\\\\\\\\\\\\(?<value>[A-Z0-9](?:[A-Z0-9._-]{0,250}[A-Z0-9])?)(?=\\\\\\\\[^\\\\\\s])"
+    }
+  ],
+  "labels": [
+    {
+      "class": "device",
+      "regex": "\\b(?:computer|device|machine|host|netbios|dns ?host)[ _]?name\\\\?[\\\"']?\\s?[:=]\\s?\\\\?[\\\"']?(?=[A-Z0-9._-]*[\\d-])(?<value>[A-Z0-9][A-Z0-9_-]{2,62}(?:\\.[A-Z0-9-]+)*)(?![A-Z0-9%{])"
+    },
+    {
+      "class": "serial",
+      "regex": "\\bserial[ _]?(?:number|no)?\\\\?[\\\"']?\\s?[:=]\\s?\\\\?[\\\"']?(?=[A-Z0-9-]*\\d)(?<value>[A-Z0-9-]{5,64})(?![A-Z0-9])"
+    },
+    {
+      "class": "userLabel",
+      "regex": "\\b(?:user[ _]?name|user ?principal ?name|upn|logon[ _]?name|sam ?account ?name|account[ _]?name|logged ?on ?user)\\\\?[\\\"']?\\s?[:=]\\s?\\\\?[\\\"']?(?<value>(?>[^\\s\\\"'\\\\,;<>()&\\x00-\\x1f\\uFDD0-\\uFDD2]{2,128}))(?!\\\\)"
+    },
+    {
+      "class": "ssid",
+      "regex": "\\bssid(?:_str)?\\\\?[\\\"']?\\s?[:=]\\s?\\\\?[\\\"'](?<value>[^\\\"'\\\\\\x00-\\x1f\\uFDD0-\\uFDD2]{1,64})(?=\\\\?[\\\"'](?! sets ))"
+    },
+    {
+      "class": "ssid",
+      "regex": "\\bssid(?:_str| name)?\\s{0,20}[:=]\\s?(?![\\\"'\\\\])(?<value>[^\\s\\\"',;\\\\\\x00-\\x1f\\uFDD0-\\uFDD2]{1,64})"
+    },
+    {
+      "class": "ssidPath",
+      "regex": "\\bWi-?Fi/Profile/(?<value>[^/\\s\\\"'<>;,)\\x00-\\x1f\\uFDD0-\\uFDD2]+)"
+    },
+    {
+      "class": "ssidHex",
+      "regex": "(?:<|&lt;)SSID(?:>|&gt;)\\s*(?:<|&lt;)hex(?:>|&gt;)(?<value>[0-9A-F]{2,128})(?=<|&lt;)"
+    },
+    {
+      "class": "ssid",
+      "regex": "(?:(?:<|&lt;)WLANProfile[^>]{0,200}(?:>|&gt;)|(?:<|&lt;)SSID(?:>|&gt;)(?:\\s*(?:<|&lt;)hex(?:>|&gt;)[^<&]*(?:<|&lt;)/hex(?:>|&gt;))?)\\s*(?:<|&lt;)name(?:>|&gt;)(?<value>[^<&\\x00-\\x1f\\uFDD0-\\uFDD2]{1,64})"
+    },
+    {
+      "class": "user",
+      "regex": "\\b(?:member\\s+name|(?:add|remove)\\s+member)\\s?=\\s?\\\\?(?:\\\"|&quot;)(?<value>[^\\\"&\\x00-\\x1f\\uFDD0-\\uFDD2]{1,256}?)(?=\\\\?(?:\\\"|&quot;))"
+    },
+    {
+      "class": "blockedFile",
+      "regex": "(?<=\\bEvent 80[0-4]\\d: (?:[^\\uFDD2\\r\\n]{0,6000}; )?)(?:(?!Rule|Policy)\\w{1,40}=(?<value>(?:[A-Z]:|%\\w{2,20}%|\\\\)\\\\[^\\uFDD2\\r\\n]{1,1000}?|[^\\\\;=\\uFDD2\\r\\n]{1,255}?\\.(?:exe|com|scr|dll|ocx|msi|msp|mst|ps1|psm1|bat|cmd|vbs|js|jse|vbe|wsf|appx|appxbundle|msix|msixbundle|jar|py|hta|lnk|cpl|sys)|O=[^\\uFDD2\\r\\n]{1,1000}?)|Package\\w{0,40}=(?<value>[^;\\s\\uFDD2\\r\\n]{3,255}))(?=; \\w{1,40}=|;?\\s?\\[cut:|;?[\\uFDD2\\r\\n]|;?$)",
+      "note": "The file in the evidence of an AppLocker event (New-ITEvidence): a value that is a path, the name of a program or its publisher's text, whatever its field is called, and the name of a package. The names of rules and policies stay."
+    },
+    {
+      "class": "blockedFile",
+      "regex": "(?<![A-Z0-9%])(?<value>(?:[A-Z]:|%\\w{2,20}%|\\\\)\\\\[^\"*<>|:\\uFDD2\\r\\n]{1,1000}?)[\"']?\\s?\\*?\\s?(?:was (?:prevented from (?:running|installing)|allowed to (?:run|install|be installed))\\b|passed Config CI policy)",
+      "note": "The messages of AppLocker and App Control: '<file> was prevented from running'."
+    },
+    {
+      "class": "blockedFile",
+      "regex": "(?:(?<=^|[\\uFDD2\\r\\n\"'*(]|[:.;,]\\s)|(?<=\\b(?:file|app|program|script|installer)\\s))(?!(?:the |an? )?(?:file|app|program|script|installer)\\s)(?<value>[^\\\\/:\"*?<>|\\s\\uFDD2\\r\\n][^\\\\/:\"*?<>|\\uFDD2\\r\\n]{0,200}?\\.(?:exe|com|scr|dll|ocx|msi|msp|mst|ps1|psm1|bat|cmd|vbs|js|jse|vbe|wsf|appx|appxbundle|msix|msixbundle|jar|py|hta|lnk|cpl|sys))[\"']?\\s?\\*?\\s?(?:was (?:prevented from (?:running|installing)|allowed to (?:run|install|be installed))\\b|passed Config CI policy)"
+    },
+    {
+      "class": "blockedFile",
+      "regex": "\\bPackage family name (?<value>[^\\s\\uFDD2\\r\\n]{3,255}) version\\b"
+    },
+    {
+      "class": "blockedFile",
+      "regex": "\\bFile (?<value>[^\"*<>|\\uFDD2\\r\\n]{1,1000}?) cannot be loaded because its operation is blocked by\\b",
+      "note": "The messages of PowerShell for a script or a program that a policy or the antivirus stopped."
+    },
+    {
+      "class": "blockedFile",
+      "regex": "\\bProgram '(?<value>[^'\\uFDD2\\r\\n]{1,260})' failed to run: (?:This program is blocked|[^\\uFDD2\\r\\n]{0,80}contains a virus)"
+    }
+  ],
+  "textValues": [
+    {
+      "class": "version",
+      "regex": "\\S - [A-Z][A-Z ()&,/]{2,40} - (?<value>\\d{1,3}(?:\\.\\d{1,3}){3})(?![\\d.])"
+    },
+    {
+      "class": "device",
+      "regex": "(?<![A-Za-z0-9])(?:Mac|Local)?DiagLogs-(?<value>[A-Z0-9][A-Z0-9._-]{0,62}?)-\\d{8}T\\d{4,6}Z?"
+    },
+    {
+      "class": "device",
+      "regex": "(?<![A-Za-z0-9])IntuneReport-(?!Redacted-)(?<value>[A-Z0-9][A-Z0-9-]{0,62}?)-(?:[A-Za-z]+-)*\\d{8}T\\d{4,6}Z"
+    },
+    {
+      "class": "device",
+      "regex": "(?:AutopilotCollector|IntuneTroubleshooter)[^\\\\/\\uFDD2]{0,40}[\\\\/]{1,2}(?<value>[A-Z0-9][A-Z0-9-]{0,62}?)-\\d{8}T\\d{4,6}Z?\\.zip"
+    },
+    {
+      "class": "device",
+      "regex": "DeviceHash_(?<value>[A-Z0-9][A-Z0-9-]{0,62})\\.csv"
+    },
+    {
+      "class": "device",
+      "regex": "\\((?:WMI Win32_ComputerSystem\\.Name|System Name|Host Name|Device Name)\\) gives '(?<value>[^'\\uFDD2]{1,100})'"
+    },
+    {
+      "class": "user",
+      "regex": "Signed in when the package was collected: (?<value>[^\\s\\uFDD2]+?)\\.(?=\\s|\\uFDD2|$)"
+    },
+    {
+      "class": "user",
+      "regex": "The LAPS policy names the account (?<value>[^,\\uFDD2]{1,100}), but"
+    },
+    {
+      "class": "user",
+      "regex": "(?:A user account was created|added to the local Administrators group): [^,\\uFDD2]{1,120}, by (?<value>[^,\\uFDD2]{1,120}?)(?=\\uFDD2|$)"
+    },
+    {
+      "class": "keptId",
+      "regex": "\\b(?:app|application|policy|script|profile|package|content|update|product|remediation|win32app)s?[ _]?(?:id|uuid|identifier|code)?\\\\?[\\\"']?\\s?(?:[:=(]|is|with id:?)?\\s?\\\\?[\\\"'({\\[]{0,2}(?<value>[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})"
+    },
+    {
+      "class": "keptId",
+      "regex": "(?<value>[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})_\\d{1,6}(?![0-9A-Z])"
+    },
+    {
+      "class": "keptId",
+      "regex": "\\\\(?:MSI|EnterpriseDesktopAppManagement|Policies\\\\\\\\?[0-9A-F-]{36}|Win32Apps\\\\\\\\?[0-9A-F-]{36}|StatusServiceReports\\\\\\\\?[0-9A-F-]{36}|Uninstall)\\\\{1,2}\\{?(?<value>[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})"
+    },
+    {
+      "class": "keptId",
+      "regex": "(?<=[A-Z0-9]\\.[A-Z0-9-]{1,100}:)(?<value>[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})"
+    }
+  ]
+}

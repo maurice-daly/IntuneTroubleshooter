@@ -133,6 +133,9 @@ function Read-ITRegistryFile {
                             if ($data -match '\r') { $data = $data -replace '\r\n', "`n" }
                         }
                     }
+                    # A number or a list of bytes that cannot be read leaves $type empty in the three catch blocks
+                    # below, and the value is then counted as malformed and skipped: Malformed is how this reader
+                    # reports text it cannot read.
                     elseif ($rest.StartsWith('dword:', $ordinal)) {
                         try { $type = 'DWord'; $data = [long][Convert]::ToUInt32($rest.Substring(6).Trim(), 16) } catch { $type = $null }
                     }

@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "version": "2026.12.27",
+  "description": "What the three identity records of a package collected on the device say: the certificate the device uses for Intune (certificates.json), the Windows Hello for Business policy of Group Policy and of MDM (hello.json), and the state of a domain join and of a hybrid join (hybrid-join.json with netsetup.log). Read by Get-ITLocalIdentityFact. Which certificate is the one for Intune is taken from the value DMPCertThumbPrint of the enrollment in the Enrollments registry key: Microsoft does not document that value, so the match is marked Observed (seen on a Windows 11 device enrolled in Intune, 27 December 2026). That Windows does not renew an expired MDM certificate by itself, that a Windows Hello for Business policy from Group Policy and from MDM must not be mixed, the registry values of both, the client-side tenant key, the device registration task and the domain join error codes are documented by Microsoft on the pages below.",
+  "certificates": {
+    "store": "My",
+    "thumbprintValue": "DMPCertThumbPrint",
+    "expiresSoonDays": 30,
+    "stores": [
+      {"id": "My", "label": "The computer's own certificates"},
+      {"id": "Root", "label": "Trusted root certification authorities"},
+      {"id": "TrustedPublisher", "label": "Trusted publishers"},
+      {"id": "TrustedPeople", "label": "Trusted people"}
+    ]
+  },
+  "hello": {
+    "groupPolicy": {"id": "groupPolicy", "label": "Group Policy", "use": "Enabled", "useKey": ""},
+    "mdm": {"id": "mdm", "label": "Intune (MDM)", "use": "UsePassportForWork", "policyKey": "^[^\\\\]+\\\\(Device|S-1-[0-9-]+)\\\\Policies(\\\\|$)", "deviceKey": "^[^\\\\]+\\\\Device\\\\Policies$", "userKey": "^[^\\\\]+\\\\S-1-[0-9-]+\\\\Policies$"}
+  },
+  "hybridJoin": {
+    "registry": [
+      {"id": "tenant", "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CDJ\\AAD", "label": "Tenant set in the registry for the join", "mark": "Documented", "reference": "targeted"},
+      {"id": "workplaceJoin", "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WorkplaceJoin", "label": "Device registration policy", "mark": "Documented", "reference": "workplaceJoin"},
+      {"id": "mdmEnrollment", "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CurrentVersion\\MDM", "label": "Automatic MDM enrollment by Group Policy", "mark": "Unverified", "reference": "groupPolicyEnrollment"}
+    ],
+    "tenantId": "TenantId",
+    "tenantName": "TenantName",
+    "blockValue": "BlockAADWorkplaceJoin",
+    "tasks": [
+      {"name": "Automatic-Device-Join", "path": "\\Microsoft\\Windows\\Workplace Join\\", "label": "Join to Microsoft Entra ID (Automatic-Device-Join)", "use": "Windows runs it to hybrid join the device.", "reference": "task"},
+      {"name": "Device-Sync", "path": "\\Microsoft\\Windows\\Workplace Join\\", "label": "Device-Sync", "use": null, "reference": null},
+      {"name": "Recovery-Check", "path": "\\Microsoft\\Windows\\Workplace Join\\", "label": "Recovery-Check", "use": null, "reference": null}
+    ],
+    "enrollmentTaskPath": "^\\\\Microsoft\\\\Windows\\\\EnterpriseMgmt\\\\",
+    "enrollmentTaskLabel": "MDM enrollment task",
+    "taskResults": [
+      {"code": 0, "text": "Succeeded"},
+      {"code": 267009, "text": "Running now"},
+      {"code": 267011, "text": "Has not run yet"},
+      {"code": 267014, "text": "Stopped by a user"}
+    ],
+    "netSetup": {
+      "start": "^(?<time>\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}):\\d{3} NetpDoDomainJoin\\s*$",
+      "end": "^(?<time>\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}):\\d{3} NetpDoDomainJoin: status:\\s*(?<code>0x[0-9A-Fa-f]+)\\s*$",
+      "domain": "^\\S+ \\S+ NetpJoinDomain\\b",
+      "workgroup": "^\\S+ \\S+ NetpJoinWorkgroup\\b",
+      "codes": [
+        {"code": "0x569", "text": "The account used for the join does not have the right to access the domain controller from the network.", "reference": "join569"},
+        {"code": "0xaac", "text": "A computer account with this name already exists in the domain.", "reference": "joinExisting"},
+        {"code": "0x8b0", "text": "A computer account with this name already exists in the domain.", "reference": "joinExisting"},
+        {"code": "0x6bf", "text": "A network device rejected packets between this device and the domain controller.", "reference": "join6bf"},
+        {"code": "0xc002001c", "text": "A network device rejected packets between this device and the domain controller.", "reference": "join6bf"},
+        {"code": "0x6d9", "text": "The network connection between this device and the domain controller is blocked.", "reference": "join6d9"},
+        {"code": "0xa8b", "text": "The DNS name of a domain controller of the domain could not be resolved.", "reference": "joinA8b"},
+        {"code": "0x40", "text": "A Kerberos ticket for the file share session to the domain controller could not be got.", "reference": "join40"},
+        {"code": "0x54b", "text": "The domain could not be contacted: no domain controller was found.", "reference": "join54b"},
+        {"code": "0x232a", "text": "The DNS name of the domain could not be resolved.", "reference": "join232a"},
+        {"code": "0x3a", "text": "The connection to the domain controller on TCP port 389 is not reliable.", "reference": "join3a"},
+        {"code": "0x216d", "text": "The account has joined its limit of computers to the domain, or a Group Policy stops it from joining computers.", "reference": "join216d"}
+      ]
+    }
+  },
+  "findings": {
+    "expired": {
+      "id": "Certificates.IntuneDevice.Expired",
+      "title": "Intune device certificate has expired",
+      "many": "Intune device certificates have expired",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "causeConfidence": "High confidence",
+      "cause": "The device did not reach Intune during the time in which Windows renews the certificate, for example because it was switched off or had no connection for weeks. Microsoft says that Windows does not renew a certificate that has already expired.",
+      "recommendations": [
+        "Check the date and time of the device first. A clock that is far ahead makes a valid certificate look expired.",
+        "If the clock is right, the device can no longer sign in to Intune with this certificate. Unenroll it and enroll it again: in Settings > Accounts > Access work or school, disconnect the account and connect it again, or reset the device and let it enroll.",
+        "If many devices show this, look for what kept them from Intune for weeks: storage, a network that blocks Intune, or a disabled device in Microsoft Entra ID."
+      ],
+      "references": [
+        "renewal"
+      ]
+    }
+  },
+  "references": {
+    "renewal": {
+      "title": "Certificate renewal: the schedule, and that an expired certificate is not renewed automatically",
+      "url": "https://learn.microsoft.com/windows/client-management/certificate-renewal-windows-mdm#certificate-renewal-schedule-configuration",
+      "checked": "2026-12-27"
+    },
+    "helloConflict": {
+      "title": "Configure Windows Hello for Business: policy conflicts from multiple policy sources",
+      "url": "https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/configure#policy-conflicts-from-multiple-policy-sources",
+      "checked": "2026-12-27"
+    },
+    "helloKeys": {
+      "title": "Configure Windows Hello for Business: the registry values of Group Policy and of the CSP",
+      "url": "https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/configure#disable-windows-hello-for-business-enrollment",
+      "checked": "2026-12-27"
+    },
+    "targeted": {
+      "title": "Microsoft Entra hybrid join targeted deployment: the client-side registry setting",
+      "url": "https://learn.microsoft.com/entra/identity/devices/hybrid-join-control",
+      "checked": "2026-12-27"
+    },
+    "workplaceJoin": {
+      "title": "Plan your Microsoft Entra hybrid join: the BlockAADWorkplaceJoin registry value",
+      "url": "https://learn.microsoft.com/entra/identity/devices/hybrid-join-plan",
+      "checked": "2026-12-27"
+    },
+    "groupPolicyEnrollment": {
+      "title": "Enroll a Windows device automatically using Group Policy",
+      "url": "https://learn.microsoft.com/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
+      "checked": "2026-12-27"
+    },
+    "task": {
+      "title": "Troubleshoot Microsoft Entra hybrid joined devices",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-hybrid-join-windows-current",
+      "checked": "2026-12-27"
+    },
+    "domainJoin": {
+      "title": "Active Directory domain join troubleshooting guidance",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/active-directory-domain-join-troubleshooting-guidance",
+      "checked": "2026-12-27"
+    },
+    "join569": {
+      "title": "Error code 0x569: The user has not been granted the requested logon type at this computer",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/error-0x569-not-granted-logon-type",
+      "checked": "2026-12-27"
+    },
+    "joinExisting": {
+      "title": "Error code 0xaac: Failure when you use an existing computer account to join a domain",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/failure-when-you-use-an-existing-computer-account-to-join-a-domain",
+      "checked": "2026-12-27"
+    },
+    "join6bf": {
+      "title": "Status code 0x6bf or 0xc002001c: The remote procedure call failed and did not execute",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/status-code-0x6bf-0xc002001c",
+      "checked": "2026-12-27"
+    },
+    "join6d9": {
+      "title": "Error code 0x6D9: There are no more endpoints available from the endpoint mapper",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/domain-join-error-0x6d9-there-are-no-more-endpoints-available-from-the-endpoint-mapper",
+      "checked": "2026-12-27"
+    },
+    "joinA8b": {
+      "title": "Error code 0xa8b: An attempt to resolve the DNS name of a DC in the domain being joined has failed",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/error-0xa8b-resolve-dns-fail",
+      "checked": "2026-12-27"
+    },
+    "join40": {
+      "title": "Error code 0x40: The specified network name is no longer available",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/domain-join-error-0x40-the-specified-network-name-is-no-longer-available",
+      "checked": "2026-12-27"
+    },
+    "join54b": {
+      "title": "Domain join error code 0x54b",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/error-code-0x54b",
+      "checked": "2026-12-27"
+    },
+    "join232a": {
+      "title": "Domain join error code 0x0000232A",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/error-code-0x0000232a",
+      "checked": "2026-12-27"
+    },
+    "join3a": {
+      "title": "Status code 0x3a: The specified server cannot perform the requested operation",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/status-code-0x3a-server-not-perform-operation",
+      "checked": "2026-12-27"
+    },
+    "join216d": {
+      "title": "Status code 0x216d: Your computer could not be joined to the domain",
+      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/status-code-0x216d-not-joined-domain",
+      "checked": "2026-12-27"
+    }
+  }
+}

@@ -14,7 +14,17 @@ function Format-ITRegistryValueText {
             if ($data -is [long] -or $data -is [int]) { return 'dword:{0:x8}' -f [long]$data }
             return [string]$data
         }
-        'QWord' { if ($null -ne $data) { return 'qword:{0:x16}' -f [UInt64]$data } }
+        'QWord' {
+            if ($null -ne $data) {
+                # Data that is not a number is given as found, as for a DWord: bytes of another length than eight in a
+                # .reg file, or text such as '[not collected]' in a collector snapshot. A cast would throw, and one
+                # such value would stop the matching of its whole registry; -as gives null instead.
+                $number = $data -as [UInt64]
+                if ($null -ne $number) { return 'qword:{0:x16}' -f $number }
+                if ($data -is [byte[]]) { return (($data | ForEach-Object { $_.ToString('x2') }) -join ',') }
+                return [string]$data
+            }
+        }
         'MultiString' { return (@($data) -join "`n") }
         { $_ -in 'String', 'ExpandString' } { return [string]$data }
         default {

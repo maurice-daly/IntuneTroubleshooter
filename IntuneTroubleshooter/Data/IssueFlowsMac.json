@@ -1,0 +1,2407 @@
+{
+  "id": "IssueFlowsMac",
+  "version": "0.6.0",
+  "status": "draft",
+  "date": "2026-12-28",
+  "description": "The flows of a Mac, with the evidence that sets each step's state: the enrollment and setup, the check-ins with the MDM server, what the Mac holds about its compliance, apps the Microsoft Intune agent installs (DMG and unmanaged PKG), shell scripts, the agent's check-in, updates of macOS and updates of the Microsoft 365 apps. Same form as IssueFlows.json, which holds the Windows flows; the two share no flow ID, because a code's meaning is tied to its flow (docs/adr/0023-macos.md). Every pattern marked Observed was read in the agent log of one Mac (agent 2611.024, macOS 27.2.1); Microsoft does not document the log's text. The patterns mset.* read records of macOS itself (Register-ITMacSetupSource), which Apple does not document. So do the patterns mchk.* (Register-ITMacMdmCheckInSource) and mupd.* (Register-ITMacUpdateSource). The pattern mcomp.portal reads Company Portal's own log (Register-ITMacComplianceSource), which Microsoft does not document. The patterns maup.* read the collector's extract of Microsoft AutoUpdate's log (Register-ITMacAppUpdateSource), which Microsoft does not document either.",
+  "conventions": {
+    "regexDialect": ".NET, case-sensitive, culture-invariant, applied to the message of an agent log record (the sixth part of the line, with the lines that continue it). Named captures carry identifiers and values.",
+    "whenValues": "Values in a rule's when are .NET regexes applied to the named capture or event field. <appId> and other <key> tokens are replaced by the escaped key value of the flow instance. position names the record that must come before or after.",
+    "impliedBy": "A step is completedImplied when a step it lists has its own direct evidence (completed, failed, repeating or inProgress from a rule) in the same attempt. Implication is not chained: each list is complete. The implied step takes the link confidence of the implying record, so an implication from a Possible link is Possible.",
+    "macros": {
+      "%GUID%": "[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}"
+    },
+    "evidenceStatus": {
+      "Observed": "Matched in the agent log of a real Mac and checked by reading the records. A value named as not seen in a pattern's meaning is not Observed.",
+      "Documented": "Stated on a Microsoft page in 'doc'. The log's text itself is not documented by Microsoft.",
+      "Unverified": "Not seen in any package and not documented. 'needed' says what would confirm it. Engines must not draw a proven state from it."
+    },
+    "time": {
+      "agent": "'yyyy-MM-dd HH:mm:ss:fff' with no offset. Whether it is local time or UTC is worked out for each package from commands/time.txt (Get-ITMacAgentTimeMode); when the package cannot tell, the UTC time is empty."
+    }
+  },
+  "zones": [
+    {
+      "id": "cloud",
+      "label": "Microsoft cloud",
+      "meaning": "The Intune service and its gateway. Look at assignment, service state and tenant configuration."
+    },
+    {
+      "id": "network",
+      "label": "Network path",
+      "meaning": "Proxy, DNS, firewall, TLS inspection and the content addresses. Look at the network."
+    },
+    {
+      "id": "device",
+      "label": "Device",
+      "meaning": "The agent, scripts, installers and local state. Look at the Mac."
+    }
+  ],
+  "states": [
+    {
+      "id": "completed",
+      "label": "Completed",
+      "rule": "Direct evidence of success for the same identifier, or an implication declared on the step."
+    },
+    {
+      "id": "completedImplied",
+      "label": "Completed (implied)",
+      "rule": "No record of its own, but a later step with direct evidence cannot happen without it. Only where the step lists impliedBy. Drawn with a distinct mark; details name the implying record."
+    },
+    {
+      "id": "failed",
+      "label": "Failed",
+      "rule": "Direct evidence of failure for the same identifier, and no later success in the same attempt."
+    },
+    {
+      "id": "repeating",
+      "label": "Repeating",
+      "rule": "The same identifier fails at the same step with the same code in two or more attempts (see loops)."
+    },
+    {
+      "id": "completedAfterRetry",
+      "label": "Completed after a retry",
+      "rule": "One or more failures, then success at the same step for the same identifier."
+    },
+    {
+      "id": "inProgress",
+      "label": "In progress",
+      "rule": "Start evidence without an end, and the log covers the time after the start up to collection with no end record."
+    },
+    {
+      "id": "notReached",
+      "label": "Not reached",
+      "rule": "An earlier step failed or ended the flow in this attempt."
+    },
+    {
+      "id": "skipped",
+      "label": "Skipped",
+      "rule": "Evidence that the flow chose not to run the step (not applicable, filter, already detected, no remediation script)."
+    },
+    {
+      "id": "noEvidence",
+      "label": "No evidence",
+      "rule": "Nothing found, including when the log covering the time is missing or rotated. Never drawn as completed."
+    }
+  ],
+  "linkConfidence": {
+    "sharedId": "Confirmed: the same app or script ID in both records.",
+    "threadSequence": "High confidence: same thread, between a start and end record that carry the ID.",
+    "eventSequence": "High confidence: the next record of the expected kind in the same log, no other start record between.",
+    "timeOnly": "Possible at most, and only with a named rule and window."
+  },
+  "patterns": [
+    {
+      "id": "mset.enrolled",
+      "kind": "log",
+      "files": [
+        "profiles.json"
+      ],
+      "regex": "^Management profile '(?<name>.*)' \\(Device, (?<when>\\w+)\\): ProfileInstallDate (?<date>.+)$",
+      "meaning": "The profile with the com.apple.mdm payload: its install date is when the Mac enrolled.",
+      "status": "Observed"
+    },
+    {
+      "id": "mset.profile",
+      "kind": "log",
+      "files": [
+        "profiles.json"
+      ],
+      "regex": "^Profile '(?<name>.*)' \\((?<scope>Device|User), (?<when>Setup|Later|Unknown)\\): ProfileInstallDate (?<date>.+)$",
+      "meaning": "A profile installed at collection. when is Setup for one installed before the end of the setup window (Data/Facts/SetupMac.json window).",
+      "status": "Observed"
+    },
+    {
+      "id": "mset.done",
+      "kind": "log",
+      "files": [
+        "setup.txt"
+      ],
+      "regex": "^Setup Assistant finished, (?<order>after|before|and when) the Mac enrolled",
+      "meaning": "The time of /var/db/.AppleSetupDone, which macOS makes when Setup Assistant ends. An update of macOS did not change it on the Mac it was read on.",
+      "status": "Observed"
+    },
+    {
+      "id": "mset.install",
+      "kind": "log",
+      "files": [
+        "install-history.json"
+      ],
+      "regex": "^Installed: '(?<name>.*)' by (?<by>.+?)(?:, (?<count>\\d+) times in the first .*)?$",
+      "meaning": "An entry of InstallHistory.plist: an app that was installed, and the program that installed it. Who asked for it is not recorded.",
+      "status": "Observed"
+    },
+    {
+      "id": "mset.refused",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log"
+      ],
+      "regex": "Sending HTTP request \\([A-Z]+\\) \\[(?<answer>Error|CommandFormatError)\\(InstallProfile\\):(?<command>%GUID%)\\]",
+      "meaning": "The Mac answered the command to install a profile with an error. The line [ErrorChain.0] on the same thread says why.",
+      "status": "Observed"
+    },
+    {
+      "id": "mset.accepted",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log"
+      ],
+      "regex": "Sending HTTP request \\([A-Z]+\\) \\[(?<answer>Acknowledged)\\(InstallProfile\\):(?<command>%GUID%)\\]",
+      "meaning": "The Mac installed the profile it was sent.",
+      "status": "Observed"
+    },
+    {
+      "id": "mchk.push",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^APS: Received push message",
+      "meaning": "Apple's push service delivered Intune's request to check in. The collector cuts the topic off.",
+      "status": "Observed"
+    },
+    {
+      "id": "mchk.start",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^>>>>> Sending HTTP request \\([A-Z]+\\) \\[(?<what>[A-Za-z]+)(?::%GUID%)?\\]",
+      "meaning": "The Mac starts a check-in: it tells the server that it is idle and asks for commands. A few begin with NotNow or Acknowledged without a command.",
+      "status": "Observed"
+    },
+    {
+      "id": "mchk.reply",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^<<<<< Received HTTP response \\((?<http>2\\d\\d)\\) \\[(?<answer>[A-Za-z]+)(?:\\((?<command>[A-Za-z]+)\\))?(?::%GUID%)?\\]",
+      "meaning": "The MDM server answered a request. Between the brackets is what the Mac had sent: Idle, or its answer to a command (Acknowledged, NotNow or Error). Only the status 200 has been seen.",
+      "status": "Observed"
+    },
+    {
+      "id": "mchk.httperror",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^<<<<< Received HTTP response \\((?<status>(?!2\\d\\d\\))\\d+)\\) \\[(?<answer>[A-Za-z]+)(?:\\((?<command>[A-Za-z]+)\\))?(?::%GUID%)?\\]",
+      "meaning": "The MDM server turned a request down. The form of the line is that of mchk.reply; a status other than 200 has not been seen.",
+      "status": "Unverified",
+      "needed": "A log of a Mac whose MDM server answered with another status than 200."
+    },
+    {
+      "id": "mchk.noreply",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^<<<<< Received response '(?<nothing>[^']*)' \\[(?<answer>[A-Za-z]+)(?:\\((?<command>[A-Za-z]+)\\))?(?::%GUID%)?\\]",
+      "meaning": "A request got no answer. '(null)' is what the log holds in place of the reply. Frequent and normal while a Mac sleeps or goes to sleep.",
+      "status": "Observed"
+    },
+    {
+      "id": "mchk.neterror",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^\\[CE\\] Sending '(?<what>[^']+)' request to server ==> Error Domain=(?<domain>\\S+) Code=(?<errorCode>-?\\d+)(?: \"(?<text>[^\"]*)\")?",
+      "meaning": "Why the request got no answer, in macOS's words. Seen: -1001 The request timed out. -1005 The network connection was lost. -1009 The internet connection appears to be offline.",
+      "status": "Observed"
+    },
+    {
+      "id": "mchk.run",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^The last (?<count>\\d+) check-ins got no answer, counted by this module\\.",
+      "meaning": "Not a line of the log: added by Register-ITMacMdmCheckInSource after the last of the check-ins that got no answer, when they are more than sleep explains (AnalysisRulesMac.json timeRules.checkInRun). It counts mchk.noreply.",
+      "status": "Observed"
+    },
+    {
+      "id": "mcomp.asked",
+      "kind": "log",
+      "files": [
+        "mdm-commands.log (check-ins)"
+      ],
+      "regex": "^<<<<< Received HTTP response \\((?<http>2\\d\\d)\\) \\[(?<answer>[A-Za-z]+)\\((?<command>DeviceInformation|SecurityInfo)\\)(?::%GUID%)?\\]",
+      "meaning": "The MDM server took the Mac's answer to one of the two commands that ask for its state. The log does not hold what the answer said.",
+      "status": "Observed"
+    },
+    {
+      "id": "mcomp.portal",
+      "kind": "log",
+      "files": [
+        "CompanyPortalMac*.log"
+      ],
+      "regex": "^Company Portal, about this Mac: complianceState: (?<state>[^;]+); lastSuccessfulCheckinEndTime: (?<checkin>[^;]+); complianceIssues: (?<issues>\\d+|\\(not recorded\\))",
+      "meaning": "What Intune told Company Portal about this Mac, made by Register-ITMacComplianceSource from the values in Company Portal's log. The line itself holds the serial number and the user's other devices.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.handle",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Handling app policy\\. PolicyID: (?<policyId>%GUID%), Primary BundleID: (?<bundleId>[^,]*), IgnoreVersion: (?<ignoreVersion>\\w+), Count: (?<count>\\d+), AppType: (?<appType>\\w+), App Policy Intent: (?<intent>\\w+)",
+      "meaning": "The agent starts on an app it was assigned. Count is the number of bundle IDs in the app's list of included apps. Opens an attempt.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.handle.done",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Handling app policy finished\\. PolicyID: (?<policyId>%GUID%)",
+      "meaning": "The agent is done with the app for this check-in, however it ended.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.measure",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Policy measurement\\. (?:Error: .*?, )?ID: (?<policyId>%GUID%), Context: macAppInstall, Duration: (?<duration>[\\d.eE+-]+), Status: (?<status>\\w+)(?:\\((?<detail>.*)\\))?",
+      "meaning": "How long the agent worked on the app, and a status. Status 'success' is not proof that the app was installed: it was written for both attempts that ended with mapp.dl.fail. 'failure(...)' with an Error part in front is the form the same writer (ExecutionClock) uses for a failed activity; it has not been seen for an app.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.found",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Found bundle path URL for (?<appType>\\w+) app\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), BundleID: (?<bundleId>[^,]*),",
+      "meaning": "A bundle ID of the app's list is on the disk.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.detect.version",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Detected installed app version\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), BundleID: (?<bundleId>[^,]*), AppType: (?<appType>\\w+), IgnoreVersion: (?<ignoreVersion>\\w+), Version: (?<version>\\S+)",
+      "meaning": "The version of the installed app, which the agent compares with the assigned one unless the app ignores versions.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.detect.update",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^App with specific bundle ID is installed on the device, but needs update\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), BundleID: (?<bundleId>[^,]*),",
+      "meaning": "Installed, in an older version than the assigned one.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.detect.missing",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^App with specific bundle ID is NOT installed on the device\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), BundleID: (?<bundleId>[^,]*),",
+      "meaning": "One bundle ID of the app's list is not on the disk.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.detect.notondisk",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^App not found on disk, trying to detect app receipt PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), BundleID: (?<bundleId>[^,]*),",
+      "meaning": "The primary bundle ID is not on the disk; the agent looks for an installer receipt next (PKG apps).",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.detect.noreceipt",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Receipt not detected in receipt library, install app PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), BundleID: (?<bundleId>[^,]*),",
+      "meaning": "No receipt either: the agent takes the app as not installed and installs it.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.detect.receipt",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Found receipt for PKG app\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), BundleID: (?<bundleId>[^,]*),",
+      "meaning": "An installer receipt for the bundle ID is there.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.notrequired",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^App is not required to be installed PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), AppType: (?<appType>\\w+), BundleID: (?<bundleId>.*)$",
+      "meaning": "Detection found the app as assigned: nothing is installed in this check-in.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.plan",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^App policy execution plan: (?<plan>Install (?:PKG|DMG) app) .*? PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), AppType: (?<appType>\\w+), BundleID: (?<bundleId>.*)$",
+      "meaning": "Detection decided that the app has to be installed or updated.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.install.start",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Starting app installation for mac app policy\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), AppType: (?<appType>\\w+)",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.dl.meta",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Start app content info metadata download PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ",
+      "meaning": "The agent asks the service where the app's content is.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.dl.meta.ok",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Successfully fetched app content info response from GW\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.dl.start",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Starting app binary download for mac app policy\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), Size: (?<size>[\\d.]+)",
+      "meaning": "Size is in bytes.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.dl.attempt",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Attempt (?<attempt>\\d+) of (?<attempts>\\d+) to download app binary\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ",
+      "meaning": "A download try. A second try follows a failed first one after a wait (seen: 180 seconds); what the failure was is not written with the app's ID.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.dl.done",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Successfully downloaded app binary content\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.decrypt",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Starting app binary decryption for mac app policy\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ",
+      "meaning": "No record marks the end of decryption; the next step's record shows that it ended.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.required",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^(?<action>Install|Update) required for app PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.pkg.start",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Starting PKG app installation PolicyID: (?<policyId>%GUID%), BundleID: (?<bundleId>[^,]*), AppName: (?<appName>.*)$",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.pkg.trust",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Resolved PKG signature trust strategy PolicyID: (?<policyId>%GUID%), EnforcementState: (?<enforcement>\\w+), Status: (?<trust>\\w+), Strategy: (?<strategy>\\w+)",
+      "meaning": "Whether the package's signature is trusted. Seen: enabled, trusted, standardTrust.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.pkg.ok",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Successful PKG installation - installer completed with success status PolicyID: (?<policyId>%GUID%)",
+      "meaning": "macOS's installer ended with success.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.dmg.start",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Starting app update from DMG\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*)$",
+      "meaning": "Seen for an update. The text for a first installation from a DMG has not been seen.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.installed",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Successfully installed all apps PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ComplianceState: (?<complianceState>\\w+), EnforcementState: (?<enforcementState>\\w+),",
+      "meaning": "Seen: Installed, Success.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.state",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Successfully cached new app policy state change record\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ComplianceState: (?<complianceState>\\w+), EnforcementState: (?<enforcementState>\\w+)",
+      "meaning": "The state the agent keeps for the app and reports when it changes. Seen: Installed, Success.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.report.added",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^App policy added to batch report PolicyID: (?<policyId>%GUID%)",
+      "meaning": "The app's result is put into the report the agent sends next. The record of the sending itself names no app.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.dl.fail",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Error downloading app binary file\\. PolicyID: (?<policyId>%GUID%), AppName: (?<appName>.*?), ExitCode: (?<exitCode>-?\\d+), ErrorDetails: (?<detail>.*?), ComplianceState: (?<complianceState>\\w+), EnforcementState: (?<enforcementState>\\w+)",
+      "meaning": "The app's content could not be fetched, written at level I. Seen twice, with ExitCode -2016214734 (0x87D30132, which Microsoft's pages do not list), ErrorDetails 'Error fetching content info response from GW.' and both states Error, right after a request to the service lost its network connection (magt.gw.fail). The agent then handled the app again one second later (mapp.retry) and installed it. A download that fails after its three tries has not been seen and may be written differently.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.retry",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Retrying policy execution after delay\\. Attempt (?<attempt>\\d+) Context: AppPolicyHandler, PolicyID: (?<policyId>%GUID%), Duration: (?<delay>[\\d.]+)",
+      "meaning": "The agent handles the app again after a failure, without waiting for the next check-in. Seen after mapp.dl.fail, with Attempt 1 and a delay of one second.",
+      "status": "Observed"
+    },
+    {
+      "id": "mapp.install.fail",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": null,
+      "meaning": "An installer that ended with an error.",
+      "status": "Unverified",
+      "needed": "A PKG whose installer fails, and a DMG without an app in it (test Mac 5 of docs/MACOS-COLLECTOR.md)."
+    },
+    {
+      "id": "mapp.preinstall",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": null,
+      "meaning": "The pre-install script of a PKG app.",
+      "status": "Unverified",
+      "needed": "A PKG app with a pre-install script, one that succeeds and one that fails (documented code 2016214710).",
+      "doc": [
+        "https://learn.microsoft.com/intune/app-management/deployment/add-unmanaged-pkg-macos"
+      ]
+    },
+    {
+      "id": "mapp.postinstall",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": null,
+      "meaning": "The post-install script of a PKG app. Intune reports the app as installed whatever the script returns.",
+      "status": "Unverified",
+      "needed": "A PKG app with a post-install script that fails.",
+      "doc": [
+        "https://learn.microsoft.com/intune/app-management/deployment/add-unmanaged-pkg-macos"
+      ]
+    },
+    {
+      "id": "mscr.schedule",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Adding script to scheduler PolicyID: (?<policyId>%GUID%)",
+      "meaning": "The agent has the script and plans its runs.",
+      "status": "Observed"
+    },
+    {
+      "id": "mscr.run",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Running recurring script policy PolicyID: (?<policyId>%GUID%), ExecutionContext: (?<context>\\w+), ExecutionFrequency: (?<frequency>\\d+), RetryCount: (?<retryCount>\\d+), BlockExecutionNotifications: (?<quiet>\\w+)",
+      "meaning": "A run starts. ExecutionContext root: not as the signed-in user. ExecutionFrequency is in seconds (seen: 3600, 21600, 86400, 604800). RetryCount is the script's 'Max number of times to retry if script fails'.",
+      "status": "Observed"
+    },
+    {
+      "id": "mscr.retry",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Retrying recurring script policy PolicyID: (?<policyId>%GUID%), TotalRetries: (?<retries>\\d+), ExitCode: (?<exitCode>-?\\d+)",
+      "meaning": "A run ended with an exit code other than 0 and is tried again. Seen about an hour after the run started.",
+      "status": "Observed"
+    },
+    {
+      "id": "mscr.result",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Recurring script policy ran PolicyID: (?<policyId>%GUID%), TotalRetries: (?<retries>\\d+), Status: (?<status>\\w+), ExitCode: (?<exitCode>-?\\d+)",
+      "meaning": "How the run ended, after its retries. Seen: Success with 0, Failure with 15 after 2 retries.",
+      "status": "Observed",
+      "doc": [
+        "https://learn.microsoft.com/intune/device-management/tools/run-shell-scripts-macos"
+      ]
+    },
+    {
+      "id": "mscr.advisory",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Script advisory on recurring script policy PolicyID: (?<policyId>%GUID%), Description: \\[(?<advice>[^\\]]*)\\]",
+      "meaning": "A remark of the agent about the script's text. Seen: zsh usage, sudo usage, multiple shebangs. Not a failure.",
+      "status": "Observed"
+    },
+    {
+      "id": "mscr.report.added",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Script policy added to batch report PolicyID: (?<policyId>%GUID%)",
+      "meaning": "The script's result is put into the report the agent sends next. A script with a frequency reports only its first run.",
+      "status": "Observed",
+      "doc": [
+        "https://learn.microsoft.com/intune/device-management/tools/run-shell-scripts-macos"
+      ]
+    },
+    {
+      "id": "mscr.once",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": null,
+      "meaning": "A script without a frequency, which runs once.",
+      "status": "Unverified",
+      "needed": "A Mac with a shell script whose frequency is Not configured."
+    },
+    {
+      "id": "mscr.user",
+      "kind": "log",
+      "files": [
+        "IntuneMDMAgent*.log"
+      ],
+      "regex": null,
+      "meaning": "A script that runs as the signed-in user; its records are expected in the user's agent log.",
+      "status": "Unverified",
+      "needed": "A Mac with a script set to run as the signed-in user, and its ~/Library/Logs/Microsoft/Intune."
+    },
+    {
+      "id": "magt.verify.start",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Started executing sync activity Context: verify enrollment status",
+      "meaning": "The agent asks the Intune service whether the Mac is still enrolled. Seen before each check-in, which starts within the same second. Opens an attempt.",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.verify.ok",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Finished executing sync activity Context: verify enrollment status",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.verify.fail",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Error executing sync activity Context: verify enrollment status, Error: (?<error>.*)$",
+      "meaning": "The question ended in an error and no check-in started. Seen twice, each time 300 seconds after the start, right after the Mac was started and before it was online; the agent tried again a second later, and that worked.",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.net.fail",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Network request failed\\. Method: (?<method>[A-Z]+), .*?URL: https?://(?<host>[^/,\\s]+).*?, Error: (?<error>.*)$",
+      "meaning": "A request of the agent failed on the network, in macOS's words. It names no activity, so it is taken with a check-in only while that waits for the answer about the enrollment. Seen: 'The Internet connection appears to be offline.', 'The network connection was lost.' and a timeout.",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.checkin.start",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Starting sidecar gateway service checkin",
+      "meaning": "The agent starts a check-in with the Intune service. Joins the attempt that magt.verify.start opened; without one it opens its own.",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.fetch.start",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Starting policy fetch Context: PolicyFetcher",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.fetch.apps",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Enqueued (?<count>\\d+) app policy items Context: PolicyFetcher",
+      "meaning": "The service answered with the apps assigned.",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.fetch.scripts",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Enqueued (?<count>\\d+) script policy items Context: PolicyFetcher",
+      "meaning": "The service answered with the scripts assigned.",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.fetch.done",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Finished fetching policies Context: PolicyFetcher",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.checkin.done",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Finished sidecar gateway service checkin",
+      "meaning": "The check-in ended, after the apps and scripts it brought were handled, which can be hours later.",
+      "status": "Observed"
+    },
+    {
+      "id": "magt.gw.fail",
+      "kind": "log",
+      "files": [
+        "IntuneMDMDaemon*.log"
+      ],
+      "regex": "^Failed to receive response from Sidecar GW service\\. Error: (?<error>.*)$",
+      "meaning": "A request to the service got no answer. Seen twice, with 'The network connection was lost.', while the content information of an app was asked for (mapp.dl.fail follows); not seen while policies were fetched.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.declared",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUDDMController: Scheduling update with declaration: .*?EnforcedInstallDate:(?<deadline>[^|]*)\\|(?:[^|]*\\|)*?VersionString:(?<version>\\d[^|]*)\\|",
+      "meaning": "A declaration of the MDM server (declarative device management) asks for this version. The enforced time is the Mac's local time, without an offset. It can arrive again after the version is installed.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.declare.fail",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "Failed to add declaration: .*?EnforcedInstallDate:(?<deadline>[^|]*)\\|(?:[^|]*\\|)*?VersionString:(?<version>[^|]*)\\|.*?Error Domain=(?<domain>\\S+) Code=(?<errorCode>-?\\d+)(?: \"(?<detail>[^\"]*)\")?",
+      "meaning": "macOS did not take a declaration. Seen with code 9100, no enforced date, and a version that was a placeholder nobody had replaced.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.enforced",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "\\[DDM\\] Enforced date time install \\((?<deadline>[^)]*)\\) already passed",
+      "meaning": "The enforced time has come or is past, and macOS plans the install itself. The line names no version.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.offered",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^\\s*(?<kind>minor|major)PrimaryDescriptor: SUMacControllerDescriptor\\(.*?\\bSU:macOS (?:[A-Za-z]+ )*(?<version>\\d+(?:\\.\\d+)*(?: \\([a-z]\\))?) (?<build>\\w+) ",
+      "meaning": "An update Apple offers this Mac, as macOS found it when it looked for updates.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.found",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "Found product with requested PMV \\((?<requested>[^)]*)\\): <SUOSU\\w*Product: MSU_UPDATE_(?<build>[^_ >]+)_patch_(?<version>[^_ >]+)_\\w+>",
+      "meaning": "macOS found the update a declaration asks for.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.dl.progress",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUMobileSoftwareUpdateController: Downloaded\\? 0, Downloading\\? 1",
+      "meaning": "A download is running. The line names no version.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.dl.have",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUMobileSoftwareUpdateController: Downloaded\\? 1,",
+      "meaning": "The update is on the disk. The line names no version.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.dl.done",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUMobileSoftwareUpdateController: Download finished: \\(null\\)",
+      "meaning": "A download ended without an error: (null) stands where an error would be. The line names no version.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.dl.none",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUMobileSoftwareUpdateController: Download finished: Error Domain=SUMacControllerError Code=(?<errorCode>7109|7114|7507|7701)\\b",
+      "meaning": "A request to download that did not start or was taken back: 7109 the same request was running, 7114 the asking program cancelled it, 7507 the asking program had to wait, 7701 there was nothing to download. Each was seen before a download that worked, or with nothing on offer, so none is a failure.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.dl.fail",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUMobileSoftwareUpdateController: Download finished: Error (?!Domain=SUMacControllerError Code=(?:7109|7114|7507|7701)\\b)Domain=(?<domain>\\S+) Code=(?<errorCode>-?\\d+)(?: \"(?<detail>[^\"]*)\")?",
+      "meaning": "A download ended with an error that is not one of the four in mupd.dl.none. The form of the line was seen with those four codes only; no code of a real failure has been seen yet, so the code is shown as written.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.downloaded",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "<SUOSU\\w*Product: MSU_UPDATE_(?<build>[^_ >]+)_patch_(?<version>[^_ >]+)_\\w+>.* is already downloaded",
+      "meaning": "The update is on the disk, not yet prepared.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.prepared",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "<SUOSU\\w*Product: MSU_UPDATE_(?<build>[^_ >]+)_patch_(?<version>[^_ >]+)_\\w+>.* is already prepared",
+      "meaning": "The update is unpacked and ready: only the install at a restart is left.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.apply",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUPostLogoutInstallOperation: Applying MSU update",
+      "meaning": "The install starts, after the user is signed out. The line names no version.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.set",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "Set install date for <SUOSU\\w*Product: MSU_UPDATE_(?<build>[^_ >]+)_patch_(?<version>[^_ >]+)_\\w+>",
+      "meaning": "macOS puts the update into its own list of installed updates, at the end of the install and before the restart.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.applied",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUPostLogoutInstallOperation: Applied MSU update",
+      "meaning": "The install is done. The line names no version.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.reboot",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^SUOSUPostLogoutInstallOperation: Rebooting \\(success = (?<success>\\d+)",
+      "meaning": "The restart after the install, with macOS's own word for how the install went. Only success = 1 has been seen.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.start",
+      "kind": "log",
+      "files": [
+        "software-update.log"
+      ],
+      "regex": "^softwareupdated: Starting with build (?<version>\\d+(?:\\.\\d+)*(?: \\([a-z]\\))?) \\((?<build>\\w+)\\)",
+      "meaning": "The software update service starts, at each start of the Mac, and writes the version of macOS that runs.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.list",
+      "kind": "log",
+      "files": [
+        "update-journal.json"
+      ],
+      "regex": "^macOS lists it as installed: macOS\\b.*, version (?<version>\\d+(?:\\.\\d+)*(?: \\([a-z]\\))?)(?:, build (?<build>\\w+))?$",
+      "meaning": "An entry of macOS's own list of installed updates (what 'softwareupdate --history' prints). Its time is that of mupd.set.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.receipt",
+      "kind": "log",
+      "files": [
+        "update-journal.json"
+      ],
+      "regex": "^InstallHistory\\.plist, written by softwareupdated: macOS\\b.*, version (?<version>\\d+(?:\\.\\d+)*(?: \\([a-z]\\))?)$",
+      "meaning": "An entry of InstallHistory.plist. It was written two to four minutes after the install ended, so by the version it names, after the restart.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.first",
+      "kind": "log",
+      "files": [
+        "update-journal.json"
+      ],
+      "regex": "^macOS noted a first offer: MSU_UPDATE_(?<build>[^_ ]+)_patch_(?<version>[^_ ]+)_\\w+$",
+      "meaning": "When macOS noted that it offered the update for the first time. The log can hold an earlier offer.",
+      "status": "Observed"
+    },
+    {
+      "id": "mupd.now",
+      "kind": "log",
+      "files": [
+        "update-journal.json"
+      ],
+      "regex": "^The Mac runs macOS (?<version>\\d+(?:\\.\\d+)*(?: \\([a-z]\\))?)(?: \\((?<build>\\w+)\\))? at collection$",
+      "meaning": "The version that ran when the package was collected (sw_vers).",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.accepted",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^UpdateFinder\\.AcceptedTarget AppID=(?<app>\\S+)(?: BundleVersion=(?<from>\\S+))? TargetVersion=(?<version>\\S+)",
+      "meaning": "AutoUpdate found an update for the app, with the version it goes to. Written by AutoUpdate 4.87; 4.86 did not write it.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.forced",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^ForcedUpdate AppID=(?<app>\\S+) TargetVersion=(?<version>\\S+) Utc=(?<deadline>\\S+)",
+      "meaning": "The time by which the update is installed even when the app is open, in UTC. AutoUpdate writes its whole list at every look for updates.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.begin",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^DownloadTask\\.DownloadBegin AppID=(?<app>\\S+) UpdateID=(?<update>\\S+)(?: BundleVersion=(?<from>\\S+))? TargetVersion=(?<version>\\S+)",
+      "meaning": "A download starts, with the version the app has and the version it goes to. The update ID is new for every try.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.retry",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^DownloadRetry AppID=(?<app>\\S+) UpdateID=(?<update>\\S+)(?: ErrorDomain=(?<domain>\\S+))?(?: ErrorCode=(?<errorCode>-?\\d+))?",
+      "meaning": "The download broke off, and AutoUpdate tries it once more by itself.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.done",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^DownloadTask\\.DownloadSuccess AppID=(?<app>\\S+) UpdateID=(?<update>\\S+)",
+      "meaning": "The update is on the disk.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.fail",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^DownloadFailed AppID=(?<app>\\S+) UpdateID=(?<update>\\S+)(?: ErrorDomain=(?<domain>\\S+))?(?: ErrorCode=(?<errorCode>-?\\d+))?(?: Detail=\"?(?<detail>[^\"]*)\"?)?$",
+      "meaning": "The download failed. The code and the words are those of macOS. AutoUpdate starts a new download at a later look for updates.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.status",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^InstallUpdatesTask\\.UpdateStatus AppID=(?<app>\\S+) UpdateID=(?<update>\\S+) Operation=(?<operation>\\S+)(?: Success=(?<success>\\S+))?(?: Timeout=(?<timeout>\\S+))?",
+      "meaning": "A step of the install: Begin and End of the install (for most apps into a copy), AppOpen when it has to wait because the app is open, and Restoring once the app was replaced. Only Success=YES has been seen.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.restore",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^InstallUpdatesTask\\.RestoreClone AppID=(?<app>\\S+) UpdateID=(?<update>\\S+)(?: Operation=(?<operation>\\S+))?(?: Success=(?<success>\\S+))?(?: onAppClose=(?<onClose>\\S+))?",
+      "meaning": "The updated copy takes the place of the app. AutoUpdate 4.86 wrote one record at the end, 4.87 one at the start too. Only Success=YES has been seen.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.app",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^AppUpdated App=(?:\"(?<appName>[^\"]*)\"|(?<appName>\\S+)) Clone=(?<clone>YES|NO)(?: Old=(?<old>\\S+))?(?: OldShort=\\S+)?(?: New=(?!\\k<old>(?: |$))(?<new>\\S+))?(?: NewShort=(?<newShort>\\S+))?$",
+      "meaning": "AutoUpdate's helper updated the app, or its copy (Clone=YES), with the version before and after. No version after means the package put the app under another name. The line names the app and not its ID.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.same",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^AppUpdated App=(?:\"(?<appName>[^\"]*)\"|(?<appName>\\S+)) Clone=(?<clone>YES|NO) Old=(?<old>\\S+)(?: OldShort=\\S+)? New=(?<new>\\k<old>)(?: |$)",
+      "meaning": "The installer ran, and the app has the version it had before.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.error",
+      "kind": "log",
+      "files": [
+        "autoupdate.log"
+      ],
+      "regex": "^UpdateError AppID=(?<app>\\S+) UpdateID=(?<update>\\S+)(?: Operation=(?<operation>\\S+))?(?: ErrorDomain=(?<domain>\\S+))?(?: ErrorCode=(?<errorCode>-?\\d+))?(?: Detail=\"?(?<detail>[^\"]*)\"?)?$",
+      "meaning": "An error with an update's ID that is not a failed download. Seen once: 'Relaunch Failed' after an install that worked, because the app had a new name. It sets no step.",
+      "status": "Observed"
+    },
+    {
+      "id": "maup.now",
+      "kind": "log",
+      "files": [
+        "apps.txt"
+      ],
+      "regex": "^Installed at collection: (?<app>\\S+), version (?<version>\\S+)(?:, shown as (?<newShort>\\S+))?$",
+      "meaning": "The version of the app that was installed when the package was collected (commands/apps.txt).",
+      "status": "Observed"
+    }
+  ],
+  "flows": [
+    {
+      "id": "macSetup",
+      "title": "Enrollment and setup",
+      "drawable": "proven",
+      "key": {
+        "id": "macSetup",
+        "note": "One for each Mac: the enrollment it has now."
+      },
+      "attempt": {
+        "boundary": "One: the package shows the last enrollment only."
+      },
+      "steps": [
+        {
+          "id": "enrolled",
+          "label": "Enrolled",
+          "zone": "cloud",
+          "component": "MDM enrollment",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mset.enrolled",
+              "link": "sharedId"
+            }
+          ]
+        },
+        {
+          "id": "profiles",
+          "label": "Profiles installed",
+          "zone": "device",
+          "component": "macOS",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mset.profile",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mset.accepted",
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "mset.refused",
+              "link": "sharedId",
+              "note": "Only a refusal during the setup counts here. One at another time is a finding of its own (Profiles.Refused)."
+            }
+          ]
+        },
+        {
+          "id": "setup",
+          "label": "Setup Assistant finished",
+          "zone": "device",
+          "component": "Setup Assistant",
+          "optional": true,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mset.done",
+              "when": {
+                "order": "^after$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "skipped",
+              "pattern": "mset.done",
+              "when": {
+                "order": "^before$"
+              },
+              "link": "sharedId",
+              "note": "The Mac was already set up when it enrolled."
+            }
+          ]
+        },
+        {
+          "id": "apps",
+          "label": "First apps installed",
+          "zone": "device",
+          "component": "Installer",
+          "optional": true,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mset.install",
+              "link": "timeOnly",
+              "note": "Within a day of the setup. The record does not say who asked for the app."
+            }
+          ]
+        }
+      ],
+      "presence": {
+        "stillPresent": "The last refusal is within two days of the end of the evidence, and the Mac has not taken the profile since.",
+        "cannotTell": "The last refusal is older."
+      },
+      "docs": [
+        "https://learn.microsoft.com/intune/device-enrollment/apple/setup-automated-macos"
+      ]
+    },
+    {
+      "id": "macMdmCheckIn",
+      "title": "MDM check-in",
+      "drawable": "proven",
+      "key": {
+        "id": "channel",
+        "note": "One for the Mac (user ID 0) and one for each user with a channel of their own."
+      },
+      "attempt": {
+        "boundary": "mchk.start",
+        "note": "One activity of one mdmclient process. It ends with its last reply."
+      },
+      "steps": [
+        {
+          "id": "push",
+          "label": "Push message arrived",
+          "zone": "network",
+          "component": "Apple Push Notification service",
+          "optional": true,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mchk.push",
+              "link": "timeOnly",
+              "note": "Up to a minute before the check-in. A Mac also checks in without one."
+            }
+          ]
+        },
+        {
+          "id": "start",
+          "label": "Check-in started",
+          "zone": "device",
+          "component": "macOS (mdmclient)",
+          "optional": false,
+          "repeatable": false,
+          "impliedBy": [
+            "answer"
+          ],
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mchk.start",
+              "link": "sharedId"
+            }
+          ]
+        },
+        {
+          "id": "answer",
+          "label": "MDM server answered",
+          "zone": "cloud",
+          "component": "MDM server",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mchk.reply",
+              "link": "sharedId"
+            },
+            {
+              "state": "inProgress",
+              "pattern": "mchk.noreply",
+              "when": {
+                "nothing": "^\\(null\\)$"
+              },
+              "link": "sharedId",
+              "note": "A single request without an answer is not called a failure: sleep causes many."
+            },
+            {
+              "state": "inProgress",
+              "pattern": "mchk.neterror",
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "mchk.httperror",
+              "link": "sharedId",
+              "drawZone": "cloud"
+            },
+            {
+              "state": "failed",
+              "pattern": "mchk.run",
+              "link": "sharedId",
+              "drawZone": "network",
+              "note": "Only when the failures at the end of the log are more than sleep explains."
+            }
+          ]
+        },
+        {
+          "id": "commands",
+          "label": "Commands answered",
+          "zone": "device",
+          "component": "macOS (mdmclient)",
+          "optional": true,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mchk.reply",
+              "when": {
+                "command": "."
+              },
+              "link": "sharedId",
+              "note": "The Mac handled a command and the server took its answer, whatever the answer was. A profile the Mac refused is a finding of its own."
+            }
+          ]
+        }
+      ],
+      "presence": {
+        "stillPresent": "The latest check-ins failed, up to at most two days before the end of the evidence, or none succeeded for days while the Intune agent did check in.",
+        "cannotTell": "The last failure is older, or nothing shows that the Mac was on."
+      },
+      "docs": [
+        "https://learn.microsoft.com/intune/device-configuration/troubleshoot-device-profiles"
+      ]
+    },
+    {
+      "id": "macCompliance",
+      "title": "Compliance readings",
+      "drawable": "partial",
+      "key": {
+        "id": "macCompliance",
+        "note": "One for the Mac. No policy ID is on it."
+      },
+      "steps": [
+        {
+          "id": "policy",
+          "label": "Compliance policy",
+          "zone": "cloud",
+          "component": "Intune service",
+          "optional": false,
+          "repeatable": false,
+          "rules": [],
+          "note": "No evidence on the Mac: always noEvidence."
+        },
+        {
+          "id": "reading",
+          "label": "State asked and answered",
+          "zone": "device",
+          "component": "macOS (mdmclient)",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mcomp.asked",
+              "when": {
+                "answer": "^Acknowledged$"
+              },
+              "link": "sharedId",
+              "note": "The answer was taken. What it said is not in the log."
+            },
+            {
+              "state": "inProgress",
+              "pattern": "mcomp.asked",
+              "when": {
+                "answer": "^NotNow$"
+              },
+              "link": "sharedId",
+              "note": "The Mac answers later."
+            }
+          ]
+        },
+        {
+          "id": "verdict",
+          "label": "Verdict",
+          "zone": "cloud",
+          "component": "Intune service",
+          "optional": false,
+          "repeatable": false,
+          "rules": [],
+          "note": "Computed in the Intune service, never in the package: always noEvidence."
+        },
+        {
+          "id": "portal",
+          "label": "Shown by Company Portal",
+          "zone": "device",
+          "component": "Company Portal",
+          "optional": true,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mcomp.portal",
+              "link": "sharedId",
+              "note": "What Company Portal showed at that time, whatever it was. It is not the state now."
+            }
+          ]
+        }
+      ],
+      "note": "The verdict step is always noEvidence. The state Company Portal showed is quoted with its time and is never the module's verdict.",
+      "presence": {
+        "cannotTell": "Always: the package does not hold the state Intune computes."
+      },
+      "docs": [
+        "https://learn.microsoft.com/intune/device-security/compliance/monitor-policy"
+      ]
+    },
+    {
+      "id": "macApp",
+      "title": "Mac app (DMG or PKG)",
+      "drawable": "proven",
+      "key": {
+        "id": "policyId",
+        "note": "The app's ID in Intune. Every record carries it, and most the app's name."
+      },
+      "attempt": {
+        "boundary": "mapp.handle",
+        "closes": [
+          "mapp.handle.done"
+        ]
+      },
+      "steps": [
+        {
+          "id": "policy",
+          "label": "Assignment received",
+          "zone": "cloud",
+          "component": "Intune agent",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mapp.handle",
+              "link": "sharedId"
+            }
+          ]
+        },
+        {
+          "id": "detectBefore",
+          "label": "Detect (before)",
+          "zone": "device",
+          "component": "Intune agent",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mapp.detect.version",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mapp.detect.noreceipt",
+              "link": "sharedId",
+              "note": "Not installed: neither the app nor a receipt was found."
+            },
+            {
+              "state": "completed",
+              "pattern": "mapp.plan",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mapp.notrequired",
+              "link": "sharedId",
+              "endsFlow": "completed",
+              "note": "Installed as assigned: nothing to do."
+            }
+          ]
+        },
+        {
+          "id": "download",
+          "label": "Download",
+          "zone": "network",
+          "component": "Intune agent",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "mapp.dl.meta",
+              "link": "sharedId"
+            },
+            {
+              "state": "inProgress",
+              "pattern": "mapp.dl.start",
+              "link": "sharedId"
+            },
+            {
+              "state": "inProgress",
+              "pattern": "mapp.dl.attempt",
+              "when": {
+                "attempt": "^1$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "repeating",
+              "pattern": "mapp.dl.attempt",
+              "when": {
+                "attempt": "^(?!1$)\\d+$"
+              },
+              "link": "sharedId",
+              "note": "A try after a failed one."
+            },
+            {
+              "state": "completed",
+              "pattern": "mapp.dl.done",
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "mapp.dl.fail",
+              "note": "The content could not be fetched. Seen where the content information was asked for; the code is the ExitCode.",
+              "link": "sharedId"
+            }
+          ]
+        },
+        {
+          "id": "unpack",
+          "label": "Decrypt",
+          "zone": "device",
+          "component": "Intune agent",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "mapp.decrypt",
+              "link": "sharedId"
+            }
+          ],
+          "impliedBy": [
+            "install"
+          ]
+        },
+        {
+          "id": "install",
+          "label": "Install",
+          "zone": "device",
+          "component": "macOS installer / Intune agent",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "mapp.required",
+              "link": "sharedId"
+            },
+            {
+              "state": "inProgress",
+              "pattern": "mapp.pkg.start",
+              "link": "sharedId"
+            },
+            {
+              "state": "inProgress",
+              "pattern": "mapp.dmg.start",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mapp.pkg.ok",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mapp.installed",
+              "when": {
+                "enforcementState": "^Success$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "mapp.measure",
+              "when": {
+                "status": "^failure$"
+              },
+              "link": "sharedId",
+              "note": "The agent's own word for how its work on the app ended. It does not say at which step: read the steps before this one. Not seen for an app yet."
+            },
+            {
+              "state": "failed",
+              "pattern": "mapp.install.fail",
+              "note": "Unverified text."
+            }
+          ]
+        },
+        {
+          "id": "report",
+          "label": "Status reported",
+          "zone": "cloud",
+          "component": "Intune agent",
+          "optional": true,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mapp.report.added",
+              "link": "sharedId",
+              "note": "Put into the report the agent sends next; the sending names no app."
+            }
+          ]
+        }
+      ],
+      "presence": {
+        "stillPresent": "The latest attempt failed and no later one installed the app or found it installed.",
+        "recovered": "A later attempt installed the app or found it installed.",
+        "cannotTell": "No attempt reached an outcome in the log."
+      },
+      "docs": [
+        "https://learn.microsoft.com/intune/app-management/deployment/add-unmanaged-pkg-macos",
+        "https://learn.microsoft.com/intune/app-management/deployment/add-dmg-macos"
+      ]
+    },
+    {
+      "id": "macScript",
+      "title": "Shell script",
+      "drawable": "proven",
+      "key": {
+        "id": "policyId",
+        "note": "The script's ID in Intune. The agent log holds no name for a script."
+      },
+      "attempt": {
+        "boundary": "mscr.run, unless it follows mscr.retry of the same run"
+      },
+      "steps": [
+        {
+          "id": "policy",
+          "label": "Script received",
+          "zone": "cloud",
+          "component": "Intune agent",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mscr.schedule",
+              "link": "sharedId"
+            }
+          ],
+          "impliedBy": [
+            "run"
+          ]
+        },
+        {
+          "id": "run",
+          "label": "Run script",
+          "zone": "device",
+          "component": "Intune agent",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "mscr.run",
+              "link": "sharedId"
+            },
+            {
+              "state": "repeating",
+              "pattern": "mscr.retry",
+              "link": "sharedId",
+              "note": "The run ended with this exit code and is tried again."
+            },
+            {
+              "state": "completed",
+              "pattern": "mscr.result",
+              "when": {
+                "status": "^Success$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "mscr.result",
+              "when": {
+                "status": "^Failure$"
+              },
+              "link": "sharedId"
+            }
+          ]
+        },
+        {
+          "id": "report",
+          "label": "Result reported",
+          "zone": "cloud",
+          "component": "Intune agent",
+          "optional": true,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mscr.report.added",
+              "link": "sharedId",
+              "note": "Put into the report the agent sends next. A script with a frequency reports only its first run."
+            }
+          ]
+        }
+      ],
+      "presence": {
+        "stillPresent": "The latest run ended with Failure, within two days of the end of the evidence.",
+        "recovered": "A later run ended with Success.",
+        "cannotTell": "The latest run failed more than two days before the end of the evidence."
+      },
+      "docs": [
+        "https://learn.microsoft.com/intune/device-management/tools/run-shell-scripts-macos"
+      ]
+    },
+    {
+      "id": "macAgentCheckIn",
+      "title": "Agent check-in",
+      "drawable": "proven",
+      "key": {
+        "id": "none",
+        "note": "One instance: the agent's check-ins with the Intune service, one attempt each."
+      },
+      "attempt": {
+        "boundary": "magt.verify.start, or magt.checkin.start without one before it"
+      },
+      "steps": [
+        {
+          "id": "verify",
+          "label": "Enrollment verified",
+          "zone": "cloud",
+          "component": "Intune service",
+          "optional": true,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "magt.verify.start",
+              "link": "eventSequence"
+            },
+            {
+              "state": "inProgress",
+              "pattern": "magt.net.fail",
+              "link": "eventSequence",
+              "note": "The request names no activity; it is here because it failed while the agent waited for this answer."
+            },
+            {
+              "state": "completed",
+              "pattern": "magt.verify.ok",
+              "link": "eventSequence"
+            },
+            {
+              "state": "failed",
+              "pattern": "magt.verify.fail",
+              "link": "eventSequence"
+            }
+          ]
+        },
+        {
+          "id": "start",
+          "label": "Check-in started",
+          "zone": "device",
+          "component": "Intune agent",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "magt.checkin.start",
+              "link": "eventSequence"
+            }
+          ]
+        },
+        {
+          "id": "policies",
+          "label": "Apps and scripts received",
+          "zone": "cloud",
+          "component": "Intune service",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "magt.fetch.start",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "magt.fetch.apps",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "magt.fetch.scripts",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "magt.fetch.done",
+              "link": "eventSequence"
+            }
+          ]
+        },
+        {
+          "id": "end",
+          "label": "Check-in finished",
+          "zone": "device",
+          "component": "Intune agent",
+          "optional": true,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "magt.checkin.done",
+              "link": "eventSequence",
+              "note": "Written after the apps and scripts were handled; when the next check-in starts first, it is counted with that one."
+            }
+          ]
+        }
+      ],
+      "presence": {
+        "none": "The latest check-in got its apps and scripts. Tries that ended in an error before it, or a few after it, are counted and are no failure.",
+        "stillPresent": "The tries at the end of the log all failed (time rule agentCheckInRun), the last within two days of the end of the evidence.",
+        "cannotTell": "The last of those failures is older than that, or the log holds too few tries and no check-in that succeeded."
+      },
+      "docs": [
+        "https://learn.microsoft.com/intune/app-management/deployment/management-agent-macos"
+      ]
+    },
+    {
+      "id": "macUpdate",
+      "title": "macOS update",
+      "drawable": "proven",
+      "key": {
+        "id": "version",
+        "note": "The version of macOS the update installs. A record without a version joins the update macOS named last before it."
+      },
+      "attempt": {
+        "boundary": "The first record of the version, and the next record after the Mac started on another version."
+      },
+      "steps": [
+        {
+          "id": "policy",
+          "label": "Asked for by policy",
+          "zone": "cloud",
+          "component": "macOS software update",
+          "optional": true,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mupd.declared",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.enforced",
+              "link": "eventSequence"
+            }
+          ]
+        },
+        {
+          "id": "offer",
+          "label": "Offered to the Mac",
+          "zone": "cloud",
+          "component": "macOS software update",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mupd.offered",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.found",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.first",
+              "link": "sharedId"
+            }
+          ],
+          "impliedBy": [
+            "download",
+            "prepare",
+            "install",
+            "restart"
+          ]
+        },
+        {
+          "id": "download",
+          "label": "Download",
+          "zone": "network",
+          "component": "macOS software update",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "mupd.dl.progress",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.dl.have",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.dl.done",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.downloaded",
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "mupd.dl.fail",
+              "link": "eventSequence"
+            }
+          ],
+          "impliedBy": [
+            "prepare",
+            "install",
+            "restart"
+          ]
+        },
+        {
+          "id": "prepare",
+          "label": "Prepare",
+          "zone": "device",
+          "component": "macOS software update",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mupd.prepared",
+              "link": "sharedId"
+            }
+          ],
+          "impliedBy": [
+            "install",
+            "restart"
+          ]
+        },
+        {
+          "id": "install",
+          "label": "Install",
+          "zone": "device",
+          "component": "macOS software update",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "mupd.apply",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.set",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.applied",
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.reboot",
+              "when": {
+                "success": "^1$"
+              },
+              "link": "eventSequence"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.list",
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "mupd.start",
+              "when": {
+                "version": "^(?!<version>$)"
+              },
+              "link": "eventSequence",
+              "note": "After the install the Mac started on the version it had before."
+            }
+          ],
+          "impliedBy": [
+            "restart"
+          ]
+        },
+        {
+          "id": "restart",
+          "label": "Restart on the new version",
+          "zone": "device",
+          "component": "macOS software update",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "mupd.start",
+              "when": {
+                "version": "^<version>$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.receipt",
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "mupd.now",
+              "link": "sharedId"
+            }
+          ]
+        }
+      ],
+      "presence": {
+        "stillPresent": "The latest attempt failed, and the Mac does not run this version or a newer one.",
+        "recovered": "A later attempt installed the version.",
+        "earlier": "The Mac runs a newer version.",
+        "cannotTell": "The version that runs is not known."
+      },
+      "docs": [
+        "https://support.apple.com/guide/deployment/install-and-enforce-software-updates-depd30715cbb/web",
+        "https://learn.microsoft.com/intune/device-updates/apple/"
+      ]
+    },
+    {
+      "id": "macAppUpdate",
+      "title": "Microsoft app update",
+      "drawable": "proven",
+      "key": {
+        "id": "app|version",
+        "note": "AutoUpdate's ID of the app and the version the update goes to."
+      },
+      "attempt": {
+        "boundary": "Each download: every try has an update ID of its own."
+      },
+      "steps": [
+        {
+          "id": "deadline",
+          "label": "Deadline set",
+          "zone": "cloud",
+          "component": "Microsoft AutoUpdate",
+          "optional": true,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "maup.forced",
+              "link": "sharedId"
+            }
+          ]
+        },
+        {
+          "id": "found",
+          "label": "Update found",
+          "zone": "cloud",
+          "component": "Microsoft AutoUpdate",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "completed",
+              "pattern": "maup.accepted",
+              "link": "sharedId"
+            }
+          ],
+          "impliedBy": [
+            "download",
+            "install",
+            "replace"
+          ]
+        },
+        {
+          "id": "download",
+          "label": "Download",
+          "zone": "network",
+          "component": "Microsoft AutoUpdate",
+          "optional": false,
+          "repeatable": true,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "maup.begin",
+              "link": "sharedId"
+            },
+            {
+              "state": "repeating",
+              "pattern": "maup.retry",
+              "link": "sharedId",
+              "note": "A second try after the download broke off."
+            },
+            {
+              "state": "completed",
+              "pattern": "maup.done",
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "maup.fail",
+              "link": "sharedId"
+            }
+          ],
+          "impliedBy": [
+            "install",
+            "replace"
+          ]
+        },
+        {
+          "id": "install",
+          "label": "Install",
+          "zone": "device",
+          "component": "Microsoft AutoUpdate",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "maup.status",
+              "when": {
+                "operation": "^Begin$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "maup.status",
+              "when": {
+                "operation": "^End$",
+                "success": "^YES$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "maup.status",
+              "when": {
+                "operation": "^End$",
+                "success": "^(?!YES$)"
+              },
+              "link": "sharedId",
+              "note": "Not seen in a log yet."
+            },
+            {
+              "state": "completed",
+              "pattern": "maup.app",
+              "link": "eventSequence"
+            },
+            {
+              "state": "failed",
+              "pattern": "maup.same",
+              "link": "eventSequence",
+              "note": "The app has the version it had before. Not seen in a log yet."
+            }
+          ],
+          "impliedBy": [
+            "replace"
+          ]
+        },
+        {
+          "id": "replace",
+          "label": "App replaced",
+          "zone": "device",
+          "component": "Microsoft AutoUpdate",
+          "optional": false,
+          "repeatable": false,
+          "rules": [
+            {
+              "state": "inProgress",
+              "pattern": "maup.status",
+              "when": {
+                "operation": "^AppOpen$"
+              },
+              "link": "sharedId",
+              "note": "Waits until the app is closed."
+            },
+            {
+              "state": "inProgress",
+              "pattern": "maup.restore",
+              "when": {
+                "operation": "^Begin$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "completed",
+              "pattern": "maup.restore",
+              "when": {
+                "success": "^YES$"
+              },
+              "link": "sharedId"
+            },
+            {
+              "state": "failed",
+              "pattern": "maup.restore",
+              "when": {
+                "success": "^(?!YES$)"
+              },
+              "link": "sharedId",
+              "note": "Not seen in a log yet."
+            },
+            {
+              "state": "completed",
+              "pattern": "maup.status",
+              "when": {
+                "operation": "^Restoring$"
+              },
+              "link": "eventSequence",
+              "note": "Written after the app was replaced each time it was seen. AutoUpdate can leave out the record of the replacement itself when the Mac sleeps in between."
+            },
+            {
+              "state": "completed",
+              "pattern": "maup.app",
+              "when": {
+                "clone": "^NO$"
+              },
+              "link": "eventSequence",
+              "note": "Installed over the app itself, without a copy."
+            },
+            {
+              "state": "completed",
+              "pattern": "maup.now",
+              "link": "sharedId"
+            }
+          ]
+        }
+      ],
+      "presence": {
+        "stillPresent": "The latest try failed, and an older version of the app is installed.",
+        "recovered": "A later try installed the version.",
+        "earlier": "This version or a newer one is installed, or a newer update took its place.",
+        "cannotTell": "The installed version of the app is not known."
+      },
+      "docs": [
+        "https://learn.microsoft.com/microsoft-365-apps/mac/mau-deadline",
+        "https://learn.microsoft.com/microsoft-365-apps/mac/deploy-updates-for-office-for-mac"
+      ]
+    }
+  ],
+  "selection": {
+    "candidates": "Findings with a flow, plus findings without one (drawn as 'cannot be placed').",
+    "presenceOrder": [
+      "stillPresent",
+      "cannotTell",
+      "earlier",
+      "recovered"
+    ],
+    "rule": "If any finding is stillPresent, the main issue is the first after sorting by the keys below. Else the first cannotTell finding. Else the agent's check-in is drawn with its evidence.",
+    "sortKeys": [
+      {
+        "key": "severity",
+        "order": [
+          "Critical",
+          "High",
+          "Medium",
+          "Low",
+          "Informational"
+        ]
+      },
+      {
+        "key": "confidence",
+        "order": [
+          "Confirmed",
+          "High confidence",
+          "Possible",
+          "Insufficient evidence"
+        ]
+      },
+      {
+        "key": "flowRank",
+        "order": [
+          "macSetup",
+          "macMdmCheckIn",
+          "macAgentCheckIn",
+          "macApp",
+          "macScript",
+          "macUpdate",
+          "macAppUpdate",
+          "macCompliance",
+          "none"
+        ],
+        "why": "Upstream first: a failure in an earlier flow can stop later ones."
+      },
+      {
+        "key": "placed",
+        "order": [
+          "failed step found",
+          "repeated step",
+          "flow only",
+          "cannot be placed"
+        ]
+      },
+      {
+        "key": "lastSeenUtc",
+        "order": "descending"
+      },
+      {
+        "key": "occurrences",
+        "order": "descending"
+      },
+      {
+        "key": "findingId",
+        "order": "ordinal ascending"
+      }
+    ],
+    "noise": "No pattern is noise."
+  },
+  "issueToFlow": {
+    "rule": "A finding names its flow and step through the rule that produced it (ADR-0009 rule field 'flow': {id, step}). If the rule has none, the engine matches the finding's pattern IDs against the steps' rules; the step whose failed or repeating rule matched is the placed step. Several matches: the first step in flow order that failed.",
+    "unplaced": "If no step matches, draw the zone and component from the finding's source (for example IME:AppWorkload: device, AppWorkload) and say the exact step could not be determined.",
+    "registryOnly": "When only a registry state is known (log rotated), place by error code: installer codes on returnCode; 0x87D30065 on content (Observed in C); anything else unplaced within win32App."
+  },
+  "drawing": {
+    "missingLog": "Steps whose time falls outside the covering log's window are noEvidence with the note 'log does not cover this time' and the window shown. Never completed.",
+    "implied": "completedImplied only through impliedBy on the step. Details name the record that implies it.",
+    "conflict": "When two sources disagree for the same key and step: the one with the later time wins for 'current state'; draw the failure if any direct failure record exists in the attempt, mark the step 'conflicting evidence', lower confidence one level, and show both records. Same time or no time: presence is cannotTell.",
+    "possible": "Links that rely on time only are dashed and labelled Possible, outside the proven route.",
+    "zoneOverride": "A rule may set drawZone (or drawZoneByCode) to show a failure in the zone that the code points to, for example a WinHTTP timeout in the network zone."
+  },
+  "loops": {
+    "inner": "Tries inside one attempt (a download tried again, a script run again after a failure). Shown on the step as 'repeating' with count and period.",
+    "outer": "Two or more attempts for the same key that end at the same step with the same code.",
+    "attemptBoundary": {
+      "macApp": "mapp.handle",
+      "macScript": "mscr.run that does not follow mscr.retry",
+      "macAgentCheckIn": "magt.verify.start, or magt.checkin.start without one before it",
+      "macMdmCheckIn": "mchk.start, or the first reply of an activity",
+      "macUpdate": "the first record of the version, and the next one after the Mac started on another version",
+      "macAppUpdate": "maup.begin"
+    },
+    "minimum": 2,
+    "expectedCadence": {
+      "macApp": "handled again at each check-in, about every hour while the agent runs",
+      "macAgentCheckIn": "about every hour while the Mac is awake; after an error the agent tries again at once",
+      "macMdmCheckIn": "about every 8 hours, and when Intune asks for one",
+      "macScript": "per its frequency, and after a restart",
+      "macUpdate": "once for each version",
+      "macAppUpdate": "one download for each update; after a failed one, a new try at a later look for updates (about every 12 hours while the Mac is on)"
+    }
+  },
+  "traps": [
+    {
+      "id": "check-in-asleep",
+      "text": "A Mac tries to check in while it sleeps and as it goes to sleep. On the Mac the flow was made on, one check-in in five got no answer, up to six in a row over 20 hours, and each time a later one succeeded."
+    },
+    {
+      "id": "check-in-hours",
+      "text": "A check-in can last for hours: the Mac fell asleep between two requests."
+    },
+    {
+      "id": "portal-other-devices",
+      "text": "Company Portal's log holds the user's other devices as well, each with its own compliance state. Only the part with this Mac's serial number is about this Mac."
+    },
+    {
+      "id": "detector-warnings",
+      "text": "AppDetector writes 'Error detecting install path for app. Error: BundleInfoProviderError.bundleNotFound' at level W for every bundle ID it then finds inside the parent app. It is part of a normal detection, not a failure."
+    },
+    {
+      "id": "reinstall-loop",
+      "text": "A PKG app whose list of included apps holds a bundle ID that is never found is installed again at each check-in, each time with success. Nothing in the log is a failure; the repetition is the fault."
+    },
+    {
+      "id": "no-script-name",
+      "text": "The agent log names a script by its policy ID only."
+    },
+    {
+      "id": "agent-start-up",
+      "text": "The agent starts before the Mac is online. Its first question about the enrollment can then wait 300 seconds and end in an error; the next try works. One or two such errors after a start are normal."
+    },
+    {
+      "id": "check-in-end",
+      "text": "'Finished sidecar gateway service checkin' is written when the apps and scripts of a check-in are done, which can be after the next check-in has started."
+    },
+    {
+      "id": "time-zone",
+      "text": "The log's times carry no offset, and one package from a Mac whose zone was at UTC cannot show whether they are local time or UTC."
+    },
+    {
+      "id": "out-of-order",
+      "text": "Records of different threads can be a few milliseconds out of order."
+    },
+    {
+      "id": "measure-success",
+      "text": "'Policy measurement ... Status: success' ends every handling of an app, also one that failed to fetch its content. It measures the handling, not the install."
+    },
+    {
+      "id": "update-late-declaration",
+      "text": "A declaration for a version can arrive again after that version is installed, with an enforced time in the past. It is not an update that is late."
+    },
+    {
+      "id": "update-scan-error",
+      "text": "macOS wrote 'Error scanning' nearly every day on the Mac the log was read on, while its other looks for updates succeeded. It is not a failure by itself and is not read."
+    },
+    {
+      "id": "update-27",
+      "text": "macOS writes its first release of a year as 27 in its list of updates and in the descriptor, and as 27.0 in the product key and at the start. Both are one version."
+    },
+    {
+      "id": "autoupdate-errors",
+      "text": "AutoUpdate writes lines at level Error while all is well: after each good install it says that it may not view its own install logs, and at each look for updates that a security list cannot be fetched. The collector leaves them out, and nothing is judged by a line's level."
+    },
+    {
+      "id": "autoupdate-clone",
+      "text": "Most apps are updated in a copy, and the copy takes the app's place when the app is closed. Until then the install has ended well and the old version still runs."
+    }
+  ]
+}

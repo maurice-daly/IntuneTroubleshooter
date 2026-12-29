@@ -67,13 +67,7 @@ function Get-ITLocalAdministratorFinding {
         # What Intune ran at that time. The events are written to the second.
         $bySystem = $(if ($verb -eq 'created') { $member.CreatedBySystem } else { $member.AddedBySystem })
         if ($points.Count -and -not ($by -and $bySystem -eq $false)) {
-            $member.Running = [object[]]@(foreach ($instance in $Instances) {
-                    foreach ($run in @(Get-ITActiveRun -Instance $instance -Patterns $catalog.runs)) {
-                        if ($run.StartUtc.AddSeconds(-2) -gt $points[-1] -or $run.EndUtc.AddSeconds(2) -lt $points[0]) { continue }
-                        [pscustomobject]@{ Flow = [string]$instance.Flow.Id; Key = [string]$instance.Key; Subject = [string]$instance.Label; StartUtc = $run.StartUtc; EndUtc = $run.EndUtc }
-                        break
-                    }
-                })
+            $member.Running = [object[]]@(Get-ITRunningAt -Instances $Instances -Patterns $catalog.runs -FromUtc $points[0] -ToUtc $points[-1])
         }
         $number++
         $shown = $(if ($member.Name) { $member.Name } else { $member.Sid })
@@ -81,16 +75,7 @@ function Get-ITLocalAdministratorFinding {
         $state = $(if ($member.Enabled -eq $true) { 'It is enabled.' } elseif ($member.Enabled -eq $false) { 'It is disabled.' } else { 'Whether it is enabled is not known.' })
         $summary = "The local account $shown is an administrator on this device, and nothing in this package explains why: it is not the built-in account, Windows LAPS does not manage it, and no policy adds it. $state $($member.WhenText)$(if ($laps.Detail) { " $($laps.Detail)" })"
         $cause = $null
-        if ($member.Running.Count) {
-            # A subject is 'Name (ID)', or the ID alone: the logs do not name scripts.
-            $names = @($member.Running | Select-Object -First 3 | ForEach-Object {
-                    $kind = [string](Get-ITPropertyValue $catalog.runKinds $_.Flow)
-                    if ($_.Subject -match '^(.+?) \([0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\)$') { "the $kind $($Matches[1])" }
-                    elseif ($_.Subject -match '^\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?$') { "the $kind with the ID $($_.Subject)" }
-                    else { "the $kind $($_.Subject)" }
-                })
-            $cause = "Intune was running this at the time it was ${verb}: $($names -join '; ')$(if ($member.Running.Count -gt 3) { "; and $($member.Running.Count - 3) more" }). This is a link by time only, not proof."
-        }
+        if ($member.Running.Count) { $cause = Get-ITRunningCause -Running $member.Running -Kinds $catalog.runKinds -Verb $verb }
         elseif ($bySystem) { $cause = 'The SYSTEM account made it. Intune runs apps and scripts as SYSTEM, and so do installers and Windows itself.' }
         $file = [string]$Administrators.Source
         $evidence = @(
@@ -126,6 +111,50 @@ function Get-ITLocalAdministratorFinding {
     }
 }
 
+function Get-ITRunningAt {
+    <#
+    .SYNOPSIS
+        The apps and scripts that were installing or executing at a time, or between two times: the Running of a local
+        administrator, on Windows and on a Mac.
+    .DESCRIPTION
+        One entry for each app or script, from its first run that overlaps (Get-ITActiveRun). Two seconds are allowed on
+        either side, because the time an account was made is known to the second.
+    .OUTPUTS
+        Objects with Flow, Key, Subject, StartUtc and EndUtc.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([AllowNull()][AllowEmptyCollection()][object[]] $Instances, [Parameter(Mandatory)] $Patterns, [Parameter(Mandatory)][datetime] $FromUtc, [Parameter(Mandatory)][datetime] $ToUtc)
+    foreach ($instance in $Instances) {
+        if ($null -eq $instance) { continue }
+        foreach ($run in @(Get-ITActiveRun -Instance $instance -Patterns $Patterns)) {
+            # Differences, not AddSeconds: a time at either end of the calendar would be an error.
+            if (($run.StartUtc - $ToUtc).TotalSeconds -gt 2 -or ($FromUtc - $run.EndUtc).TotalSeconds -gt 2) { continue }
+            [pscustomobject]@{ Flow = [string]$instance.Flow.Id; Key = [string]$instance.Key; Subject = [string]$instance.Label; StartUtc = $run.StartUtc; EndUtc = $run.EndUtc }
+            break
+        }
+    }
+}
+
+function Get-ITRunningCause {
+    <#
+    .SYNOPSIS
+        The cause of an unexpected local administrator in words, from what was running at that time (Get-ITRunningAt).
+        It names three at most, and says that the link is by time only.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object[]] $Running, [Parameter(Mandatory)] $Kinds, [Parameter(Mandatory)][string] $Verb)
+    # A subject is 'Name (ID)', or the ID alone: the logs do not name scripts.
+    $names = @($Running | Select-Object -First 3 | ForEach-Object {
+            $kind = [string](Get-ITPropertyValue $Kinds $_.Flow)
+            if ($_.Subject -match '^(.+?) \([0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\)$') { "the $kind $($Matches[1])" }
+            elseif ($_.Subject -match '^\{?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}?$') { "the $kind with the ID $($_.Subject)" }
+            else { "the $kind $($_.Subject)" }
+        })
+    "Intune was running this at the time it was ${Verb}: $($names -join '; ')$(if ($Running.Count -gt 3) { "; and $($Running.Count - 3) more" }). This is a link by time only, not proof."
+}
+
 function Get-ITActiveRun {
     <#
     .SYNOPSIS
@@ -134,7 +163,7 @@ function Get-ITActiveRun {
     .DESCRIPTION
         An attempt (Measure-ITFlowAttempt) is longer than that. It starts with the policy, the detection or the schedule
         checks and ends with the report to Intune, so an attempt of a remediation that runs once a day covers the whole
-        day. The patterns that belong to a run are data (runs in LocalAdministrators.json). An attempt without one of them
+        day. The patterns that belong to a run are data (runs in LocalAdministrators.json and AdministratorsMac.json). An attempt without one of them
         ran nothing and gives nothing. A detection script logs only its end, so a remediation starts at the record that
         opened the attempt; a run whose end is not in the log lasts to the end of the attempt.
     .OUTPUTS

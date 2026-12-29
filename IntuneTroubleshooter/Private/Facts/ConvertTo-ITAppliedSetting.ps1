@@ -298,6 +298,8 @@ function ConvertTo-ITAppliedSetting {
     $uriPattern = [string]$Catalog.cspUri.pattern
     $byKey = New-Object 'System.Collections.Generic.Dictionary[string,object]' ($ignoreCase)
     $keyOrder = New-Object 'System.Collections.Generic.List[string]'
+    # The scope, area and setting of each key, kept as found: a name from the log can hold the '|' of the key.
+    $keyParts = New-Object 'System.Collections.Generic.Dictionary[string,object]' ($ignoreCase)
     $otherFailures = New-Object 'System.Collections.Generic.Dictionary[string,object]' ($ignoreCase)
     $rightsEvents = New-Object 'System.Collections.Generic.Dictionary[string,object]' ($ignoreCase)
     $badLayout = @{}
@@ -396,7 +398,7 @@ function ConvertTo-ITAppliedSetting {
         }
         $key = "$scopeKey|$area|$setting"
         $list = $null
-        if (-not $byKey.TryGetValue($key, [ref] $list)) { $list = New-Object 'System.Collections.Generic.List[object]'; $byKey[$key] = $list; $keyOrder.Add($key) }
+        if (-not $byKey.TryGetValue($key, [ref] $list)) { $list = New-Object 'System.Collections.Generic.List[object]'; $byKey[$key] = $list; $keyOrder.Add($key); $keyParts[$key] = [string[]]@($scopeKey, $area, $setting) }
         $list.Add($entry)
     }
     foreach ($id in @($badLayout.Keys | Sort-Object)) { if ($badLayout[$id] -gt 1) { & $addNote "$($badLayout[$id]) event(s) $id were not read: their data fields are not the layout Settings.json gives." } }
@@ -405,7 +407,7 @@ function ConvertTo-ITAppliedSetting {
     # with no scope to every record of the setting. With no record, the setting is one the store does not hold.
     foreach ($pass in 'specific', 'user', 'any') {
         foreach ($key in $keyOrder) {
-            $parts = $key.Split([char]'|', 3)
+            $parts = $keyParts[$key]
             $scopeKey = $parts[0]
             $isPass = $(if ($scopeKey -eq 'user*') { 'user' } elseif ($scopeKey -eq '*') { 'any' } else { 'specific' })
             if ($isPass -ne $pass) { continue }

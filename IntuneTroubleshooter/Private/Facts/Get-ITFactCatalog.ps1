@@ -9,13 +9,15 @@ function Get-ITFactCatalog {
         the date strings into dates).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidateSet('Device', 'Services', 'Settings', 'SettingsAreas', 'Network', 'Autopilot', 'StateHistory', 'DeliveryOptimization', 'Entra', 'BitLocker', 'Identity', 'LocalAdministrators')][string] $Name)
+    param([Parameter(Mandatory)][ValidateSet('Device', 'Services', 'Settings', 'SettingsAreas', 'Network', 'NetworkMac', 'SettingsMac', 'IdentityMac', 'SsoErrorsMac', 'SecurityMac', 'AdministratorsMac', 'AgentMac', 'SetupMac', 'UpdatesMac', 'AppUpdatesMac', 'Autopilot', 'StateHistory', 'DeliveryOptimization', 'Entra', 'BitLocker', 'Identity', 'LocalAdministrators', 'LocalIdentity')][string] $Name)
     # Created here, not in the .psm1: strict mode makes reading a script variable that was never set an error.
     if ($null -eq (Get-Variable -Name ITFactCatalogs -Scope Script -ErrorAction Ignore)) { $script:ITFactCatalogs = @{} }
     $catalog = $script:ITFactCatalogs[$Name]
     if ($null -ne $catalog) { return $catalog }
     $path = Join-Path -Path $script:ModuleRoot -ChildPath "Data/Facts/$Name.json"
-    $catalog = ConvertFrom-ITJson -Text ([System.IO.File]::ReadAllText($path))
+    # The error names the file: not every reader that asks for a data file names it in its own problem.
+    try { $catalog = ConvertFrom-ITJson -Text ([System.IO.File]::ReadAllText($path)) }
+    catch { throw "Data/Facts/$Name.json could not be read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" }
     $schema = Get-ITPropertyValue $catalog 'schema'
     if ($schema -ne 1) { throw "Data/Facts/$Name.json has schema '$(Format-ITFoundValue $schema)', which this version of the module does not read." }
     $script:ITFactCatalogs[$Name] = $catalog

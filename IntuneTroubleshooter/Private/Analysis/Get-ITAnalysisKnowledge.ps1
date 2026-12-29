@@ -149,7 +149,10 @@ function New-ITAnalysisKnowledge {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] $IssueFlows,
-        [Parameter(Mandatory)] $Rules
+        [Parameter(Mandatory)] $Rules,
+        # The flows the engine has a keyer for, each reported when the data does not define it. The Windows flows unless
+        # given: the Mac data (Get-ITMacAnalysisKnowledge) names its own.
+        [string[]] $RequiredFlow = @('win32App', 'lobApp', 'platformScript', 'remediation', 'cspPolicy', 'compliance', 'windowsUpdate', 'imeCheckIn', 'mdmSync', 'enrollment', 'autopilotEsp', 'autopilotDevicePreparation')
     )
     $problems = [System.Collections.Generic.List[string]]::new()
     $ordinal = [System.StringComparer]::Ordinal
@@ -185,6 +188,9 @@ function New-ITAnalysisKnowledge {
         if (-not $id) { $problems.Add('IssueFlows.json has a pattern without an id; it is not used.'); continue }
         if ($patterns.ContainsKey($id)) { $problems.Add("IssueFlows.json defines the pattern '$id' twice; the first is used."); continue }
         $kind = [string](Get-ITPropertyValue $definition 'kind')
+        # 'log' is a record of a text log read the same way as an IME log: a message tried against the pattern's regex
+        # (the Mac agent log, Data/IssueFlowsMac.json).
+        if ($kind -ceq 'log') { $kind = 'ime' }
         $status = [string](Get-ITPropertyValue $definition 'status')
         if ($status -notin 'Observed', 'Documented', 'Unverified') {
             $problems.Add("Pattern '$id' has the status '$(Format-ITFoundValue $status)', which is not recognised; it is treated as Unverified and never proves a step.")
@@ -285,7 +291,7 @@ function New-ITAnalysisKnowledge {
                 if ($null -ne $whereObject) {
                     foreach ($property in $whereObject.PSObject.Properties) {
                         try { $null = New-Object System.Text.RegularExpressions.Regex([string]$property.Value) }
-                        catch { $problems.Add("Pattern '$id' has a 'where' regex for '$($property.Name)' that does not compile; the pattern is not used."); $whereOk = $false; break }
+                        catch { $problems.Add("Pattern '$id' has a 'where' regex for '$($property.Name)' that does not compile; the pattern is not used. $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"); $whereOk = $false; break }
                         $where.Add([pscustomobject]@{ Field = $property.Name; Regex = '(?-i)' + [string]$property.Value })
                     }
                 }
@@ -405,7 +411,7 @@ function New-ITAnalysisKnowledge {
                         $tokens = @([regex]::Matches($text, '<(\w+)>') | ForEach-Object { $_.Groups[1].Value })
                         if ($tokens.Count -eq 0) {
                             try { $null = New-Object System.Text.RegularExpressions.Regex($text) }
-                            catch { $problems.Add("The $where has a 'when' regex for '$($property.Name)' that does not compile; the rule is not used."); $rule.Usable = $false; continue }
+                            catch { $problems.Add("The $where has a 'when' regex for '$($property.Name)' that does not compile; the rule is not used. $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"); $rule.Usable = $false; continue }
                         }
                         $conditions.Add([pscustomobject]@{ Name = $property.Name; Regex = '(?-i)' + $text; Tokens = $tokens })
                     }
@@ -472,7 +478,7 @@ function New-ITAnalysisKnowledge {
         $flows.Add($flow)
         $flowById[$flowId] = $flow
     }
-    foreach ($required in 'win32App', 'lobApp', 'platformScript', 'remediation', 'cspPolicy', 'compliance', 'windowsUpdate', 'imeCheckIn', 'mdmSync', 'enrollment', 'autopilotEsp', 'autopilotDevicePreparation') {
+    foreach ($required in $RequiredFlow) {
         if (-not $flowById.ContainsKey($required)) { $problems.Add("IssueFlows.json has no flow '$required'; it is not assessed.") }
     }
 
@@ -591,6 +597,7 @@ function New-ITAnalysisKnowledge {
         References           = Get-ITPropertyValue $Rules 'references'
         FurtherChecks        = Get-ITPropertyValue $Rules 'furtherChecks'
         TimeRules            = Get-ITPropertyValue $Rules 'timeRules'
+        CauseRules           = @(Get-ITPropertyList (Get-ITPropertyValue $Rules 'causeRules') 'rules')
         Modes                = $modes
         NotAssessed          = @(Get-ITPropertyList $Rules 'notAssessed')
         Purpose              = Get-ITPropertyValue $Rules 'purpose'

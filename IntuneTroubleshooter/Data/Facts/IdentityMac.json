@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "What a Mac package says about enrollment, Platform SSO and the certificates the Mac uses for Intune. Read by Get-ITMacIdentityFact. The extension and team identifiers, the settings a Platform SSO profile needs and the lowest Company Portal version are Microsoft's (references.configure, read on 28 December 2026). The words of 'app-sso platform -s' (registrationCompleted, POUserStateNormal) and the issuers of Intune's certificates were seen on Macs and are not documented, so each is named where it is used and a value that is not known is quoted, never taken as fine.",
+  "platformSso": {
+    "extensionIdentifier": "com.microsoft.CompanyPortalMac.ssoextension",
+    "teamIdentifier": "UBF8T346G9",
+    "type": "Redirect",
+    "payloadType": "com.apple.extensiblesso",
+    "companyPortal": {
+      "identifier": "com.microsoft.CompanyPortalMac",
+      "minimumVersion": "5.2404.0"
+    },
+    "platformMethodFromMacOS": 14,
+    "registeredUserState": "POUserStateNormal"
+  },
+  "passwordPolicy": {
+    "about": "Passcode settings (Apple's schema of com.apple.mobiledevice.passwordpolicy) that ask for more than Microsoft Entra ID does: at least 8 characters, three of four kinds of character, not the current password again, and by default no expiry (references.entraPassword, read on 28 December 2026). requireAlphanumeric is not here: three of four kinds always include a letter.",
+    "method": "Password",
+    "payloadType": "com.apple.mobiledevice.passwordpolicy",
+    "rules": [
+      { "setting": "minLength", "test": "above", "above": 8, "text": "At least {value} characters (Microsoft Entra ID: 8)." },
+      { "setting": "minComplexChars", "test": "above", "above": 0, "text": "At least {value} character(s) that are no letter or number (Microsoft Entra ID accepts a password without one)." },
+      { "setting": "allowSimple", "test": "false", "text": "No repeated, rising or falling characters, such as 123 (Microsoft Entra ID has no such rule)." },
+      { "setting": "pinHistory", "test": "above", "above": 1, "text": "None of the last {value} passwords (Microsoft Entra ID: not the current one)." },
+      { "setting": "maxPINAgeInDays", "test": "above", "above": 0, "text": "A new password every {value} days (Microsoft Entra ID: no expiry, unless the tenant sets one)." },
+      { "setting": "customRegex", "test": "present", "text": "A rule of its own, a regular expression, which the collector does not keep." }
+    ]
+  },
+  "associatedDomains": {
+    "about": "The sign-in addresses macOS must have approved for Company Portal (service authsrv) before it starts Microsoft's single sign-on extension for them, from 'swcutil show' (references.domains, read on 28 December 2026). domains are the ones Microsoft lists for every tenant (references.troubleshoot, TLS inspection); the others Company Portal names belong to national clouds. Apple documents no word of the output: these were seen on a Mac.",
+    "domains": [ "login.microsoftonline.com", "login.microsoft.com", "sts.windows.net" ],
+    "approved": "approved",
+    "denied": "denied",
+    "undecided": "unspecified"
+  },
+  "registrationDuringSetup": {
+    "about": "What the registration in Setup Assistant needs, from Microsoft (references.duringSetup) and Apple's schema of com.apple.extensiblesso, read on 28 December 2026. EnableCreateFirstUserDuringSetup is on when it is not set.",
+    "fromMacOS": 26,
+    "companyPortalMinimum": "5.2604.0"
+  },
+  "enrollment": {
+    "intuneHost": "manage.microsoft.com",
+    "expected": "A host under manage.microsoft.com"
+  },
+  "certificates": {
+    "expiresSoonDays": 30,
+    "issuers": [
+      {
+        "provider": "MdmDevice",
+        "issuer": "Microsoft Intune MDM Device CA",
+        "label": "Intune management (MDM)"
+      },
+      {
+        "provider": "MdmAgent",
+        "issuer": "Microsoft Intune MDM Agent CA",
+        "label": "the Intune agent"
+      }
+    ]
+  },
+  "findings": {
+    "notEnrolled": {
+      "id": "Identity.NotEnrolled",
+      "key": "enrollment|none",
+      "category": "Identity",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "title": "This Mac is not enrolled in Intune",
+      "summary": "At collection, 'profiles status -type enrollment' said the Mac had no MDM enrollment, so it gets no profiles, apps or scripts from Intune.",
+      "recommendation": "Enroll the Mac: through Automated Device Enrollment for a Mac in Apple Business Manager, or with the Company Portal app. If it was enrolled before, look in the Intune admin center for when and why it was retired or removed.",
+      "problem": "The Mac is not enrolled",
+      "problems": "Macs not enrolled",
+      "references": [
+        "enroll"
+      ]
+    },
+    "notApproved": {
+      "id": "Identity.NotUserApproved",
+      "key": "enrollment|notApproved",
+      "category": "Identity",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "The enrollment of this Mac is not user approved",
+      "summary": "At collection, 'profiles status -type enrollment' said the Mac was enrolled, but not that the enrollment is user approved. macOS then refuses some management, such as profiles for privacy preferences and system extensions.",
+      "recommendation": "Have the user approve the management profile in System Settings > General > Device Management, or enroll the Mac again with the Company Portal app or through Automated Device Enrollment, which are approved as part of enrolling.",
+      "problem": "The enrollment is not user approved",
+      "problems": "enrollments not user approved",
+      "references": [
+        "enroll"
+      ]
+    },
+    "appleRecord": {
+      "id": "Identity.NoAppleRecord",
+      "key": "enrollment|appleRecord",
+      "category": "Identity",
+      "severity": "Low",
+      "confidence": "Possible",
+      "title": "This Mac may no longer enroll by itself after it is erased",
+      "summary": "The Mac enrolled through Automated Device Enrollment, but at collection 'profiles show -type enrollment -cached' answered '{answer}': macOS holds that Apple has no enrollment record for it now.{noted} That does not end the enrollment the Mac has. A possible cause is that the Mac was released or unassigned in Apple Business after it enrolled; Setup Assistant would then not enroll it after it is erased. The answer comes from the Mac's own cache and Apple does not document it, so it can also be out of date.",
+      "recommendation": "Before the Mac is erased, look up its serial number in Apple Business or Apple School Manager, and check that it is there and assigned to Intune. In the Intune admin center, check that it is among the devices of the enrollment program token, not marked as removed, and has an enrollment policy. If all of that is right, no change is needed: 'sudo profiles show -type enrollment' on the Mac asks Apple again, which Apple allows only a few times a day.",
+      "problem": "macOS finds no enrollment record at Apple",
+      "problems": "Macs without an enrollment record at Apple",
+      "references": [
+        "devices"
+      ]
+    },
+    "notRegistered": {
+      "id": "PlatformSso.NotRegistered",
+      "key": "psso|notRegistered",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "title": "Platform SSO is set up by a profile, but {who} not registered",
+      "summary": "The profile '{profile}' asks for Platform SSO, and at collection 'app-sso platform -s' showed {what}. Until registration is finished, the Mac is not joined to Microsoft Entra ID through Platform SSO, and apps cannot use it to sign in or to pass device-based Conditional Access.",
+      "recommendation": "Have the user select the 'Registration required' notification and sign in. If it does not appear, check that Company Portal is installed and current, that the user may join devices to Microsoft Entra ID, and that the sign-in addresses are not behind TLS inspection.",
+      "problem": "Platform SSO is not registered",
+      "problems": "Platform SSO registrations missing",
+      "references": [
+        "register",
+        "troubleshoot"
+      ]
+    },
+    "severalProfiles": {
+      "id": "PlatformSso.SeveralProfiles",
+      "key": "psso|profiles",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "title": "{count} profiles configure Microsoft's single sign-on extension",
+      "summary": "{count} installed payloads of type com.apple.extensiblesso name Microsoft's extension ({names}). Microsoft says only one may apply to a Mac: more than one conflict, and Platform SSO reports error 10002.",
+      "recommendation": "Keep the settings catalog profile for Platform SSO and unassign the others, such as an SSO app extension profile made from the Device features template.",
+      "problem": "More than one single sign-on profile",
+      "problems": "Macs with more than one single sign-on profile",
+      "references": [
+        "errors"
+      ]
+    },
+    "profile": {
+      "id": "PlatformSso.Profile",
+      "key": "psso|profile",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "The Platform SSO profile '{profile}' does not have what Microsoft's extension needs",
+      "summary": "In the profile '{profile}': {problems} Microsoft lists these among the required settings; a profile without them gives Platform SSO error 10001.",
+      "recommendation": "Correct the settings catalog profile for Platform SSO to match Microsoft's list of required settings, then sync the Mac. Changing the authentication method makes the Mac register again.",
+      "problem": "The Platform SSO profile is not complete",
+      "problems": "Platform SSO profiles not complete",
+      "references": [
+        "configure",
+        "errors"
+      ]
+    },
+    "companyPortal": {
+      "id": "PlatformSso.CompanyPortal",
+      "key": "psso|companyPortal",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "title": "Platform SSO is set up by a profile, but Company Portal is {state}",
+      "summary": "The profile '{profile}' asks for Platform SSO. {detail} Company Portal holds the single sign-on extension, and Microsoft says Platform SSO needs version {minimum} or newer.",
+      "recommendation": "Deploy the current Company Portal app for macOS as a required app from Intune.",
+      "problem": "Company Portal is missing or too old for Platform SSO",
+      "problems": "Macs whose Company Portal is missing or too old for Platform SSO",
+      "references": [
+        "prerequisites"
+      ]
+    },
+    "passwordPolicy": {
+      "id": "PlatformSso.PasswordPolicy",
+      "key": "psso|passwordPolicy",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "Possible",
+      "title": "The passcode settings on this Mac are stricter than Microsoft Entra ID, so the password may not sync",
+      "summary": "The profile '{profile}' sets Platform SSO to the Password method, which keeps the Mac's password the same as the one in Microsoft Entra ID. The passcode settings on this Mac ask for more than Microsoft Entra ID asks of a cloud account: {items} The Mac can then refuse a password that Microsoft Entra ID accepts. Microsoft says that the password might not sync when the policies do not match, and that users are then denied access. An account that is synced from Active Directory follows the password policy there, which is not in the package, so for such accounts the two may match.",
+      "recommendation": "Compare the passcode profile, and the password settings of the compliance policy, with the password policy the users' accounts really have, and make them the same. Or use the Secure Enclave method, which Microsoft recommends and which leaves the Mac's password as it is. Changing the method makes the Macs register again.",
+      "problem": "Passcode settings stricter than Microsoft Entra ID",
+      "problems": "Macs with passcode settings stricter than Microsoft Entra ID",
+      "references": [
+        "passwordMethod",
+        "passcodeMismatch",
+        "entraPassword"
+      ]
+    },
+    "associatedDomains": {
+      "id": "PlatformSso.AssociatedDomains",
+      "key": "psso|domains",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "macOS has not approved Microsoft's sign-in addresses for single sign-on",
+      "summary": "The profile '{profile}' sets up Microsoft's single sign-on extension. macOS starts it for a sign-in address only after it has checked with Apple that the address belongs to Company Portal, and that check did not succeed: {items} Without it, single sign-on and the Platform SSO registration don't work for the address.",
+      "recommendation": "Look at the Network page: app-site-association.cdn-apple.com and app-site-association.networking.apple must be reached, and a proxy or firewall must not open their connections (TLS inspection), nor those of Microsoft's sign-in addresses. After a change, run 'sudo swcutil reset' on the Mac and test again. If that is not enough, Microsoft says to move Company Portal to the Trash, restart and install it again, and then to enroll the Mac again.",
+      "problem": "Sign-in addresses not approved for single sign-on",
+      "problems": "Macs that have not approved the sign-in addresses for single sign-on",
+      "references": [ "domains", "troubleshoot" ]
+    },
+    "duringSetup": {
+      "id": "PlatformSso.NotDuringSetup",
+      "key": "psso|duringSetup",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "Platform SSO was meant to be registered in Setup Assistant, and was not",
+      "summary": "The profile '{profile}' has Enable Registration During Setup, and it was on the Mac before Setup Assistant finished. {what} {faults}",
+      "recommendation": "On this Mac, have the user select the 'Registration required' notification and sign in. For the next Macs, check in Intune that the enrollment policy has user affinity, Setup Assistant with modern authentication, and Await final configuration and Locked enrollment set to Yes; that Company Portal is a required line-of-business app; and that all three policies are assigned to the same static user groups. Microsoft says that a Mac has to be wiped to go through this setup again.",
+      "problem": "Platform SSO was not registered in Setup Assistant",
+      "problems": "Macs not registered with Platform SSO in Setup Assistant",
+      "references": [
+        "duringSetup"
+      ]
+    },
+    "certificateExpired": {
+      "id": "Certificates.{provider}.Expired",
+      "category": "Certificates",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "title": "The certificate for {label} has expired",
+      "summary": "The certificate from {issuer} in the System keychain was valid until {until} UTC and had expired when the package was collected. A Mac whose management certificate has expired cannot check in.",
+      "recommendation": "Check the date and time of the Mac first: a clock that is far ahead makes a valid certificate look expired. If the clock is right, enroll the Mac again.",
+      "problem": "A certificate for Intune has expired",
+      "problems": "certificates for Intune expired",
+      "references": [
+        "certificates"
+      ]
+    },
+    "assignedNotRegistered": {
+      "id": "PlatformSso.AssignedNotRegistered",
+      "key": "psso|assignedNotRegistered",
+      "category": "PlatformSso",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "A Platform SSO policy is assigned to the user, but its profile is not on the Mac and the Mac is not registered",
+      "summary": "At collection no installed profile set up Platform SSO, and 'app-sso platform -s' showed no device configuration. Company Portal's log says '{line}' (last at {assigned} UTC) and gives the registration status {status} (last at {statusAt} UTC).{before} So the policy is assigned in Intune, but the Mac does not have its profile, and it is not joined to Microsoft Entra ID through Platform SSO. The log was last written {age} before collection, and its wording is Company Portal's own, which Microsoft does not document.",
+      "recommendation": "In the Intune admin center, open the Platform SSO settings catalog profile, check that its assignment includes this Mac or its user, and read its status for this Mac for an error or a conflict. Then sync the Mac. When the profile is installed, have the user select the 'Registration required' notification and sign in.",
+      "problem": "Platform SSO policy assigned, profile not installed",
+      "problems": "Platform SSO policies assigned, profiles not installed",
+      "references": [
+        "configure",
+        "register",
+        "troubleshoot"
+      ]
+    }
+  },
+  "references": {
+    "domains": { "title": "Troubleshoot the Microsoft Enterprise SSO extension: associated domains and TLS inspection", "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-mac-sso-extension-plugin#deployment-troubleshooting" },
+    "passwordMethod": {
+      "title": "Configure Platform SSO: the Password method and the password policy",
+      "url": "https://learn.microsoft.com/intune/device-configuration/settings-catalog/configure-platform-sso-macos#step-1---decide-the-authentication-method"
+    },
+    "passcodeMismatch": {
+      "title": "Platform SSO known issues: passcode policy complexity mismatches",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-macos-platform-single-sign-on-extension#passcode-policy-complexity-mismatches"
+    },
+    "entraPassword": {
+      "title": "Password policies in Microsoft Entra ID",
+      "url": "https://learn.microsoft.com/entra/identity/authentication/concept-sspr-policy#microsoft-entra-password-policies"
+    },
+    "duringSetup": {
+      "title": "Configure Platform SSO during Automated Device Enrollment",
+      "url": "https://learn.microsoft.com/intune/device-configuration/settings-catalog/configure-platform-sso-during-enrollment"
+    },
+    "devices": {
+      "title": "Manage macOS ADE devices and tokens",
+      "url": "https://learn.microsoft.com/intune/device-enrollment/apple/manage-devices-tokens-macos"
+    },
+    "enroll": {
+      "title": "macOS device enrollment guide for Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-enrollment/apple/guide-macos"
+    },
+    "configure": {
+      "title": "Configure Platform SSO for macOS devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-configuration/settings-catalog/configure-platform-sso-macos"
+    },
+    "prerequisites": {
+      "title": "Platform SSO prerequisites: Company Portal 5.2404.0 or newer",
+      "url": "https://learn.microsoft.com/intune/device-configuration/settings-catalog/configure-platform-sso-macos#prerequisites"
+    },
+    "errors": {
+      "title": "Common Platform SSO errors (10001, 10002)",
+      "url": "https://learn.microsoft.com/intune/device-configuration/settings-catalog/configure-platform-sso-macos#common-platform-sso-errors"
+    },
+    "register": {
+      "title": "Check your device registration status (app-sso platform -s)",
+      "url": "https://learn.microsoft.com/entra/identity/devices/device-join-macos-platform-single-sign-on#check-your-device-registration-status"
+    },
+    "troubleshoot": {
+      "title": "macOS Platform single sign-on known issues and troubleshooting",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-macos-platform-single-sign-on-extension"
+    },
+    "certificates": {
+      "title": "Automated Device Enrollment for macOS: certificates",
+      "url": "https://learn.microsoft.com/intune/device-enrollment/apple/overview-automated-enrollment-macos#certificates"
+    }
+  },
+  "companyPortalLog": {
+    "folder": "logs/company-portal/",
+    "request": "Company Portal log",
+    "note": "The wording of the lines is Company Portal's own, as seen in its log on a Mac on 28 December 2026 (Company Portal 5.2611.30). Microsoft does not document it. A status that is not listed here is quoted and not judged.",
+    "statuses": {
+      "WPJPlatformSSORegisteredAndLoginManagerNotSetInRequestParams": "Registered",
+      "WPJPlatformSSONotEnabled": "NotEnabled"
+    },
+    "stateTexts": {
+      "Registered": "Registered",
+      "NotEnabled": "Not enabled"
+    },
+    "policyAssigned": "User is assigned Platform SSO policy"
+  }
+}

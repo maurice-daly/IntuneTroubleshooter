@@ -194,8 +194,11 @@ function Register-ITSessionSource {
         WMI, IntuneTroubleshooter-LocalCollection/device.json, are the source Local:DeviceInfo, and what Windows'
         Delivery Optimization cmdlets reported, delivery-optimization.json beside it, is Local:DeliveryOptimization. Who
         is a local administrator, administrators.json, is Local:Administrators, and how BitLocker protects each drive,
-        bitlocker.json, is Local:BitLocker. Each is absent in a package from Intune, and in a local package
-        written before it was added (19, 21, 23 and 24 December 2026) or whose file was not written.
+        bitlocker.json, is Local:BitLocker. The computer's certificates, certificates.json, are Local:Certificates; the
+        Windows Hello for Business policy keys, hello.json, are Local:WindowsHello; and the state of the domain join and
+        hybrid join, hybrid-join.json, is Local:HybridJoin, with the end of NetSetup.log beside it, netsetup.log, as
+        Local:NetSetup. The updates Windows offers, windows-update.json, are Local:WindowsUpdate. Each is absent in a package from Intune, and in a local package written before it was added
+        (19, 21, 23, 24 and 27 December 2026) or whose file was not written.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Session)
@@ -220,8 +223,9 @@ function Register-ITSessionSource {
                 if ($unsafe) { $Session.Limitations.Add("$unsafe file(s) in '$($file.Path)' have unsafe or duplicate names and were not read.") }
             }
             catch {
-                $container.Problem = $_.Exception.Message
-                $Session.Limitations.Add("The MDM diagnostics cab '$($file.Path)' could not be read: $($_.Exception.Message)")
+                # The innermost message: a .NET call that fails is wrapped in "Exception calling ...", which says less.
+                $container.Problem = Format-ITFoundValue $_.Exception.GetBaseException().Message 300
+                $Session.Limitations.Add("The MDM diagnostics cab '$($file.Path)' could not be read: $($container.Problem)")
             }
             $Session.Nested.Add($container)
         }
@@ -248,13 +252,13 @@ function Register-ITSessionSource {
             $manifestFile = New-ITFileReference -Origin Supplement -Entry $manifestEntry.Location -DisplayPath "$($file.Path)/collector.json" -Length $manifestEntry.Length -Container $container
             $container.Manifest = Read-ITCollectorManifest -Path (Get-ITSessionFile -Session $Session -File $manifestFile) -SupportedSchema $catalog.nested.supplement.schemaVersions
             if ($null -eq $container.Manifest.SchemaVersion) { throw 'its collector.json has no schemaVersion, so the layout of its files is unknown' }
-            if (-not $container.Manifest.Supported) { throw "its schema version '$($container.Manifest.SchemaVersion)' is not one this version of the module reads" }
+            if (-not $container.Manifest.Supported) { throw "its schema version '$(Format-ITFoundValue $container.Manifest.SchemaVersion)' is not one this version of the module reads" }
             $container.Entries = $entries.ToArray()
         }
         catch {
-            $container.Problem = $_.Exception.Message
+            $container.Problem = Format-ITFoundValue $_.Exception.GetBaseException().Message 300
             $container.Entries = @()
-            $Session.Limitations.Add("The Autopilot collector supplement '$($file.Path)' was not read: $($_.Exception.Message)")
+            $Session.Limitations.Add("The Autopilot collector supplement '$($file.Path)' was not read: $($container.Problem)")
         }
     }
     # One supplement per collection (see the description): rank each, best first, and mark the others as replaced.
@@ -496,6 +500,21 @@ function Register-ITSessionSource {
     $drivePath = "$($script:ITLocalRecordFolder)/bitlocker.json"
     foreach ($file in @($Session.Listing.Files | Where-Object { $_.Path -ceq $drivePath } | Select-Object -First 1)) {
         Add-ITSourceFile -Source $drives -File (New-ITFileReference -Origin Package -Entry $file.Location -DisplayPath $file.Path -Length $file.Length)
+    }
+    # The computer's certificates, the Windows Hello for Business policy keys, and the domain join and hybrid join with the
+    # end of NetSetup.log (Get-ITLocalCertificate, Get-ITLocalHelloPolicy, Get-ITLocalHybridJoin), and the updates Windows
+    # offers (Get-ITLocalWindowsUpdate), from 27 December 2026.
+    foreach ($record in @(
+            @{ Name = 'Local:Certificates'; File = 'certificates.json'; Parser = 'Json'; Category = 'Identity' }
+            @{ Name = 'Local:WindowsHello'; File = 'hello.json'; Parser = 'Json'; Category = 'Identity' }
+            @{ Name = 'Local:HybridJoin'; File = 'hybrid-join.json'; Parser = 'Json'; Category = 'Identity' }
+            @{ Name = 'Local:NetSetup'; File = 'netsetup.log'; Parser = 'Text'; Category = 'Identity' }
+            @{ Name = 'Local:WindowsUpdate'; File = 'windows-update.json'; Parser = 'Json'; Category = 'Updates' })) {
+        $source = Add-ITSessionSource -Session $Session -Record (New-ITSourceRecord -Name $record.Name -Kind 'Local' -Parser $record.Parser -Category $record.Category)
+        $recordPath = "$($script:ITLocalRecordFolder)/$($record.File)"
+        foreach ($file in @($Session.Listing.Files | Where-Object { $_.Path -ceq $recordPath } | Select-Object -First 1)) {
+            Add-ITSourceFile -Source $source -File (New-ITFileReference -Origin Package -Entry $file.Location -DisplayPath $file.Path -Length $file.Length)
+        }
     }
 }
 

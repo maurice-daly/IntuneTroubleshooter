@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "The Microsoft apps that Microsoft AutoUpdate updates on a Mac, and what its settings mean. Read by Get-ITMacAppUpdateFact and the flow macAppUpdate (IssueFlowsMac.json). The app IDs and names are Microsoft's (references.appIds), the settings, their values and defaults are Microsoft's (references.preferences and deadline). All pages were read on 28 December 2026. The bundle IDs were read on one Mac; an app without one is known by its AutoUpdate ID only. office: an app of Microsoft 365, listed first.",
+  "apps": [
+    {
+      "id": "MSWD2019",
+      "name": "Microsoft Word",
+      "bundleId": "com.microsoft.Word",
+      "office": true
+    },
+    {
+      "id": "XCEL2019",
+      "name": "Microsoft Excel",
+      "bundleId": "com.microsoft.Excel",
+      "office": true
+    },
+    {
+      "id": "PPT32019",
+      "name": "Microsoft PowerPoint",
+      "bundleId": "com.microsoft.Powerpoint",
+      "office": true
+    },
+    {
+      "id": "OPIM2019",
+      "name": "Microsoft Outlook",
+      "bundleId": "com.microsoft.Outlook",
+      "office": true
+    },
+    {
+      "id": "ONMC2019",
+      "name": "Microsoft OneNote",
+      "bundleId": "com.microsoft.onenote.mac",
+      "office": true
+    },
+    {
+      "id": "ONDR18",
+      "name": "OneDrive",
+      "bundleId": "com.microsoft.OneDrive",
+      "office": true
+    },
+    {
+      "id": "TEAMS21",
+      "name": "Microsoft Teams",
+      "bundleId": "com.microsoft.teams2",
+      "office": true
+    },
+    {
+      "id": "MSCP10",
+      "name": "Microsoft Copilot",
+      "bundleId": "com.microsoft.m365copilot",
+      "office": true
+    },
+    {
+      "id": "MSau04",
+      "name": "Microsoft AutoUpdate",
+      "bundleId": "com.microsoft.autoupdate2"
+    },
+    {
+      "id": "IMCP01",
+      "name": "Company Portal",
+      "bundleId": "com.microsoft.CompanyPortalMac"
+    },
+    {
+      "id": "WDAV00",
+      "name": "Microsoft Defender",
+      "bundleId": "com.microsoft.wdav"
+    },
+    {
+      "id": "MSRH01",
+      "name": "Remote Help",
+      "bundleId": "com.microsoft.remotehelp"
+    },
+    {
+      "id": "MSRD10",
+      "name": "Windows App",
+      "bundleId": "com.microsoft.rdc.macos"
+    },
+    {
+      "id": "OLIC02",
+      "name": "Office licensing helper",
+      "bundleId": null,
+      "hidden": true
+    },
+    {
+      "id": "MSQA01",
+      "name": "Quick Assist",
+      "bundleId": null
+    },
+    {
+      "id": "TEAMS10",
+      "name": "Microsoft Teams classic",
+      "bundleId": null
+    },
+    {
+      "id": "MSFB16",
+      "name": "Skype for Business",
+      "bundleId": null
+    },
+    {
+      "id": "WDAVCONSUMER",
+      "name": "Microsoft Defender (consumer)",
+      "bundleId": null
+    },
+    {
+      "id": "WDAVSHIM",
+      "name": "Microsoft Defender shim",
+      "bundleId": null,
+      "hidden": true
+    }
+  ],
+  "payload": "com.microsoft.autoupdate2",
+  "channels": {
+    "Current": "All official releases.",
+    "CurrentThrottle": "Official releases, without the weekly ones of Outlook.",
+    "Preview": "A preview of official releases.",
+    "Beta": "The latest in development. Microsoft says to use it for testing only.",
+    "Custom": "Updates from the organization's own server."
+  },
+  "oldChannels": {
+    "External": "Preview",
+    "InsiderFast": "Beta",
+    "Production": "Current"
+  },
+  "how": {
+    "AutomaticDownload": "Finds, downloads and installs updates by itself.",
+    "AutomaticCheck": "Finds updates by itself; the user starts the install.",
+    "Manual": "Looks only for its own updates, so no app is updated by itself."
+  },
+  "oldHow": {
+    "Automatic": "AutomaticCheck"
+  },
+  "defaults": {
+    "channel": "Current",
+    "how": "AutomaticDownload",
+    "intervalHours": 13,
+    "finalCountDown": 60,
+    "startAutomatic": 3
+  },
+  "references": {
+    "preferences": {
+      "title": "Preferences for Microsoft AutoUpdate",
+      "url": "https://learn.microsoft.com/microsoft-365-apps/mac/mau-preferences"
+    },
+    "deadline": {
+      "title": "Set a deadline for updates from Microsoft AutoUpdate",
+      "url": "https://learn.microsoft.com/microsoft-365-apps/mac/mau-deadline"
+    },
+    "overview": {
+      "title": "Deploy updates for Office for Mac",
+      "url": "https://learn.microsoft.com/microsoft-365-apps/mac/deploy-updates-for-office-for-mac"
+    },
+    "appIds": {
+      "title": "Update Microsoft applications for Mac by using msupdate",
+      "url": "https://learn.microsoft.com/microsoft-365-apps/mac/update-office-for-mac-using-msupdate"
+    },
+    "network": {
+      "title": "Network requests in Office for Mac",
+      "url": "https://learn.microsoft.com/microsoft-365/networking/network-requests-in-office-2016-for-mac"
+    }
+  }
+}

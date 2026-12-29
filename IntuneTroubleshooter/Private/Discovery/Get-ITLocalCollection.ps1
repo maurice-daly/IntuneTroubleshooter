@@ -16,9 +16,14 @@ function Read-ITPackageText {
         if ($entry.Length -gt $MaxBytes) { throw "'$($File.Path)' is larger than $([Math]::Round($MaxBytes / 1MB)) MB, so it was not read." }
         $stream = $entry.Open()
         try {
+            # Read in blocks and stopped at the limit, as Expand-ITZipEntry does: the entry's data can be longer than
+            # the size it declares (Windows PowerShell 5.1 reads all of it), and a small ZIP can hold gigabytes.
             $buffer = New-Object System.IO.MemoryStream
-            $stream.CopyTo($buffer)
-            if ($buffer.Length -gt $MaxBytes) { throw "'$($File.Path)' holds more than it declares, so it was not read." }
+            $block = New-Object byte[] 81920
+            while (($count = $stream.Read($block, 0, $block.Length)) -gt 0) {
+                $buffer.Write($block, 0, $count)
+                if ($buffer.Length -gt $MaxBytes) { throw "'$($File.Path)' holds more than it declares, so it was not read." }
+            }
             $bytes = $buffer.ToArray()
         }
         finally { $stream.Dispose() }
@@ -28,6 +33,7 @@ function Read-ITPackageText {
     if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return (New-Object System.Text.UTF8Encoding($false)).GetString($bytes, 3, $bytes.Length - 3) }
     if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return (New-Object System.Text.UnicodeEncoding($false, $false)).GetString($bytes, 2, $bytes.Length - 2) }
     if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { return (New-Object System.Text.UnicodeEncoding($true, $false)).GetString($bytes, 2, $bytes.Length - 2) }
+    # Not valid UTF-8 is an expected outcome, not a failure: the text is then read as Latin-1, as said above.
     try { (New-Object System.Text.UTF8Encoding($false, $true)).GetString($bytes) }
     catch [System.Text.DecoderFallbackException] { [System.Text.Encoding]::GetEncoding(28591).GetString($bytes) }
 }

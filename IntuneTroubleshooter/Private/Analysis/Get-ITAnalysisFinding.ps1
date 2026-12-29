@@ -79,6 +79,14 @@ function New-ITFinding {
     if ($kept.Count -gt $evidenceCap) { $kept = @($kept[0..($evidenceCap - 1)]) }
     if (-not $PSBoundParameters.ContainsKey('Code') -and $null -ne $Step) { $Code = [string]$Step.Code }
     $codeInfo = Get-ITCodeInfo -Code $Code -Knowledge $Context.Knowledge -Flow $flowId
+    # A meaning taken from more than one page ('seeAlso' in the data) shows all of them, the code's own page first.
+    if ($null -ne $codeInfo -and @($codeInfo.SeeAlso).Count -gt 0) {
+        foreach ($name in @($codeInfo.Reference) + @($codeInfo.SeeAlso)) {
+            if (-not $name -or ($references | Where-Object { $_.Key -eq $name })) { continue }
+            $reference = Get-ITPropertyValue $Context.Knowledge.References $name
+            if ($null -ne $reference) { $references += [pscustomobject]@{ Key = $name; Title = [string](Get-ITPropertyValue $reference 'title'); Url = [string](Get-ITPropertyValue $reference 'url'); Checked = [string](Get-ITPropertyValue $reference 'checked'); ThirdParty = [bool](Get-ITPropertyValue $reference 'thirdParty') } }
+        }
+    }
     # What to do about the code comes first; a rule that already says the same keeps its own order.
     $recommendations = [System.Collections.Generic.List[string]]::new()
     foreach ($text in @(Get-ITPropertyList $rule 'recommendations')) { $recommendations.Add((Expand-ITFindingText -Template ([string]$text) -Values $Values)) }
@@ -92,6 +100,8 @@ function New-ITFinding {
         Confidence    = $Confidence
         State         = $(if ($null -ne $Presence) { $Presence.State } else { 'cannotTell' })
         StateWhy      = $(if ($null -ne $Presence) { $Presence.Why })
+        # Schema 0.14.0: the state in words of its own (Set-ITUpdateStanding), else nothing.
+        StateLabel    = $(if ($null -ne $Presence) { Get-ITPropertyValue $Presence 'Label' })
         Title         = Expand-ITFindingText -Template ([string](Get-ITPropertyValue $rule 'title')) -Values $Values
         WhatHappened  = Expand-ITFindingText -Template ([string](Get-ITPropertyValue $rule 'whatHappened')) -Values $Values
         WhyItMatters  = Expand-ITFindingText -Template ([string](Get-ITPropertyValue $rule 'whyItMatters')) -Values $Values
@@ -125,6 +135,9 @@ function New-ITLikelyCause {
     <#
     .SYNOPSIS
         A likely cause with its confidence and the checks that would confirm or rule it out.
+    .DESCRIPTION
+        A check that names a reference carries its title and address too: a cause chain has no list of references of its own,
+        so the report could show only the key.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Creates an in-memory object only.')]
     [CmdletBinding()]
@@ -132,7 +145,17 @@ function New-ITLikelyCause {
     $checks = @(foreach ($name in $FurtherChecks) {
             $check = Get-ITPropertyValue $Context.Knowledge.FurtherChecks $name
             if ($null -eq $check) { $Context.Limits.Add("The further check '$name' is not defined in AnalysisRules.json furtherChecks; a cause is shown without it."); continue }
-            [pscustomobject]@{ Key = $name; Title = [string](Get-ITPropertyValue $check 'title'); Text = [string](Get-ITPropertyValue $check 'text'); Reference = [string](Get-ITPropertyValue $check 'reference') }
+            $key = [string](Get-ITPropertyValue $check 'reference')
+            $source = $(if ($key) { Get-ITPropertyValue $Context.Knowledge.References $key })
+            if ($key -and $null -eq $source) { $Context.Limits.Add("The further check '$name' names the reference '$key', which is not defined."); $key = '' }
+            [pscustomobject]@{
+                Key            = $name
+                Title          = [string](Get-ITPropertyValue $check 'title')
+                Text           = [string](Get-ITPropertyValue $check 'text')
+                Reference      = $key
+                ReferenceTitle = [string](Get-ITPropertyValue $source 'title')
+                ReferenceUrl   = [string](Get-ITPropertyValue $source 'url')
+            }
         })
     [pscustomobject]@{ Text = $Text; Confidence = $Confidence; Basis = $Basis; Reference = $Reference; FurtherChecks = $checks }
 }
@@ -145,11 +168,12 @@ function Get-ITCodeCause {
     [CmdletBinding()]
     param([AllowNull()][string] $Code, [Parameter(Mandatory)] $Context, [string] $Confidence = 'High confidence', [string] $What = 'The code', [AllowNull()][string] $Flow)
     $info = Get-ITCodeInfo -Code $Code -Knowledge $Context.Knowledge -Flow $Flow
-    if ($null -eq $info -or -not $info.Name) { return }
+    if ($null -eq $info -or -not $info.Meaning) { return }
     # 'The installer returned 1618 (ERROR_INSTALL_ALREADY_RUNNING): Another installation is already in progress.'
     $shown = $info.Code
     if ($info.Hex -and $info.Hex -ne $info.Code.ToLowerInvariant()) { $shown = "$($info.Code) ($($info.Hex))" }
-    New-ITLikelyCause -Text "$What $shown, $($info.Name): $($info.Meaning)" -Confidence $Confidence -Basis 'Documented code in the record' -Reference $info.Reference -Context $Context
+    $named = $(if ($info.Name) { ", $($info.Name): " } else { ': ' })
+    New-ITLikelyCause -Text "$What $shown$named$($info.Meaning)$(if ($info.Detail) { " $($info.Detail)" })" -Confidence $Confidence -Basis 'Documented code in the record' -Reference $info.Reference -Context $Context
 }
 
 function Get-ITUserTokenCause {
@@ -198,6 +222,8 @@ function Read-ITScriptFailureDetail {
     $parsed = $null
     if ($start -ge 0) {
         try { $parsed = ConvertFrom-ITJson -Text $Message.Substring($start) }
+        # Expected, not a failure: a record cut by another thread's record is not JSON. It is then read field by field
+        # below, and what cannot be read that way is returned as unrecognised ('format').
         catch { $parsed = $null }
     }
     if ($null -ne $parsed -and $parsed -is [System.Management.Automation.PSCustomObject]) {
@@ -250,6 +276,7 @@ function Get-ITInstanceFinding {
     $presence = Get-ITInstancePresence -Instance $Instance -Context $Context
     $Instance.Presence = $presence.State
     $Instance.PresenceWhy = $presence.Why
+    $Instance.PresenceLabel = Get-ITPropertyValue $presence 'Label'
     $knowledge = $Context.Knowledge
     $failing = $null
     if ($null -ne $deciding) { $failing = $deciding.FailingStep }
@@ -310,7 +337,7 @@ function Get-ITInstanceFinding {
         }
         'lobApp' {
             $duplicateText = ''
-            if ($Instance.Extra['Duplicates']) { $duplicateText = " The same product code was also delivered as $(@($Instance.Extra['Duplicates']) -join ', ') (another brace form, trap brace-forms); this failure may concern a duplicate delivery." }
+            if ($Instance.Extra['Duplicates']) { $duplicateText = " The same product code was also delivered as $(@($Instance.Extra['Duplicates']) -join ', ') (the same code with other braces); this failure may concern a duplicate delivery." }
             if ($Instance.Outcome -eq 'Failed') {
                 $count = $(if ($failing.Loop) { $failing.Loop.Count } else { 1 })
                 $logPath = $null
@@ -343,7 +370,7 @@ function Get-ITInstanceFinding {
                 if ($detail.ErrorText) {
                     $basis = 'Error output on the same thread as the result'
                     if ($null -ne $detail.ExitCode) { $basis += " (exit code $($detail.ExitCode))" }
-                    $causes.Add((New-ITLikelyCause -Text 'The script wrote to the error stream. The agent reports a run with error output as Failed, even when the script exits with 0 (trap stderr-failed).' -Confidence 'High confidence' -Basis $basis -Reference 'platformScripts' -Context $Context))
+                    $causes.Add((New-ITLikelyCause -Text 'The script wrote to the error stream. The agent reports a run with error output as Failed, even when the script exits with 0.' -Confidence 'High confidence' -Basis $basis -Reference 'platformScripts' -Context $Context))
                     $causes.Add((New-ITLikelyCause -Text "Error output: $(Format-ITFoundValue $detail.ErrorText 300)" -Confidence 'High confidence' -Basis 'Error details on the same thread' -Context $Context))
                 }
                 # Findings are made after the instances' unrecognised values were gathered: add these to the result's too.
@@ -380,12 +407,28 @@ function Get-ITInstanceFinding {
             return New-ITFinding -RuleId 'CSP-001' -Context $Context -Values $values -Instance $Instance -Step $failing -Confidence $failing.Confidence -Presence $presence -Evidence (Get-ITStepEvidence -Step $failing) -Occurrences $count -FirstSeenUtc $(if ($failedAttempts.Count) { $failedAttempts[0].StartUtc } else { $times[0] }) -LastSeenUtc $times[1]
         }
         'windowsUpdate' {
+            $notKept = $Instance.Extra['NotKept']
+            if ($null -ne $notKept) {
+                # Recorded as installed, but Windows does not have its build (Set-ITUpdateStanding).
+                $day = { param([datetime] $Time) $Time.ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture) }
+                $later = $null
+                $last = $notKept.Success.TimeUtc
+                if ($null -ne $failing -and $failing.State -eq 'failed' -and $failing.LastUtc -gt $last) { $last = $failing.LastUtc; $later = " Windows Update tried it again, and it last failed on $(& $day $last)$(Format-ITCodeText -Code $failing.Code -Knowledge $knowledge)." }
+                $values = @{ update = $label; successDay = (& $day $notKept.Success.TimeUtc); build = $notKept.Build; expected = $notKept.Expected; laterText = $later }
+                $step = $(if ($null -ne $failing) { $failing } else { Find-ITItemById -List $deciding.Steps -Value 'install' })
+                $proof = @((New-ITAnalysisEvidence -Match $notKept.Success -Link 'sharedId'), (New-ITAnalysisEvidence -Match $notKept.Boot -Link 'eventSequence')) + @(if ($later) { Get-ITStepEvidence -Step $failing })
+                return New-ITFinding -RuleId 'WU-002' -Context $Context -Values $values -Instance $Instance -Step $step -Confidence 'High confidence' -Presence $presence -Evidence $proof -FirstSeenUtc $notKept.Success.TimeUtc -LastSeenUtc $last -Code $(if ($later) { $failing.Code })
+            }
             if ($Instance.Outcome -ne 'Failed') { return }
+            # An older version whose newer version fails too: that version's finding names it.
+            if ($null -ne $Instance.Extra['Standing'] -and $Instance.Extra['Standing'].ReplacedBy) { return }
             $count = @($Instance.Results | Where-Object { $null -ne $_.FailingStep -and $_.FailingStep.State -eq 'failed' }).Count
             $values = @{ update = $label; codeText = (Format-ITCodeText -Code $failing.Code -Knowledge $knowledge); countText = $(if ($count -gt 1) { ", $count times" }) }
+            $older = @($Instance.Extra['EarlierVersions'] | Where-Object { $null -ne $_ } | Sort-Object LastFailedUtc -Descending)
+            if ($older.Count) { $values['earlierText'] = " Earlier versions failed too: $(@($older | ForEach-Object { "$($_.Name), last on $($_.LastFailedUtc.ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture))" }) -join '; ')." }
             $causes = @(Get-ITCodeCause -Code $failing.Code -Context $Context -Confidence $failing.Confidence)
             $times = Get-ITStepTime -Step $failing -Result $deciding
-            return New-ITFinding -RuleId 'WU-001' -Context $Context -Values $values -Instance $Instance -Step $failing -Confidence $failing.Confidence -Presence $presence -Evidence (Get-ITStepEvidence -Step $failing) -LikelyCauses $causes -Occurrences $count -FirstSeenUtc $times[0] -LastSeenUtc $times[1]
+            return New-ITFinding -RuleId $(if ($presence.State -eq 'earlier') { 'WU-003' } else { 'WU-001' }) -Context $Context -Values $values -Instance $Instance -Step $failing -Confidence $failing.Confidence -Presence $presence -Evidence (Get-ITStepEvidence -Step $failing) -LikelyCauses $causes -Occurrences $count -FirstSeenUtc $times[0] -LastSeenUtc $times[1]
         }
         { $_ -in 'mdmSync', 'imeCheckIn', 'enrollment' } {
             # One finding per failing step and code across the evaluated attempts.
@@ -396,31 +439,72 @@ function Get-ITInstanceFinding {
                 if ($null -eq $step -or $step.State -ne 'failed') { continue }
                 # A session or request still open at collection is not judged.
                 if ($Instance.Flow.Id -ne 'enrollment' -and $result.Index -gt $Instance.Deciding.Index) { continue }
-                $renewal = $false
-                if ($Instance.Flow.Id -eq 'enrollment') { $attempt = (Find-ITItemById -List $Instance.Attempts -Value $result.Index -Property Index); $renewal = [bool]$attempt.Renewal }
-                $key = "$($step.Id)|$($step.Code)|$renewal"
+                # Enrollment: whether the set of events was an enrollment, a certificate renewal, or cannot be told
+                # (Get-ITEnrollmentKind). An attempt made by hand in a test has no kind: an enrollment.
+                $kind = ''
+                $basis = ''
+                if ($Instance.Flow.Id -eq 'enrollment') {
+                    $attempt = (Find-ITItemById -List $Instance.Attempts -Value $result.Index -Property Index)
+                    $kind = [string](Get-ITPropertyValue $attempt 'Kind')
+                    $basis = [string](Get-ITPropertyValue $attempt 'Basis')
+                    if (-not $kind) { $kind = $(if ([bool](Get-ITPropertyValue $attempt 'Renewal')) { 'Renewal' } else { 'Enrollment' }) }
+                }
+                $key = "$($step.Id)|$($step.Code)|$kind|$basis"
                 $group = $groups[$key]
-                if ($null -eq $group) { $group = [pscustomobject]@{ Step = $step; Results = ([System.Collections.Generic.List[object]]::new()); Renewal = $renewal }; $groups[$key] = $group }
+                if ($null -eq $group) { $group = [pscustomobject]@{ Step = $step; Results = ([System.Collections.Generic.List[object]]::new()); Kind = $kind; Basis = $basis }; $groups[$key] = $group }
                 $group.Results.Add($result)
             }
             foreach ($group in $groups.Values) {
                 $last = $group.Results[$group.Results.Count - 1]
                 $step = (Find-ITItemById -List $last.Steps -Value $group.Step.Id)
                 $count = $group.Results.Count
-                $values = @{ stepLabel = $step.Label; codeText = (Format-ITCodeText -Code $step.Code -Knowledge $knowledge -Flow $Instance.Flow.Id); countText = $(if ($count -gt 1) { ", $count times between $($group.Results[0].StartUtc.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)) and $($last.EndUtc.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)) UTC" }) }
+                # An attempt whose records have no time that could be read has no start or end: the period is then not given.
+                $between = $(if ($group.Results[0].StartUtc -is [datetime] -and $last.EndUtc -is [datetime]) { " between $($group.Results[0].StartUtc.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)) and $($last.EndUtc.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)) UTC" } else { ' (the period is not known: the first or the last of them has no time that could be read)' })
+                $values = @{ stepLabel = $step.Label; codeText = (Format-ITCodeText -Code $step.Code -Knowledge $knowledge -Flow $Instance.Flow.Id); countText = $(if ($count -gt 1) { ", $count times$between" }) }
                 $groupPresence = $presence
-                if ($last.Index -ne $Instance.Deciding.Index) {
-                    $groupPresence = [pscustomobject]@{ State = 'recovered'; Why = 'Later attempts succeeded.' }
-                    if ($Instance.Flow.Id -eq 'enrollment' -and $group.Renewal) { $groupPresence = [pscustomobject]@{ State = 'cannotTell'; Why = 'A renewal failure; later renewals or check-ins decide.' } }
-                }
                 $thisRule = $ruleId
-                if ($Instance.Flow.Id -eq 'enrollment' -and $group.Renewal) { $thisRule = 'ENR-002' }
+                if ($Instance.Flow.Id -ne 'enrollment') {
+                    if ($last.Index -ne $Instance.Deciding.Index) { $groupPresence = [pscustomobject]@{ State = 'recovered'; Why = 'Later attempts succeeded.' } }
+                }
+                else {
+                    # Whether the device enrolled in this attempt or a later one.
+                    $enrolledAfter = $false
+                    foreach ($attempt in $Instance.Attempts) { if ($attempt.Index -ge $last.Index -and (Get-ITAttemptPatternSet -Attempt $attempt).Contains('enr.ok')) { $enrolledAfter = $true } }
+                    # A renewal, or a set that can be one: a later request or check-in decides; without a later request,
+                    # the state the flow gives (still present, or cannot tell when the failure is old).
+                    $laterDecides = $(if ($last.Index -ne $Instance.Deciding.Index) { [pscustomobject]@{ State = 'cannotTell'; Why = 'A renewal failure; later renewals or check-ins decide.' } }
+                        elseif ($presence.State -eq 'stillPresent') { [pscustomobject]@{ State = 'stillPresent'; Why = 'It is the latest request in the log.' } }
+                        else { $presence })
+                    switch ($group.Kind) {
+                        'Renewal' {
+                            $thisRule = 'ENR-002'
+                            $groupPresence = $laterDecides
+                            $values['basisText'] = $(if ($group.Basis -eq 'EarlierEnrollment') { ' The device had enrolled before it, so it was a renewal of the device certificate.' } else { ' The device is enrolled in Intune, so it was a renewal of the device certificate.' })
+                        }
+                        'Unknown' {
+                            $thisRule = 'ENR-003'
+                            $groupPresence = $laterDecides
+                            if ($last.Index -ne $Instance.Deciding.Index) { $groupPresence = [pscustomobject]@{ State = 'cannotTell'; Why = 'Whether this was an enrollment is not known; later requests or check-ins decide.' } }
+                            $values['basisText'] = $(if ($group.Basis -eq 'OtherProduct') { ' Another product manages the device, so the package cannot tell whether this was a renewal of that product''s certificate or a failed enrollment in Intune.' }
+                                elseif ($group.Basis -eq 'RemovedSince') { ' The device had enrolled before it and is not enrolled in Intune now, so this was a renewal of the device certificate before the enrollment was removed, or a failed attempt to enroll again.' }
+                                else { ' The package does not say whether the device is enrolled. If it is, this was a renewal of the device certificate; if it never enrolled, this was a failed enrollment.' })
+                        }
+                        default {
+                            if ($enrolledAfter) { $groupPresence = [pscustomobject]@{ State = 'recovered'; Why = 'The device enrolled afterwards.' } }
+                            elseif ($group.Basis -eq 'NotEnrolled') { $groupPresence = [pscustomobject]@{ State = 'stillPresent'; Why = 'The device is not enrolled in Intune.' } }
+                            $values['afterText'] = $(if ($enrolledAfter) { ', and the device enrolled afterwards' } else { ' and no successful enrollment followed it' })
+                            if ($group.Basis -eq 'NotEnrolled') { $values['basisText'] = ' The package shows no enrollment in Intune on the device, so this was an enrollment and not a renewal of the device certificate.' }
+                        }
+                    }
+                }
                 $thisRule = Get-ITCodeFindingRule -RuleId $thisRule -Code $step.Code -Knowledge $knowledge
                 $causes = @(Get-ITCodeCause -Code $step.Code -Context $Context -Confidence $step.Confidence -Flow $Instance.Flow.Id)
                 if ($step.DrawZone -eq 'network') { $causes += New-ITLikelyCause -Text 'The network path to the service (proxy, DNS, firewall, TLS inspection) stopped the request.' -Confidence 'Possible' -Basis 'Step in the network zone' -FurtherChecks 'network' -Context $Context }
                 New-ITFinding -RuleId $thisRule -Context $Context -Values $values -Instance $Instance -Step $step -Confidence $step.Confidence -Presence $groupPresence -Evidence (Get-ITStepEvidence -Step $step) -LikelyCauses $causes -Occurrences $count -FirstSeenUtc $group.Results[0].StartUtc -LastSeenUtc $last.EndUtc
             }
         }
+        # The Mac flows (Data/IssueFlowsMac.json) have their findings in Private/Mac.
+        { $_ -in 'macSetup', 'macApp', 'macScript', 'macAgentCheckIn', 'macMdmCheckIn', 'macCompliance', 'macUpdate', 'macAppUpdate' } { return Get-ITMacInstanceFinding -Instance $Instance -Context $Context -Presence $presence }
         'autopilotEsp' {
             if ($Instance.Outcome -ne 'Failed') { return }
             $times = Get-ITStepTime -Step $failing -Result $deciding
@@ -516,13 +600,122 @@ function Get-ITRootCauseChain {
     }
 }
 
+function Get-ITCrossAreaChain {
+    <#
+    .SYNOPSIS
+        Chains from a cause found in the device facts to the findings it may explain (AnalysisRules.json, causeRules;
+        owner decision 27 December 2026): never above Possible, because no record ties the two.
+    .DESCRIPTION
+        Runs after the fact findings joined the findings. A rule names its cause by the fact finding's category and ID,
+        its effects by finding rule (optionally only at some steps) or by fact category, and its timing:
+        - startsAfterCause: the effect began at or after the cause, so a failure that began before it is not linked.
+        - presentAtCollection: the cause is one snapshot at collection, and the effect was still there (stillPresent or
+          cannotTell).
+        - nearCause: the effect's period (to the end of the evidence when it is still present) overlaps the cause's,
+          widened by windowMinutes on both sides.
+        A cause that is Informational or recovered makes no chain; nor does one without the times its timing needs. One
+        chain per cause and rule, in the shape of Get-ITRootCauseChain, numbered after -StartNumber.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Findings, [Parameter(Mandatory)] $Context, [int] $StartNumber = 0)
+    $number = $StartNumber
+    $end = $Context.EvidenceEndUtc
+    $factId = { param($Finding) $ids = @(Get-ITPropertyList $Finding 'FactFindings'); if ($ids.Count) { [string]$ids[0] } else { [string]$Finding.Id } }
+    foreach ($rule in @($Context.Knowledge.CauseRules)) {
+        if ($null -eq $rule) { continue }
+        $id = [string](Get-ITPropertyValue $rule 'id')
+        $causeSpec = Get-ITPropertyValue $rule 'cause'
+        $effectSpec = Get-ITPropertyValue $rule 'effects'
+        $timing = [string](Get-ITPropertyValue $rule 'timing')
+        if (-not $id -or $null -eq $causeSpec -or $null -eq $effectSpec -or $timing -notin 'startsAfterCause', 'presentAtCollection', 'nearCause') {
+            $Context.Limits.Add("The cause rule '$(Format-ITFoundValue $id)' is not in a form this module version reads, so it made no chain.")
+            continue
+        }
+        $category = [string](Get-ITPropertyValue $causeSpec 'category')
+        $pattern = [string](Get-ITPropertyValue $causeSpec 'idPattern')
+        $rules = [string[]]@(Get-ITPropertyList $effectSpec 'rules')
+        $categories = [string[]]@(Get-ITPropertyList $effectSpec 'categories')
+        $stepRules = @(Get-ITPropertyList $effectSpec 'stepRules')
+        $window = [timespan]::FromMinutes([double][int](Get-ITPropertyValue $rule 'windowMinutes'))
+        foreach ($cause in $Findings) {
+            if ($null -eq $cause -or [string](Get-ITPropertyValue $cause 'Origin') -ne 'Facts' -or [string](Get-ITPropertyValue $cause 'Category') -cne $category) { continue }
+            if ($pattern -and (& $factId $cause) -notmatch $pattern) { continue }
+            if ([string]$cause.Severity -eq 'Informational' -or [string]$cause.State -in 'recovered', 'earlier') { continue }
+            $causeFirst = $cause.FirstSeenUtc
+            $causeLast = $(if ($cause.LastSeenUtc -is [datetime]) { $cause.LastSeenUtc } else { $causeFirst })
+            if ($timing -ne 'presentAtCollection' -and $causeFirst -isnot [datetime]) { continue }
+            $effects = [System.Collections.Generic.List[object]]::new()
+            foreach ($effect in $Findings) {
+                if ($null -eq $effect -or [object]::ReferenceEquals($effect, $cause)) { continue }
+                $isEffect = $false
+                $effectRule = [string](Get-ITPropertyValue $effect 'Rule')
+                if ($effectRule -and $effectRule -in $rules) { $isEffect = $true }
+                elseif ($effectRule) { foreach ($entry in $stepRules) { if ($effectRule -eq [string](Get-ITPropertyValue $entry 'rule') -and [string]$effect.Step -in @(Get-ITPropertyList $entry 'steps')) { $isEffect = $true } } }
+                elseif ([string](Get-ITPropertyValue $effect 'Origin') -eq 'Facts' -and [string](Get-ITPropertyValue $effect 'Category') -in $categories) { $isEffect = $true }
+                if (-not $isEffect -or [string]$effect.Severity -eq 'Informational') { continue }
+                $first = $effect.FirstSeenUtc
+                $last = $(if ([string]$effect.State -eq 'stillPresent' -and $end -is [datetime]) { $end } elseif ($effect.LastSeenUtc -is [datetime]) { $effect.LastSeenUtc } else { $first })
+                $linked = $false
+                switch ($timing) {
+                    'startsAfterCause' { $linked = $first -is [datetime] -and $first -ge $causeFirst }
+                    'presentAtCollection' { $linked = [string]$effect.State -in 'stillPresent', 'cannotTell' }
+                    'nearCause' { $linked = $first -is [datetime] -and $last -is [datetime] -and $first -le ($causeLast + $window) -and $last -ge ($causeFirst - $window) }
+                }
+                if ($linked) { $effects.Add($effect) }
+            }
+            if ($effects.Count -eq 0) { continue }
+            $list = $effects.ToArray()
+            if ($list.Count -gt 1) {
+                $keys = [string[]]@(foreach ($effect in $list) { '{0:D20}|{1}' -f $(if ($effect.FirstSeenUtc -is [datetime]) { $effect.FirstSeenUtc.Ticks } else { [long]0 }), $effect.Id })
+                [Array]::Sort([Array]$keys, [Array]$list, [System.Collections.IComparer][System.StringComparer]::Ordinal)
+            }
+            $number++
+            $all = @(, $cause) + @($list)
+            $steps = @(for ($i = 0; $i -lt $all.Count; $i++) {
+                    [pscustomobject]@{
+                        Step      = $i + 1
+                        Role      = $(if ($i -eq 0) { 'Cause' } else { 'Effect' })
+                        FindingId = $all[$i].Id
+                        Title     = $all[$i].Title
+                        Severity  = $all[$i].Severity
+                        State     = $all[$i].State
+                        TimeUtc   = $all[$i].FirstSeenUtc
+                    }
+                })
+            $checks = @()
+            $names = [string[]]@(Get-ITPropertyList $rule 'furtherChecks')
+            if ($names.Count) { $checks = @((New-ITLikelyCause -Text 'Further checks' -Confidence 'Possible' -FurtherChecks $names -Context $Context).FurtherChecks) }
+            $reference = $null
+            $referenceName = [string](Get-ITPropertyValue $rule 'reference')
+            if ($referenceName) {
+                $found = Get-ITPropertyValue $Context.Knowledge.References $referenceName
+                if ($null -ne $found) { $reference = [pscustomobject]@{ Title = [string](Get-ITPropertyValue $found 'title'); Url = [string](Get-ITPropertyValue $found 'url') } }
+            }
+            [pscustomobject]@{
+                PSTypeName    = 'IntuneTroubleshooter.RootCauseChain'
+                Id            = 'CH-{0}' -f $number
+                Rule          = $id
+                Cause         = $cause.Id
+                Effects       = [string[]]@(foreach ($effect in $list) { $effect.Id })
+                Steps         = $steps
+                LinkWords     = [string](Get-ITPropertyValue $rule 'linkWords')
+                Confidence    = 'Possible'
+                Link          = 'timeOnly'
+                Why           = [string](Get-ITPropertyValue $rule 'why')
+                FurtherChecks = $checks
+                Reference     = $reference
+            }
+        }
+    }
+}
+
 function Select-ITMainIssue {
     <#
     .SYNOPSIS
         Orders the findings that can be the main issue (selection in IssueFlows.json) and returns them, best first.
     .DESCRIPTION
         Candidates: findings above Informational; Autopilot findings only when the purpose includes Autopilot. Order:
-        presence (stillPresent, cannotTell, recovered), then the selection's sort keys: severity, confidence, flow rank,
+        presence (stillPresent, cannotTell, earlier, recovered), then the selection's sort keys: severity, confidence, flow rank,
         placed, last seen (newest first), occurrences (most first), finding ID (ordinal).
     #>
     [CmdletBinding()]
@@ -548,6 +741,21 @@ function Select-ITMainIssue {
     , $array
 }
 
+function Get-ITFallbackOrder {
+    <#
+    .SYNOPSIS
+        The findings above Informational, still present ones first, then the most severe: the order used when
+        Select-ITMainIssue fails, so that a fault in choosing the main issue never reads as "no problems found". It needs
+        nothing from the data files.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]] $Findings)
+    $states = 'stillPresent', 'cannotTell', 'earlier', 'recovered'
+    $severities = 'Critical', 'High', 'Medium', 'Low'
+    $place = { param($List, $Value) $at = [array]::IndexOf([object[]]$List, $Value); if ($at -lt 0) { $List.Count } else { $at } }
+    @($Findings | Where-Object { $null -ne $_ -and $_.Severity -ne 'Informational' } | Sort-Object -Property @{ Expression = { & $place $states $_.State } }, @{ Expression = { & $place $severities $_.Severity } }, Id)
+}
+
 function New-ITIssueMap {
     <#
     .SYNOPSIS
@@ -571,6 +779,7 @@ function New-ITIssueMap {
         InstanceKey  = $Instance.Key
         Outcome      = $Instance.Outcome
         Presence     = $Instance.Presence
+        PresenceLabel = $Instance.PresenceLabel
         Attempt      = $result.Index
         Attempts     = $Instance.Attempts.Count
         FailingStep  = $(if ($null -ne $result.FailingStep) { $result.FailingStep.Id })

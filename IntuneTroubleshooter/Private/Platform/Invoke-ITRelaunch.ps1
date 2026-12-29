@@ -25,7 +25,8 @@ function Get-ITTrustedPowerShell7 {
 
     $path = Join-Path -Path $programFiles -ChildPath 'PowerShell\7\pwsh.exe'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { Write-Verbose "PowerShell 7 is not installed at '$path'."; return }
-    $signature = Get-AuthenticodeSignature -LiteralPath $path
+    # A signature or a file that cannot be read stops the check with its own reason (the caller shows it), not as a missing property.
+    $signature = Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
     if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid -or $null -eq $signature.SignerCertificate) {
         Write-Verbose "'$path' is not used: its signature status is $($signature.Status)."
         return
@@ -34,7 +35,7 @@ function Get-ITTrustedPowerShell7 {
         Write-Verbose "'$path' is not used: it is not signed by Microsoft Corporation."
         return
     }
-    $version = (Get-Item -LiteralPath $path).VersionInfo
+    $version = (Get-Item -LiteralPath $path -ErrorAction Stop).VersionInfo
     if ($version.FileMajorPart -lt 7) { Write-Verbose "'$path' is not used: its version is $($version.FileVersion)."; return }
     $path
 }
@@ -72,6 +73,7 @@ function Stop-ITChildProcess {
         [Parameter(Mandatory)][int] $ProcessId,
         [Parameter(Mandatory)][datetime] $NotBefore
     )
+    # No process with this ID means it has ended already, which is what was wanted.
     $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
     if ($null -eq $process) { return }
     try {
@@ -359,7 +361,11 @@ function Invoke-ITRelaunch {
         foreach ($line in $status.Lines) { Show-ITRelaunchStatus $line }
         if ($status.Error) { Write-Warning "The last status lines of the PowerShell 7 process could not be read, so they are not shown: $(Format-ITFoundValue $status.Error 300)" }
 
-        $result = Import-Clixml -LiteralPath $request.ResultPath
+        # A result file that is missing or damaged is reported as that, not as a property the result does not have.
+        $result = $null
+        try { $result = Import-Clixml -LiteralPath $request.ResultPath -ErrorAction Stop }
+        catch { throw "The result of the PowerShell 7 process could not be read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) Run the command again with -NoRelaunch to use Windows PowerShell 5.1." }
+        if ($result -isnot [System.Collections.IDictionary]) { throw 'The result of the PowerShell 7 process is not in the expected form. Run the command again with -NoRelaunch to use Windows PowerShell 5.1.' }
         # Status lines the child could not add to the status file, with the reason.
         $late = @($result.Status | Where-Object { $_ })
         if ($late.Count) {

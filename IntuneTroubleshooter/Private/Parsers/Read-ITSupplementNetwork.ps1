@@ -97,7 +97,9 @@ function Read-ITNetworkSnapshot {
                 $value = $fields['linkSpeedBps']
                 if ($null -ne $value -and $null -ne $value.Value) {
                     $value = $value.Value
-                    if (($value -is [int] -or $value -is [long] -or $value -is [decimal] -or $value -is [double]) -and $value -ge 0 -and $value % 1 -eq 0 -and $value -le [long]::MaxValue) { $item.LinkSpeedBps = [long]$value }
+                    # A [double] of 2^63 passes -le [long]::MaxValue (the comparison is made as doubles) but is more
+                    # than a [long] holds, and the cast would end the reading of the whole file.
+                    if (($value -is [int] -or $value -is [long] -or $value -is [decimal] -or $value -is [double]) -and $value -ge 0 -and $value % 1 -eq 0 -and $value -le [long]::MaxValue -and -not ($value -is [double] -and $value -ge [double][long]::MaxValue)) { $item.LinkSpeedBps = [long]$value }
                     else { $notes += "linkSpeedBps '$(Format-ITFoundValue $value)' is not a speed" }
                 }
                 $value = $fields['macAddress']
@@ -131,6 +133,8 @@ function Read-ITNetworkSnapshot {
                                     $address = $null
                                     $prefix = $null
                                     if ($entry -is [System.Management.Automation.PSCustomObject]) {
+                                        # An item without address or prefixLength (a missing property is an error in
+                                        # strict mode) reads as no address, which the note below reports with the item.
                                         try { $address = $entry.address; $prefix = $entry.prefixLength } catch { $address = $null }
                                     }
                                     if ($address -is [string] -and $address -and $prefix -is [int] -and $prefix -ge 0 -and $prefix -le $limit) {
@@ -193,7 +197,7 @@ function Read-ITConnectivityCheck {
 
         A check made on the device by New-IntuneDiagnosticPackage has trigger Local and one more field, ranAs {account,
         elevated}: it ran as the signed-in account, not as SYSTEM. RanAs is that account kind (System, Administrator,
-        Service or StandardUser) and Elevated whether it was elevated; for a check with trigger Start, Failure or End and
+        Service or StandardUser, or Root for a check the macOS collector made) and Elevated whether it was elevated; for a check with trigger Start, Failure or End and
         no ranAs, which only the collector writes, RanAs is System, the only account the collector runs as (ADR-0018).
 
         Values are kept as found. A value outside the contract is never taken as normal: it is listed in the result's
@@ -297,7 +301,8 @@ function Read-ITConnectivityCheck {
         }
         elseif ($ranAsValue -is [System.Management.Automation.PSCustomObject]) {
             $account = Get-ITPropertyValue $ranAsValue account
-            if ($account -is [string] -and @('System', 'Administrator', 'Service', 'StandardUser') -ccontains $account) { $ranAs = $account }
+            # Root is the account of a check the macOS collector made: its script runs as root only.
+            if ($account -is [string] -and @('System', 'Administrator', 'Service', 'StandardUser', 'Root') -ccontains $account) { $ranAs = $account }
             else { $documentNotes.Add("unrecognised ranAs.account '$(Format-ITFoundValue $account)'") }
             $elevatedValue = Get-ITPropertyValue $ranAsValue elevated
             if ($elevatedValue -is [bool]) { $ranElevated = $elevatedValue }
@@ -324,6 +329,11 @@ function Read-ITConnectivityCheck {
             if (-not ($proxy.Mode -is [string] -and $allowed['mode'][$proxy.Mode])) { $documentNotes.Add("unrecognised proxy mode '$(Format-ITFoundValue $proxy.Mode)'") }
             $proxyError = Get-ITPropertyValue $proxyValue error
             if ($null -ne $proxyError) { $proxy.Error = [string]$proxyError }
+            # A check from a Mac has no WinHTTP setting: it names the proxy server it used, or null (proxy.server).
+            if ($null -ne $proxyValue.PSObject.Properties['server']) {
+                $proxyServer = Get-ITPropertyValue $proxyValue server
+                Add-Member -InputObject $proxy -NotePropertyName Server -NotePropertyValue $(if ($null -ne $proxyServer) { Format-ITFoundValue $proxyServer 300 })
+            }
         }
         else { $documentNotes.Add("proxy '$(Format-ITFoundValue $proxyValue)' is not an object, so the proxy in use is unknown") }
 
@@ -434,6 +444,8 @@ function Read-ITConnectivityCheck {
                         $notAfter = $stepFields['notAfter']
                         if ($notAfter -is [datetime]) { $step.NotAfter = $notAfter.ToUniversalTime() }
                         elseif ($notAfter -is [string] -and [datetime]::TryParse($notAfter, $culture, $utcStyles, [ref] $parsedTime)) { $step.NotAfter = [datetime]::SpecifyKind($parsedTime, [System.DateTimeKind]::Utc) }
+                        # curl's form, which the macOS collector writes as it finds it: 'Mar 15 23:59:59 2027 GMT', with two spaces before a day below 10.
+                        elseif ($notAfter -is [string] -and [datetime]::TryParseExact(($notAfter -replace '\s+', ' ').Trim(), "MMM d HH:mm:ss yyyy 'GMT'", $culture, $utcStyles, [ref] $parsedTime)) { $step.NotAfter = [datetime]::SpecifyKind($parsedTime, [System.DateTimeKind]::Utc) }
                         elseif ($null -ne $notAfter) { $notes += "tls.notAfter '$(Format-ITFoundValue $notAfter)' is not a time" }
                         $policyErrors = $stepFields['policyErrors']
                         if ($policyErrors -is [System.Management.Automation.PSCustomObject]) { $policyErrors = Get-ITJsonArray $policyErrors }

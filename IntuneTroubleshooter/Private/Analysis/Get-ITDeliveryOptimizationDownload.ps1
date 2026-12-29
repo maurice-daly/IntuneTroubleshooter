@@ -11,7 +11,8 @@ function Get-ITDeliveryOptimizationDownload {
         another download of the app, and the sizes are added. The time is from the first line to the last, so an app logged
         once has no duration, nor has one downloaded more than once. Only lines that say "via DO" are bytes of Delivery
         Optimization. Other ways are counted by name in Other: for WinGet the line holds a percentage, not bytes
-        (Observed), so no size is given.
+        (Observed), so no size is given. A line whose bytes or size is too large to be a number is left out and listed
+        in the analysis's unrecognised values (pattern w32.dl.progress, field bytes).
     .OUTPUTS
         IntuneTroubleshooter.DeliveryOptimizationDownloads: Bytes, Items (Id, Label, Bytes, Total, Downloads, StartUtc,
         EndUtc, Seconds, Finished) by start, and Other (Method, Apps); nothing when the log has no such line.
@@ -35,7 +36,12 @@ function Get-ITDeliveryOptimizationDownload {
         }
         $bytes = [long]0
         $size = [long]0
-        if (-not [long]::TryParse([string]$match.Captures['bytes'], [ref] $bytes) -or -not [long]::TryParse([string]$match.Captures['total'], [ref] $size)) { continue }
+        if (-not [long]::TryParse([string]$match.Captures['bytes'], [ref] $bytes) -or -not [long]::TryParse([string]$match.Captures['total'], [ref] $size)) {
+            # The pattern takes digits only, so this is a number too large to be a size. The line is left out of the
+            # sums, and listed with what was found, so the bytes it stood for are not lost without a word.
+            $Context.Index.Unrecognised.Add([pscustomobject]@{ Pattern = 'w32.dl.progress'; Field = 'bytes'; Value = (Format-ITFoundValue "$($match.Captures['bytes'])/$($match.Captures['total'])"); Source = $match.Source; Flow = 'win32App' })
+            continue
+        }
         if (-not $apps.Contains($id)) { $apps[$id] = New-Object 'System.Collections.Generic.List[object]' }
         $runs = $apps[$id]
         $run = $(if ($runs.Count) { $runs[$runs.Count - 1] })

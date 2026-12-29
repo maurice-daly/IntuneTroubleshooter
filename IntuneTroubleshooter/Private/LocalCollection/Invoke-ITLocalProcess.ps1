@@ -35,19 +35,28 @@ function New-ITProcessEnvironment {
         PATH holds only System32, the Windows folder and Wbem; TEMP and TMP are the run's private temporary folder, so a
         command's own temporary files stay there. Variables that change how programs load or run (COR_PROFILER,
         __COMPAT_LAYER and the like) are never set.
+
+        PROCESSOR_ARCHITECTURE is read from the registry. When it cannot be read, or is not a name, the command is told
+        AMD64, and -Problems gets the reason, which the caller records with the command's result.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Returns a dictionary only.')]
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $TempPath)
+    param([Parameter(Mandatory)][string] $TempPath, [System.Collections.Generic.List[string]] $Problems)
     $folder = { param($name) [Environment]::GetFolderPath($name) }
     $windows = & $folder 'Windows'
     $system = & $folder 'System'
     $architecture = 'AMD64'
     try {
         $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment')
-        if ($key) { try { $value = $key.GetValue('PROCESSOR_ARCHITECTURE'); if ($value -is [string] -and $value -match '^[A-Za-z0-9_]{1,16}$') { $architecture = $value } } finally { $key.Dispose() } }
+        if (-not $key) { throw 'its registry key was not found' }
+        try { $value = $key.GetValue('PROCESSOR_ARCHITECTURE'); if ($value -is [string] -and $value -match '^[A-Za-z0-9_]{1,16}$') { $architecture = $value } else { throw "the value found, '$(Format-ITFoundValue $value)', is not a processor name" } } finally { $key.Dispose() }
     }
-    catch { Write-Verbose "PROCESSOR_ARCHITECTURE could not be read, so AMD64 is used: $($_.Exception.Message)" }
+    catch {
+        # AMD64 is a guess that is wrong on another processor, so it is said with the command's result, not only to -Verbose.
+        $failure = "PROCESSOR_ARCHITECTURE could not be read from the registry, so the command was told AMD64: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+        if ($null -ne $Problems) { $Problems.Add($failure) }
+        Write-Verbose $failure
+    }
     $environment = [ordered]@{
         SystemRoot                = $windows
         windir                    = $windows
@@ -191,7 +200,7 @@ function Invoke-ITLocalProcess {
     try {
         $outputFile = New-Object System.IO.FileStream($OutputPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
         $errorFile = New-Object System.IO.MemoryStream
-        $environment = New-ITProcessEnvironment -TempPath $TempPath
+        $environment = New-ITProcessEnvironment -TempPath $TempPath -Problems $problems
         $process = Start-ITLocalProcess -FilePath $file -ArgumentText $argumentText -WorkingDirectory $WorkingDirectory -Environment $environment
         try { $process.StandardInput.Close() } catch { $problems.Add("standard input could not be closed: $($_.Exception.Message)") }
         $copies = @($process.StandardOutput.BaseStream.CopyToAsync($outputFile), $process.StandardError.BaseStream.CopyToAsync($errorFile))

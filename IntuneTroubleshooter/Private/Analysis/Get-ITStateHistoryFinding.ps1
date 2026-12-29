@@ -92,8 +92,8 @@ function Get-ITStateHistoryFinding {
             Severity    = [string]$definition.severity
             Confidence  = [string]$definition.confidence
             Summary     = "The Autopilot collector's registry snapshots show the state '$(Format-ITStateHistoryText $mainFailure)'$(Format-ITCodeText -Code $mainFailure.Code -Knowledge $Knowledge)$(Format-ITStateHistoryTime $mainFailure.Utc) and '$(Format-ITStateHistoryText $end)'$(Format-ITStateHistoryTime $end.Utc). $($definition.summary)"
-            Cause       = $(if ($null -ne $info -and $info.Name) { "The error code $($info.Code)$(if ($info.Hex -and $info.Hex -ne $info.Code.ToLowerInvariant()) { " ($($info.Hex))" }), $($info.Name): $($info.Meaning)" })
-            Mark        = $(if ($null -ne $info -and $info.Name) { 'Documented' })
+            Cause       = $(if ($null -ne $info -and $info.Meaning) { "The error code $($info.Code)$(if ($info.Hex -and $info.Hex -ne $info.Code.ToLowerInvariant()) { " ($($info.Hex))" })$(if ($info.Name) { ", $($info.Name): " } else { ': ' })$($info.Meaning)$(if ($info.Detail) { " $($info.Detail)" })" })
+            Mark        = $(if ($null -ne $info -and $info.Meaning) { 'Documented' })
             References  = @($definition.references)
             Evidence    = $evidence
             Setting     = $null

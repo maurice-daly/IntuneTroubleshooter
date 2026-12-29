@@ -2,7 +2,7 @@ function New-IntuneDiagnosticPackage {
     <#
     .SYNOPSIS
         Collects on this device the items Intune's Collect diagnostics action collects, in the same layout, analyses them
-        and writes the HTML report.
+        and writes the HTML report. On a Mac it collects with the module's collector for macOS, and does the same.
     .DESCRIPTION
         For an administrator at the device, without Collect diagnostics: the module gathers the registry keys, command
         output, event logs and files of Intune's list (Data/LocalCollection.json, with the source of each item), writes
@@ -56,6 +56,22 @@ function New-IntuneDiagnosticPackage {
         Never a recovery password or the ID of a key. The report sets it beside the BitLocker policy from Intune.
         Windows gives it to an elevated session only.
 
+        Three more records hold what Intune's list has nothing for (all read-only, in this session):
+        IntuneTroubleshooter-LocalCollection/certificates.json lists the computer's own certificates, its trusted roots,
+        trusted publishers and trusted people, reduced to thumbprint, issuer, dates, key usages and whether there is a private key;
+        the subject of the computer's own certificates is left out, and no key or certificate is copied (item 27,
+        certutil -store, lists the intermediate CA store only). hello.json holds the Windows Hello for Business policy
+        keys of Group Policy and of MDM, which must not both be set. hybrid-join.json holds what steers a Microsoft Entra
+        hybrid join: whether the device is in a domain, the tenant set in the registry, the device registration and
+        automatic MDM enrollment policies, and when the join and enrollment tasks last ran and with what result. Beside
+        it, netsetup.log is the last 2 MB of the domain join log (%windir%\debug\NetSetup.log), which names the domain,
+        its domain controllers and the accounts used to join.
+
+        IntuneTroubleshooter-LocalCollection/windows-update.json lists the updates Windows offers this device now, with their
+        titles and IDs, when Windows last scanned for updates, and the build of Windows. The Windows Update Agent reads them
+        from its last scan: nothing is sent, downloaded or installed. The report uses it to tell an update that Windows still
+        offers from an old failure.
+
         The collection runs as the signed-in account, not as SYSTEM as Intune's does. These outputs differ from Intune's:
         certutil -store -user my lists this account's certificates (run with -silent, so a key that would ask this
         account for a PIN or gesture fails its test instead of waiting); dsregcmd /status shows this account's user state;
@@ -72,8 +88,9 @@ function New-IntuneDiagnosticPackage {
         C:\ProgramData\IntuneTroubleshooter\Reports as IntuneReport-<computer>-<time>.html, where the time is the start of
         the collection in UTC (yyyyMMddTHHmmssZ), so every run keeps its own report. It opens when it is finished, unless
         -NoOpen is given. Everything is always collected; -Mode limits what is analysed and reported, and the name of the
-        report then holds the modes. A report is never deleted or replaced by a later run. It holds the device's names,
-        IDs and log lines, so only the account that made it, SYSTEM and Administrators can read it. -NoReport collects
+        report then holds the modes. With -Redact the name is IntuneReport-Redacted-<time>.html. A report is never
+        deleted or replaced by a later run. It holds the device's names, IDs and log lines, so only the account that
+        made it, SYSTEM and Administrators can read it. -NoReport collects
         without a report. When an Invoke-IntuneTroubleshooter in the same pipeline waits for the package, that command
         makes the analysis and the report, with its own parameters.
 
@@ -83,12 +100,38 @@ function New-IntuneDiagnosticPackage {
         The collection runs in the PowerShell the command is started from (5.1 or 7). The analysis runs in PowerShell 7
         when that is installed, as with Invoke-IntuneTroubleshooter (-NoRelaunch keeps it in this session).
 
-        An introduction says first what will be done and about how long it takes. It is shown the way the status lines
-        are: 6>$null hides both.
+        An introduction says first what will be done, on which device (name, make and model, serial number and Windows
+        version) and about how long that takes. It is shown the way the status lines are: 6>$null hides both.
+
+        ON A MAC the same command does the same: it collects, keeps the package when asked, analyses it, writes the HTML
+        report and opens it. What is different there:
+
+        The collecting is done by the module's collector for macOS (Collector/Start-IntuneTroubleshooterMacCollector.sh
+        in the module, a shell script that needs macOS 15 or later), which must run as root: it reads logs and profiles
+        that only root can read. Run the command as yourself, from an administrator's account: it starts the collector
+        with sudo, and sudo asks for your password on the terminal. In a session that is root already the collector is
+        started directly. Where nobody can answer, sudo is asked not to wait for a password (sudo -n), and the command
+        stops with an error if it needs one. An account that is not an administrator of the Mac is refused before
+        anything is asked or collected. The collector only reads: it changes no setting and installs nothing. It tests
+        the Microsoft and Apple endpoints Intune needs on a Mac (-SkipEndpointTest turns that off). PowerShell 7.3 or
+        later is needed.
+
+        The collector always leaves its ZIP at /Library/Logs/IntuneTroubleshooter/MacDiagnostics.zip, where root and the
+        Mac's administrators can read it, and each run replaces it; the command does not remove it. -Zip, -KeepFolder
+        and -OutputPath keep a package of your own beside it (default folder:
+        ~/Library/Application Support/IntuneTroubleshooter/Packages), named MacDiagLogs-<computer>-<time>, which only
+        your account can read. The report is written to ~/Library/Application Support/IntuneTroubleshooter/Reports, and
+        only your account can read it. It is not opened in a session that runs as root.
+
+        The switches that collect something of Windows (-IncludeDism, -IncludeMsInfo, -IncludeEnergyReport,
+        -IncludePing, -IncludeAutopilot, -IncludeTpm) stop the command on a Mac before anything is collected.
+        -SkipAppNameRefresh and -Force change nothing there. -AppleLogHours is for a Mac only. The time a run takes on a Mac has not been measured yet,
+        so the introduction gives none. See docs/MACOS-COLLECTOR.md.
     .PARAMETER Mode
-        What to analyse and report, one or more: All (default), Applications, Scripts, Policies, Updates, IME, Enrollment
-        or Autopilot, as for Invoke-IntuneTroubleshooter. The collection is the same in every mode: Autopilot has more to
-        show with -IncludeAutopilot.
+        What to analyse and report, one or more: All (default), Applications, Scripts, Policies, Updates, Agent, Enrollment
+        or Setup, as for Invoke-IntuneTroubleshooter, on Windows and on a Mac. IME and Autopilot are the Windows names of
+        Agent and Setup and work on both. The collection is the same in every mode: on Windows, Autopilot has more to show
+        with -IncludeAutopilot.
     .PARAMETER NoReport
         Collect without an analysis and a report.
     .PARAMETER NoOpen
@@ -97,6 +140,23 @@ function New-IntuneDiagnosticPackage {
         the one that ran the command, which could not read it.
     .PARAMETER NoVersionCheck
         Do not ask the PowerShell Gallery whether a newer version of the module exists. The report shows the answer.
+    .PARAMETER Redact
+        Writes a redacted report, to share with somebody outside your organisation. Only the report is redacted: a
+        package that is kept (-Zip, -KeepFolder, -OutputPath, and on a Mac always the collector's own ZIP) holds
+        everything, and a warning says so. In the report, user names, display names, mail addresses, device names,
+        serial numbers, SIDs, the IDs of the tenant, the device and accounts, IP and MAC addresses, Wi-Fi names, the
+        name of the organisation in the fields and settings that hold it, its own domains and servers, its support
+        contacts and sign-in messages, user names in paths, the names of files that a policy or the antivirus blocked,
+        and passwords, keys and tokens are replaced by tokens such as DEVICE-0001 and user0001: one value has the same
+        token all through it. The Autopilot hardware hash and the Windows product ID are taken out.
+
+        The names and Intune IDs of apps, scripts, policies and profiles stay, because without them nobody can say what
+        failed. Such a name can hold the name of your organisation or of a person. So can the value of a setting: only
+        settings that are known to hold such a name have their value replaced.
+
+        Values are found by where they stand and by their form, so something in free text can be missed: read the
+        report before you share it. When a value that should be gone is still found, or the redaction fails, no report
+        is written, and the error names the kind of value and the place, never the value.
     .PARAMETER NoRelaunch
         In Windows PowerShell 5.1, analyse in this session instead of in PowerShell 7.
     .PARAMETER KeepFolder
@@ -178,6 +238,19 @@ function New-IntuneDiagnosticPackage {
         holds that error, which says nothing about the device. Run as SYSTEM, as Intune runs it, the request was not
         measured and may go through. The run took 8 seconds. The command asks before it runs, as for -IncludeAutopilot,
         with the changes of both areas; -Force or -Confirm:$false skips the question.
+    .PARAMETER AppleLogHours
+        On a Mac only: also collect this many hours (1 to 168) of Apple's own log for device management and single
+        sign-on, which the collector for macOS leaves out by default (0). The log can be large; the collector takes at
+        most 20 MB of it. The analysis does not read it yet: it is in the package for whoever reads the package. On
+        Windows the command stops before anything is collected when a number above 0 is given.
+    .PARAMETER MacLapsAccount
+        For the report about a Mac. The name of the local administrator account Intune creates on a Mac during Automated Device Enrollment (macOS
+        LAPS), as it is in the enrollment profile, for example 'Admin' or '{{serialNumber}}-admin'. A package never holds
+        that name, so without it the report cannot say whether an administrator made during Setup Assistant is that
+        account. With it, the account is shown as expected when it was also made at that moment, on a Mac enrolled that way;
+        an account with the same name that was made later is still a finding. {{serialNumber}} is filled in from the package;
+        for the other variables of Intune, give the name as it is on the Mac. On Windows it changes
+        nothing, and a warning says so.
     .PARAMETER Force
         Run what -IncludeAutopilot and -IncludeTpm change on the device without asking first. Use it where nobody can
         answer, such as a scheduled task or a remote session; without it the command stops there before collecting
@@ -195,6 +268,10 @@ function New-IntuneDiagnosticPackage {
         New-IntuneDiagnosticPackage -NoReport -Zip
 
         Collects and keeps a ZIP, without a report.
+    .EXAMPLE
+        New-IntuneDiagnosticPackage -Redact
+
+        Collects, and writes a report to share: names of people, devices and the organisation are tokens in it.
     .EXAMPLE
         New-IntuneDiagnosticPackage -Zip -OutputPath D:\Cases
 
@@ -216,6 +293,11 @@ function New-IntuneDiagnosticPackage {
         New-IntuneDiagnosticPackage -Zip -IncludeAutopilot -IncludeTpm -Force
 
         Collects with Intune's Autopilot and tpm areas without asking, for a session where nobody can answer.
+    .EXAMPLE
+        New-IntuneDiagnosticPackage
+
+        On a Mac: asks for your password (sudo), collects with the collector for macOS, analyses everything, writes the
+        report to ~/Library/Application Support/IntuneTroubleshooter/Reports and opens it.
     .EXAMPLE
         New-IntuneDiagnosticPackage -WhatIf
 
@@ -241,12 +323,16 @@ function New-IntuneDiagnosticPackage {
         [switch] $IncludeAutopilot,
         [switch] $IncludeTpm,
         [switch] $Force,
+        [ValidateRange(0, 168)][int] $AppleLogHours,
+        [ValidateNotNullOrEmpty()][string] $MacLapsAccount,
 
         # As in Invoke-IntuneTroubleshooter: a completer must never throw into the prompt, and the mode is checked when
         # the command runs.
         [ArgumentCompleter({
                 param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
                 $names = [string[]]@()
+                # Expected, not a failure to report: completion at the prompt must never show an error, so it then offers
+                # no names. The command itself reads the modes again when it runs, and reports what it cannot read.
                 try { $names = [string[]]@(& (Get-Module -Name IntuneTroubleshooter | Select-Object -First 1) { Get-ITAnalysisModeName }) } catch { $names = [string[]]@() }
                 $typed = ([string]$wordToComplete).Trim("'", '"')
                 foreach ($name in $names) {
@@ -258,7 +344,8 @@ function New-IntuneDiagnosticPackage {
         [switch] $NoReport,
         [switch] $NoOpen,
         [switch] $NoVersionCheck,
-        [switch] $NoRelaunch
+        [switch] $NoRelaunch,
+        [switch] $Redact
     )
 
     $fail = {
@@ -266,7 +353,17 @@ function New-IntuneDiagnosticPackage {
         $exception = New-Object System.InvalidOperationException($Message)
         $PSCmdlet.ThrowTerminatingError((New-Object System.Management.Automation.ErrorRecord($exception, $Id, $Category, $null)))
     }
-    if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) { & $fail 'New-IntuneDiagnosticPackage collects from Windows and runs only on Windows.' 'NotWindows' NotImplemented }
+    $onWindows = Test-ITWindowsHost
+    if (-not $onWindows -and -not $IsMacOS) { & $fail 'New-IntuneDiagnosticPackage collects from Windows and from macOS, and runs only there.' 'PlatformNotSupported' NotImplemented }
+    if (-not $onWindows) {
+        # A switch that collects something of Windows would change nothing on a Mac: the run stops, so nobody takes the
+        # package for one that holds what the switch collects. -SkipAppNameRefresh and -Force only turn off what a Mac
+        # does not have, so a command line written for both systems still runs.
+        $windowsOnly = @(foreach ($switch in 'IncludeDism', 'IncludeMsInfo', 'IncludeEnergyReport', 'IncludePing', 'IncludeAutopilot', 'IncludeTpm') { if ($PSBoundParameters.ContainsKey($switch) -and [bool]$PSBoundParameters[$switch]) { "-$switch" } })
+        if ($windowsOnly.Count) { & $fail "$($windowsOnly -join ', ') $(if ($windowsOnly.Count -eq 1) { 'collects' } else { 'collect' }) from Windows only, and this is a Mac. Nothing was collected. Run the command without $(if ($windowsOnly.Count -eq 1) { 'it' } else { 'them' })." 'WindowsOnlySwitch' InvalidArgument }
+        foreach ($switch in 'SkipAppNameRefresh', 'Force') { if ($PSBoundParameters.ContainsKey($switch) -and [bool]$PSBoundParameters[$switch]) { Write-Verbose "-$switch changes nothing on a Mac: what it turns off is not there." } }
+    }
+    elseif ($AppleLogHours -gt 0) { & $fail '-AppleLogHours collects Apple''s log on a Mac only, and this is Windows. Nothing was collected. Run the command without it.' 'MacOnlyParameter' InvalidArgument }
     if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
         & $fail 'Run New-IntuneDiagnosticPackage from 64-bit PowerShell: a 32-bit session sees another System32 folder and registry view than Intune does.' 'Not64BitProcess' InvalidOperation
     }
@@ -284,19 +381,36 @@ function New-IntuneDiagnosticPackage {
         if ($null -ne $chosenMode.Unknown) {
             $known = [string[]]@($modeNames)
             [Array]::Sort($known, [System.StringComparer]::Ordinal)
+            $known = [string[]]@(@($known | Where-Object { $_ -ceq 'All' }) + @($known | Where-Object { $_ -cne 'All' }))
             & $fail "The mode '$($chosenMode.Unknown)' is not known. Modes: $($known -join ', '). Nothing was collected." 'UnknownMode' InvalidArgument
         }
     }
-    if ($forPipeline -and -not $KeepFolder -and -not $Zip -and -not $PSBoundParameters.ContainsKey('OutputPath')) {
+    # On a Mac the collector's own ZIP stays where it wrote it, and that is the package the pipeline gets.
+    if ($onWindows -and $forPipeline -and -not $KeepFolder -and -not $Zip -and -not $PSBoundParameters.ContainsKey('OutputPath')) {
         & $fail 'Invoke-IntuneTroubleshooter waits for a package in this pipeline, but none is kept to analyse. Nothing was collected. Give -Zip, -KeepFolder or -OutputPath, or run New-IntuneDiagnosticPackage on its own, which writes its own report.' 'PackageNotKept' InvalidOperation
     }
     if ($PSBoundParameters.ContainsKey('Mode') -and -not $reports) {
         Write-Warning "-Mode is not used here: $(if ($NoReport) { '-NoReport was given' } else { 'Invoke-IntuneTroubleshooter in this pipeline makes the analysis, with its own -Mode' })."
     }
+    if ($Redact -and -not $reports) {
+        Write-Warning "-Redact is not used here: $(if ($NoReport) { '-NoReport was given' } else { 'Invoke-IntuneTroubleshooter in this pipeline writes the files, with its own -Redact' }). A package that is kept is never redacted."
+    }
+    # It only helps to read a Mac, so a command line written for both systems still runs.
+    if ($MacLapsAccount) {
+        if ($onWindows) { Write-Warning '-MacLapsAccount is not used here: it names an account of a Mac, and this is Windows.' }
+        elseif (-not $reports) { Write-Warning "-MacLapsAccount is not used here: $(if ($NoReport) { '-NoReport was given' } else { 'Invoke-IntuneTroubleshooter in this pipeline makes the analysis, with its own -MacLapsAccount' })." }
+    }
+
+    if (-not $onWindows) {
+        Invoke-ITMacLocalCollection -Cmdlet $PSCmdlet -ForPipeline $forPipeline -Reports $reports -ChosenMode $chosenMode -KeepFolder:$KeepFolder -Zip:$Zip -OutputPath $OutputPath -SkipEndpointTest:$SkipEndpointTest -AppleLogHours $AppleLogHours -MacLapsAccount $MacLapsAccount -NoOpen:$NoOpen -NoVersionCheck:$NoVersionCheck -NoRelaunch:$NoRelaunch -Redact:$Redact
+        return
+    }
 
     try { $list = Get-ITLocalItemList }
-    catch { & $fail "The list of items to collect could not be loaded: $($_.Exception.Message)" 'ItemListInvalid' InvalidData }
-    $account = Get-ITAccountContext
+    catch { & $fail "The list of items to collect could not be loaded: $($_.Exception.GetBaseException().Message)" 'ItemListInvalid' InvalidData }
+    # Without this the run went on with no account: every later line that reads it failed in its own way.
+    try { $account = Get-ITAccountContext }
+    catch { & $fail "Which account runs this session, and whether it is elevated, could not be read: $($_.Exception.GetBaseException().Message) Nothing was collected." 'AccountNotReadable' InvalidOperation }
 
     $items = @($list.Items)
     # The switches given, by the names of $script:ITLocalOptIns, which the items' optIn and optInRun use.
@@ -334,7 +448,7 @@ function New-IntuneDiagnosticPackage {
         $target = $(if ($default) { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'IntuneTroubleshooter\Packages' } else { $OutputPath })
         if (-not $WhatIfPreference) {
             try { $outputFolder = Resolve-ITOutputFolder -Path $target -Create:$default }
-            catch { & $fail "The output folder cannot be used: $($_.Exception.Message)" 'OutputPathRefused' PermissionDenied }
+            catch { & $fail "The output folder cannot be used: $($_.Exception.GetBaseException().Message)" 'OutputPathRefused' PermissionDenied }
         }
         else { $outputFolder = $target }
     }
@@ -346,7 +460,7 @@ function New-IntuneDiagnosticPackage {
         $reportFolder = Get-ITReportFolder
         if (-not $WhatIfPreference) {
             try { $reportFolder = Resolve-ITOutputFolder -Path $reportFolder -Create }
-            catch { & $fail "The folder for the report cannot be used: $($_.Exception.Message) Nothing was collected. -NoReport collects without a report." 'ReportFolderRefused' PermissionDenied }
+            catch { & $fail "The folder for the report cannot be used: $($_.Exception.GetBaseException().Message) Nothing was collected. -NoReport collects without a report." 'ReportFolderRefused' PermissionDenied }
         }
         $opening = Test-ITReportOpening -NoOpen:$NoOpen
     }
@@ -354,19 +468,19 @@ function New-IntuneDiagnosticPackage {
     $what = "Run $($plan.Run.Count) of the $($items.Count) items of Intune's Collect diagnostics on this device as $($account.Account)$(if ($account.Elevated) { ' (elevated)' } else { ' (not elevated)' })" +
         $(if ($changes.Count) { " ($(($changes | ForEach-Object { "item $($_.Number) with the arguments -$($_.Switches -join ' -') set$(if ($_.Switches.Count -eq 1) { 's' })" }) -join ', '), which change this device; see the help of $(if ($changeSwitches.Count -eq 1) { 'that switch' } else { 'those switches' }))" } else { '' }) +
         $(if (-not $SkipAppNameRefresh -and $account.Elevated) { ', restart the Intune Management Extension if its logs hold no app list (so the report can name the apps)' } else { '' }) +
-        ', read the device details from WMI, what Delivery Optimization reports, who is a local administrator and how BitLocker protects the drives' +
+        ', read the device details from WMI, what Delivery Optimization reports, who is a local administrator, how BitLocker protects the drives, the computer''s certificates (reduced), the Windows Hello for Business policy, the hybrid join with its domain join log and the updates Windows offers' +
         $(if (-not $SkipEndpointTest) { ', test the Microsoft endpoints' } else { '' }) +
         $(if ($keep) { ", keep the package in '$outputFolder'" } else { ', keep no package' }) +
-        $(if ($reports) { ", analyse it (mode $($chosenMode.Text)) and write the report to '$reportFolder'" } else { '' })
+        $(if ($reports) { ", analyse it (mode $($chosenMode.Text)) and write the $(if ($Redact) { 'redacted ' })report to '$reportFolder'" } else { '' })
     # The introduction, before any question. Not with -WhatIf, which runs nothing and says what it would do.
     if (-not $WhatIfPreference -and -not $forPipeline -and (Test-ITIntroduction)) {
         $rows = [ordered]@{ Collects = "$($plan.Run.Count) of the $($items.Count) items of Intune's Collect diagnostics, as $($account.Account)$(if ($account.Elevated) { ' (elevated)' } else { ' (not elevated)' })" }
         $rows['Package'] = $(if ($keep) { "Kept in $outputFolder as $(if ($KeepFolder -and $Zip) { 'a folder and a ZIP' } elseif ($KeepFolder) { 'a folder' } else { 'a ZIP' })" } else { 'Not kept (-Zip keeps one).' })
         if ($reports) {
             $rows['Mode'] = $chosenMode.Text
-            $rows['Report'] = "A new file in $reportFolder$(if ($opening.Open) { ' (opens when it is finished; -NoOpen leaves it closed)' })"
+            $rows['Report'] = "A new $(if ($Redact) { 'redacted ' })file in $reportFolder$(if ($opening.Open) { ' (opens when it is finished; -NoOpen leaves it closed)' })"
             # Asked for Autopilot by name, but its files are only collected with their switch, which changes the device.
-            if ($chosenMode.Names -contains 'Autopilot' -and -not $IncludeAutopilot) { $rows['Note'] = 'Autopilot has more to show with -IncludeAutopilot, which collects the Autopilot files and changes this device (see its help).' }
+            if (($chosenMode.Names -contains 'Autopilot' -or $chosenMode.Names -contains 'Setup') -and -not $IncludeAutopilot) { $rows['Note'] = 'Autopilot has more to show with -IncludeAutopilot, which collects the Autopilot files and changes this device (see its help).' }
         }
         else { $rows['Report'] = 'None (-NoReport).' }
         $rows['App names'] = $(if ($SkipAppNameRefresh) { 'Read from the IME logs only (-SkipAppNameRefresh).' }
@@ -380,7 +494,7 @@ function New-IntuneDiagnosticPackage {
         if ($reports) { $about += 'Then it analyses them and writes one HTML report: what went wrong, where it stopped, how sure that is, and what to do next.' }
         $about += "It works in numbered phases, each marked '==', and says what it finds as it goes."
         $about += 'Nothing that is collected leaves this computer, and no AI is used.'
-        Write-ITIntroduction -What $about -Row $rows -Mode $(if ($reports) { $chosenMode.Names } else { @() }) -Collects -NoRelaunch:$NoRelaunch
+        Write-ITIntroduction -What $about -Row $rows -Mode $(if ($reports) { $chosenMode.Names } else { @() }) -Collects -Slower @($optIns | ForEach-Object { "-$_" }) -NoRelaunch:$NoRelaunch
     }
     if (-not $PSCmdlet.ShouldProcess([Environment]::MachineName, $what)) { return }
     if ($changes.Count -and -not $noQuestion) {
@@ -481,7 +595,7 @@ function New-IntuneDiagnosticPackage {
             $imeItem = @($items | Where-Object { [string](Get-ITPropertyValue $_ 'path') -like '*\IntuneManagementExtension\Logs\*' }) | Select-Object -First 1
             $logFolder = $null
             if ($imeItem -and $run.Outcomes.ContainsKey([int]$imeItem.number) -and $run.Outcomes[[int]$imeItem.number].outcome -eq 'Collected') {
-                $logFolder = @(Get-ChildItem -LiteralPath $package -Directory | Where-Object { $_.Name.StartsWith("($($imeItem.number)) FoldersFiles ", [System.StringComparison]::Ordinal) } | ForEach-Object { $_.FullName }) | Select-Object -First 1
+                $logFolder = @(Get-ChildItem -LiteralPath $package -Directory -ErrorAction Stop | Where-Object { $_.Name.StartsWith("($($imeItem.number)) FoldersFiles ", [System.StringComparison]::Ordinal) } | ForEach-Object { $_.FullName }) | Select-Object -First 1
             }
             $appNames = Update-ITLocalAppNameLog -LogFolder $logFolder -LiveFolder (Join-Path $run.Folder.ProgramData 'Microsoft\IntuneManagementExtension\Logs') -Root $run.Folder.ProgramData -WorkPath $work -Elevated $account.Elevated -Skip:$SkipAppNameRefresh
         }
@@ -579,6 +693,46 @@ function New-IntuneDiagnosticPackage {
             Write-Warning $bitLocker.reason
         }
 
+        # Four records Intune's list has nothing for (27 December 2026), each read the same way as the ones above: the
+        # computer's certificates (Get-ITLocalCertificate), the Windows Hello for Business policy keys
+        # (Get-ITLocalHelloPolicy), what a hybrid join leaves on the device, with the domain join log beside it
+        # (Get-ITLocalHybridJoin), and the updates Windows offers (Get-ITLocalWindowsUpdate).
+        Write-Progress -Activity 'Collecting diagnostics on this device' -Status 'Reading the certificates, the Windows Hello policy, the hybrid join and the offered updates' -PercentComplete 98
+        $identityParts = [ordered]@{}
+        foreach ($reader in @(
+                @{ Field = 'certificates'; File = 'certificates.json'; Label = 'The computer''s certificates'; Read = { Get-ITLocalCertificate } },
+                @{ Field = 'windowsHello'; File = 'hello.json'; Label = 'The Windows Hello for Business policy'; Read = { Get-ITLocalHelloPolicy } },
+                @{ Field = 'hybridJoin'; File = 'hybrid-join.json'; Label = 'The hybrid join'; Read = { Get-ITLocalHybridJoin } },
+                @{ Field = 'windowsUpdate'; File = 'windows-update.json'; Label = 'The updates Windows offers'; Read = { Get-ITLocalWindowsUpdate } })) {
+            $part = [ordered]@{ written = $false; file = $null; summary = $null; reason = $null; errors = @() }
+            # The files this reader may leave in the record folder, removed again when it fails part-way.
+            $recordFiles = @($reader.File) + @(if ($reader.Field -eq 'hybridJoin') { 'netsetup.log' })
+            try {
+                $read = & $reader.Read
+                $part.summary = $read.Summary
+                $part.errors = @($read.Errors)
+                foreach ($failed in $read.Errors) { Write-Warning "$($reader.Label): '$($failed.part)' could not be read: $($failed.message)" }
+                if ($reader.Field -eq 'hybridJoin' -and $null -ne $read.Log) {
+                    $stream = New-Object System.IO.FileStream((Join-Path $recordFolder 'netsetup.log'), [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+                    try { $stream.Write($read.Log, 0, $read.Log.Length) } finally { $stream.Dispose() }
+                }
+                Write-ITLocalRecord -Path (Join-Path $recordFolder $reader.File) -Record $read.Document
+                $part.written = $true
+                $part.file = $reader.File
+                Write-ITStatus "  $($read.Summary)"
+            }
+            catch {
+                $part.reason = "$($reader.File) could not be written: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+                foreach ($leftover in $recordFiles) {
+                    $partial = Join-Path $recordFolder $leftover
+                    try { if ([System.IO.File]::Exists($partial)) { [System.IO.File]::Delete($partial) } }
+                    catch { $part.reason += " The part written could not be removed: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" }
+                }
+                Write-Warning $part.reason
+            }
+            $identityParts[$reader.Field] = $part
+        }
+
         $endpoint = [ordered]@{ ran = $false; file = $null; summary = $null; reason = $null; notes = @() }
         if ($SkipEndpointTest) { $endpoint.reason = '-SkipEndpointTest was used.'; Write-ITStatus 'Collection 4 of 6: the endpoint test is skipped (-SkipEndpointTest).' -Kind Phase }
         else {
@@ -641,12 +795,20 @@ function New-IntuneDiagnosticPackage {
             deliveryOptimization = $delivery
             localAdministrators = $administrators
             bitLocker     = $bitLocker
+            certificates  = $identityParts.certificates
+            windowsHello  = $identityParts.windowsHello
+            hybridJoin    = $identityParts.hybridJoin
+            windowsUpdate = $identityParts.windowsUpdate
             appNames      = $appNames
             endpointTest  = $endpoint
             items         = $outcomes.ToArray()
         }
-        Write-ITLocalManifest -Path (Join-Path $package 'results.xml') -Outcome $outcomes.ToArray()
-        Write-ITLocalRecord -Path (Join-Path $recordFolder 'collection.json') -Record $record
+        # Without results.xml nothing in the package can be told from anything else. Without the record of the collection
+        # the package is still read, so the run goes on and says what is missing.
+        try { Write-ITLocalManifest -Path (Join-Path $package 'results.xml') -Outcome $outcomes.ToArray() }
+        catch { & $fail "What was collected could not be listed in results.xml, so the package cannot be read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" 'ManifestNotWritten' WriteError }
+        try { Write-ITLocalRecord -Path (Join-Path $recordFolder 'collection.json') -Record $record }
+        catch { Write-Warning "The record of this collection (collection.json) could not be written, so the package does not say how it was made, and what only the record holds is missing: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" }
 
         $kept = New-Object 'System.Collections.Generic.List[string]'
         if (-not $keep) { Write-ITStatus 'Collection 5 of 6: nothing is kept (give -Zip, -KeepFolder or -OutputPath to keep the package).' -Kind Phase }
@@ -660,6 +822,7 @@ function New-IntuneDiagnosticPackage {
             try { $kept.Add((Save-ITLocalPackage -Source $package -OutputFolder $outputFolder -Name $name -Zip)); Write-ITStatus "  Kept '$($kept[$kept.Count - 1])'." -Kind Success }
             catch { Write-Error -Message "The package ZIP could not be kept: $($_.Exception.GetBaseException().Message)" -Category WriteError -ErrorId 'ZipFailed' }
         }
+        if ($Redact -and $reports -and $kept.Count) { Write-Warning "-Redact covers the report only. The package kept in '$outputFolder' is not redacted: do not share it in place of the report." }
         $read = $(if ($kept.Count) { $kept[0] } else { $package })
         Write-ITStatus 'Collection 6 of 6: reading the package to make its summary.' -Kind Phase
         $summary = Get-IntuneDiagnosticSummary -Path $read
@@ -672,7 +835,7 @@ function New-IntuneDiagnosticPackage {
         }
         if ($reports) {
             Write-ITStatus "Analysing what was collected, for the report (mode $($chosenMode.Text))." -Kind Phase
-            $report = New-ITLocalReport -PackagePath $read -TempPath $temp.Path -Folder $reportFolder -Name (Get-ITReportFileName -Computer $computer -StartedUtc $started -Mode $chosenMode.Names) -Mode $chosenMode.Names -NoVersionCheck:$NoVersionCheck -NoRelaunch:$NoRelaunch
+            $report = New-ITLocalReport -PackagePath $read -TempPath $temp.Path -Folder $reportFolder -Name (Get-ITReportFileName -Computer $computer -StartedUtc $started -Mode $chosenMode.Names -Redact:$Redact) -Mode $chosenMode.Names -NoVersionCheck:$NoVersionCheck -NoRelaunch:$NoRelaunch -Redact:$Redact
             if ($report.Path) { Write-ITStatus "The report is kept as '$($report.Path)'." -Kind Success }
             else { Write-ITStatus 'No report was written (see the error).' -Kind Failure }
         }

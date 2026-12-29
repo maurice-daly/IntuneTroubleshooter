@@ -48,7 +48,10 @@ function Write-ITLocalRecord {
         (how, by what kind of account, and with what result each item was collected), device.json (the device details
         read from WMI), delivery-optimization.json (what the Delivery Optimization cmdlets report), administrators.json
         (who is a local administrator: account names and SIDs) or bitlocker.json (how BitLocker protects each drive, without
-        a recovery password or an ID). Only administrators.json holds a user name or a SID.
+        a recovery password or an ID), certificates.json (the computer's certificates, reduced), hello.json (the Windows
+        Hello for Business policy keys) or hybrid-join.json (what steers a hybrid join). administrators.json holds user
+        names and SIDs; hello.json can hold the SID of a user with a user policy in a key name; hybrid-join.json holds
+        the domain's name, and netsetup.log beside it the names of domain controllers and of the accounts used to join.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Writes only into the run''s private folder.')]
     [CmdletBinding()]
@@ -88,10 +91,13 @@ function Resolve-ITOutputFolder {
         folder or a Program Files folder, and no part of its path may be a link (reparse point), so an elevated run cannot
         be led to write somewhere else. When it does not exist and is the default, it is created; a folder given with
         -OutputPath must exist. A warning says when the folder is in a OneDrive folder, whose contents are uploaded.
+
+        On a Mac the same is checked in the Mac's terms (Resolve-ITUnixOutputFolder).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string] $Path, [switch] $Create)
+    if (-not (Test-ITWindowsHost)) { return (Resolve-ITUnixOutputFolder -Path $Path -Create:$Create) }
     if ($Path -match '^(\\\\|//)') { throw "'$Path' is a network path. The package is kept on this device only; choose a local folder." }
     $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
     if ($full -match '^(\\\\|//)') { throw "'$Path' is a network path. The package is kept on this device only; choose a local folder." }
@@ -122,16 +128,91 @@ function Resolve-ITOutputFolder {
     $full
 }
 
+function Resolve-ITUnixOutputFolder {
+    <#
+    .SYNOPSIS
+        Resolve-ITOutputFolder for a Mac (and Linux): checks the folder a package or report is kept in, and returns its
+        full path.
+    .DESCRIPTION
+        A relative path and '~' are resolved from the PowerShell location. /tmp, /var and /etc, which macOS itself
+        links to /private, are written as the folders they are, so they are not refused as links. Then, as on Windows:
+        the folder must not be on a network volume (so nothing leaves the device), must not be in a folder of the system
+        or its apps (/System, /Library, /Applications, /usr, /bin, /sbin, /private/etc), and no part of its path may be
+        a link. When it does not exist and is the default, it is created with every folder above it that is missing,
+        for its owner only (mode 700); a folder given with -OutputPath must exist. A warning says when the folder is one
+        that iCloud Drive or a cloud storage app syncs (~/Library/Mobile Documents, ~/Library/CloudStorage). Whether
+        iCloud syncs Desktop and Documents cannot be told from the path, and nothing is said about it.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Creates only the default folder of New-IntuneDiagnosticPackage, which asks ShouldProcess.')]
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string] $Path, [switch] $Create)
+    $full = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
+    if ($full.Length -gt 1) { $full = $full.TrimEnd('/') }
+    foreach ($linked in '/tmp', '/var', '/etc') {
+        if ($IsMacOS -and ($full -ceq $linked -or $full.StartsWith("$linked/", [System.StringComparison]::Ordinal))) { $full = "/private$full"; break }
+    }
+    # The volume the folder is on: the mounted volume with the longest path in front of it.
+    $volume = $null
+    try {
+        foreach ($drive in [System.IO.DriveInfo]::GetDrives()) {
+            $mount = $drive.Name
+            if ($mount.Length -gt 1) { $mount = $mount.TrimEnd('/') }
+            if ($full -ceq $mount -or $mount -eq '/' -or $full.StartsWith("$mount/", [System.StringComparison]::Ordinal)) {
+                if ($null -eq $volume -or $mount.Length -gt $volume.Mount.Length) { $volume = [pscustomobject]@{ Mount = $mount; Type = $drive.DriveType } }
+            }
+        }
+    }
+    catch { throw "Whether '$Path' is on a volume of this device could not be checked: $($_.Exception.GetBaseException().Message)" }
+    if ($null -eq $volume) { throw "'$Path' is not on a volume of this device." }
+    if ($volume.Type -eq [System.IO.DriveType]::Network) { throw "'$Path' is on a network volume ($($volume.Mount)). The package is kept on this device only; choose a local folder." }
+    foreach ($protected in '/System', '/Library', '/Applications', '/usr', '/bin', '/sbin', '/private/etc') {
+        if ($full -ceq $protected -or $full.StartsWith("$protected/", [System.StringComparison]::Ordinal)) {
+            throw "'$Path' is in '$protected'. Choose a folder outside the folders of the system and its apps."
+        }
+    }
+    if (-not [System.IO.Directory]::Exists($full)) {
+        if (-not $Create) { throw "The folder '$full' does not exist." }
+        $link = Test-ITReparsePath -Path $full
+        if ($link) { throw "'$link' is a link, so the package is not written under it." }
+        # Each missing folder is made on its own, from the top: .NET gives the mode to the last folder only.
+        $missing = New-Object 'System.Collections.Generic.List[string]'
+        for ($level = $full; $level -and -not [System.IO.Directory]::Exists($level); $level = [System.IO.Path]::GetDirectoryName($level)) { $missing.Insert(0, $level) }
+        foreach ($level in $missing) { $null = [System.IO.Directory]::CreateDirectory($level, [System.IO.UnixFileMode]'UserRead, UserWrite, UserExecute') }
+    }
+    $link = Test-ITReparsePath -Path $full
+    if ($link) { throw "'$link' is a link, so the package is not written under it." }
+    $userFolder = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+    if ($userFolder) {
+        foreach ($synced in (Join-Path $userFolder 'Library/Mobile Documents'), (Join-Path $userFolder 'Library/CloudStorage')) {
+            if ($full -ceq $synced -or $full.StartsWith("$synced/", [System.StringComparison]::Ordinal)) {
+                Write-Warning "'$full' is in a folder that iCloud Drive or a cloud storage app syncs ($synced). What is saved there is uploaded, and the package holds device data."
+                break
+            }
+        }
+    }
+    $full
+}
+
 function Protect-ITOutputItem {
     <#
     .SYNOPSIS
         Gives a kept package (folder or ZIP) its own access list: full control for the account that ran the collection,
         SYSTEM and Administrators, and nothing inherited, so other users of the device cannot read it.
+    .DESCRIPTION
+        A Mac has no such access lists: the item's mode is set to its owner only (a folder 700, a file 600), and read
+        back, so a mode that did not take is an error.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Called only for the package New-IntuneDiagnosticPackage has just created.')]
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $Path)
     $isFolder = [System.IO.Directory]::Exists($Path)
+    if (-not (Test-ITWindowsHost)) {
+        $ownerOnly = $(if ($isFolder) { [System.IO.UnixFileMode]'UserRead, UserWrite, UserExecute' } else { [System.IO.UnixFileMode]'UserRead, UserWrite' })
+        [System.IO.File]::SetUnixFileMode($Path, $ownerOnly)
+        if ([System.IO.File]::GetUnixFileMode($Path) -ne $ownerOnly) { throw "The mode of '$Path' could not be set to its owner only." }
+        return
+    }
     $acl = $(if ($isFolder) { New-Object System.Security.AccessControl.DirectorySecurity } else { New-Object System.Security.AccessControl.FileSecurity })
     $acl.SetAccessRuleProtection($true, $false)
     $inherit = $(if ($isFolder) { [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit' } else { [System.Security.AccessControl.InheritanceFlags]::None })

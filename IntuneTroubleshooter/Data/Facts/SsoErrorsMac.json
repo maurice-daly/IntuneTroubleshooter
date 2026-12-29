@@ -1,0 +1,408 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "The errors of single sign-on on a Mac and what they mean. Read by Get-ITMacSsoError, for the Identity page. Three sources: Apple's log, as counted by the collector (logs/sso-errors.json), the log of Microsoft's single sign-on extension and Company Portal's log. ids: domain|code as written in the log; a tag or a phrase has the domain 'tag' or 'phrase'; an empty domain is a code that is logged without one. text: the entry counts only when the error's own words start with it. mark Documented: from the page in reference, read on 28 December 2026. Observed: seen on a Mac on that day and explained from its surroundings; Microsoft and Apple don't document it. Source: the name comes from the public source code of Microsoft's sign-in library. kind: Problem makes a finding, Expected is part of normal use, Routine is logged by healthy Macs, Other is known but no fault by itself. ssoExpected replaces values when Platform SSO is meant for this Mac (a profile asks for it, or a policy is assigned). AADSTS codes come from Entra.json; aadsts here replaces the words that are about Windows, and adds codes.",
+  "references": {
+    "platformSso": {
+      "title": "macOS Platform single sign-on known issues and troubleshooting",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-macos-platform-single-sign-on-extension"
+    },
+    "reregister": {
+      "title": "Unexpected or frequent re-registration prompts on macOS Sequoia",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-macos-platform-single-sign-on-extension#unexpectedfrequent-re-registration-prompts-on-macos-sequoia"
+    },
+    "waking": {
+      "title": "Authentication errors after locking or waking a Mac",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-macos-platform-single-sign-on-extension#authentication-errors-after-locking-or-waking-a-mac"
+    },
+    "plugin": {
+      "title": "Microsoft Enterprise SSO plug-in for Apple devices: requirements",
+      "url": "https://learn.microsoft.com/entra/identity-platform/apple-sso-plugin#requirements"
+    },
+    "extensionStart": {
+      "title": "Important update on macOS 15.3 and iOS 18.1.1 impacting Enterprise SSO",
+      "url": "https://learn.microsoft.com/entra/identity-platform/apple-sso-plugin#important-update-on-macos-153-and-ios-1811-impacting-enterprise-sso"
+    },
+    "integrity": {
+      "title": "Make sure System Integrity Protection (SIP) is enabled",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-mac-sso-extension-plugin#make-sure-system-integrity-protection-sip-is-enabled"
+    },
+    "extensionLog": {
+      "title": "Obtaining the SSO extension logs",
+      "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-mac-sso-extension-plugin#obtaining-the-sso-extension-logs"
+    },
+    "deviceDeleted": {
+      "title": "Error AADSTS700003: Device object was not found in the tenant directory",
+      "url": "https://learn.microsoft.com/troubleshoot/entra/entra-id/app-integration/error-code-aadsts700003-device-object-not-found"
+    },
+    "librarySource": {
+      "title": "Microsoft's sign-in library for Apple devices: error codes (source code)",
+      "url": "https://github.com/AzureAD/microsoft-authentication-library-common-for-objc/blob/dev/IdentityCore/src/MSIDError.h"
+    },
+    "msalSource": {
+      "title": "Microsoft Authentication Library for Apple devices: error codes (source code)",
+      "url": "https://github.com/AzureAD/microsoft-authentication-library-for-objc/blob/dev/MSAL/src/public/MSALError.h"
+    }
+  },
+  "sources": [
+    {
+      "id": "apple",
+      "label": "Apple's log",
+      "file": "logs/sso-errors.json",
+      "request": "Single sign-on errors in Apple's log, 7 days",
+      "since": "0.1.6",
+      "note": "The collector asks for 7 days; macOS can keep less. Only the domain, the code and known words of an error are collected. The times are those of the first and the last error."
+    },
+    {
+      "id": "extension",
+      "label": "Single sign-on extension log",
+      "folder": "logs/sso-extension/",
+      "request": "Single sign-on extension log",
+      "since": "0.1.0",
+      "times": "Local",
+      "all": true,
+      "note": "The log of Microsoft's extension in Company Portal, which signs apps in. It is protected by macOS: Terminal needs Full Disk Access to read it."
+    },
+    {
+      "id": "companyPortal",
+      "label": "Company Portal log",
+      "folder": "logs/company-portal/",
+      "request": "Company Portal log",
+      "since": "0.1.2",
+      "times": "Utc",
+      "all": false,
+      "note": "Only errors about sign-in and registration are taken from it."
+    }
+  ],
+  "signInDomains": [
+    "com.microsoft.workplacejoin.errordomain",
+    "MSIDErrorDomain",
+    "MSIDOAuthErrorDomain",
+    "MSALErrorDomain",
+    "com.apple.PlatformSSO",
+    "com.apple.AppSSO.AuthorizationError",
+    "com.apple.AuthenticationServices.AuthorizationError",
+    "PlugInKit"
+  ],
+  "registrationDomain": "com.microsoft.workplacejoin.errordomain",
+  "errors": [
+    {
+      "id": "deviceConfiguration",
+      "ids": [
+        "com.apple.PlatformSSO|-1001"
+      ],
+      "text": "Error deserializing device config",
+      "kind": "Problem",
+      "finding": "deviceConfiguration",
+      "title": "Device configuration damaged",
+      "meaning": "The Platform SSO device configuration on the Mac is damaged. macOS then asks the user to register again, often more than once.",
+      "action": "Update to macOS 15.3 or later, where Apple fixed the cause, and register the Mac again.",
+      "reference": "reregister",
+      "mark": "Documented"
+    },
+    {
+      "id": "extensionStart",
+      "ids": [
+        "PlugInKit|16"
+      ],
+      "text": "other version in use",
+      "kind": "Problem",
+      "finding": "extensionStart",
+      "title": "Extension not started",
+      "meaning": "macOS did not start Microsoft's single sign-on extension, so apps that sign in with Microsoft Entra ID can fail.",
+      "action": "Restart the Mac.",
+      "reference": "extensionStart",
+      "mark": "Documented"
+    },
+    {
+      "id": "extensionStartTag",
+      "ids": [
+        "tag|4s8qh"
+      ],
+      "kind": "Problem",
+      "finding": "extensionStart",
+      "title": "Extension not started",
+      "meaning": "The tag Microsoft gives when macOS did not start its single sign-on extension.",
+      "action": "Restart the Mac.",
+      "reference": "extensionStart",
+      "mark": "Documented"
+    },
+    {
+      "id": "teamIdentifier",
+      "ids": [
+        "com.apple.AppSSO.AuthorizationError|-1000"
+      ],
+      "text": "invalid team identifier of the extension=com.microsoft.CompanyPortalMac.ssoextension",
+      "kind": "Problem",
+      "finding": "teamIdentifier",
+      "title": "Extension's signature not accepted",
+      "meaning": "macOS did not accept the signature of Microsoft's extension. Microsoft names System Integrity Protection being off as the cause.",
+      "action": "Turn System Integrity Protection on again.",
+      "reference": "integrity",
+      "mark": "Documented"
+    },
+    {
+      "id": "signing",
+      "ids": [
+        "tag|4ut1e",
+        "|-42008",
+        "MSALInternalErrorDomain|-42008",
+        "phrase|Failed to sign the request"
+      ],
+      "kind": "Other",
+      "title": "Request not signed",
+      "meaning": "Microsoft names this error for sign-ins that start before macOS has unlocked the user's keys, after the Mac wakes or is unlocked. It can have other causes.",
+      "action": "Unlock the Mac and sign in to the app again.",
+      "reference": "waking",
+      "mark": "Documented",
+      "sharedKeysOff": {
+        "kind": "Problem",
+        "finding": "signing"
+      }
+    },
+    {
+      "id": "blocked",
+      "ids": [
+        "NSURLErrorDomain|-1012",
+        "com.apple.AuthenticationServices.AuthorizationError|1000"
+      ],
+      "kind": "Other",
+      "title": "Sign-in request failed",
+      "meaning": "Microsoft names this error among those users see when addresses the extension needs are blocked. It can have other causes.",
+      "action": "Check that the sign-in addresses of Microsoft and app-site-association.cdn-apple.com are reached, and not opened by a proxy.",
+      "reference": "plugin",
+      "mark": "Documented"
+    },
+    {
+      "id": "noPlatformSso",
+      "ids": [
+        "com.apple.PlatformSSO|-1004"
+      ],
+      "kind": "Expected",
+      "title": "No Platform SSO configuration",
+      "meaning": "macOS looked for the Mac's Platform SSO configuration or tokens and found none. Without Platform SSO that is normal, and macOS logs it many times a day.",
+      "mark": "Observed",
+      "ssoExpected": {
+        "kind": "Other",
+        "meaning": "macOS looked for the Mac's Platform SSO configuration or tokens and found none. Platform SSO is meant for this Mac, so see under Platform SSO whether it is registered."
+      }
+    },
+    {
+      "id": "noProfile",
+      "ids": [
+        "com.apple.PlatformSSO|-1008"
+      ],
+      "text": "No validated Platform SSO Profiles",
+      "kind": "Expected",
+      "title": "No Platform SSO profile",
+      "meaning": "macOS looked for a Platform SSO profile after a change, and found none it can use. Without Platform SSO that is normal.",
+      "mark": "Observed",
+      "ssoExpected": {
+        "kind": "Other",
+        "meaning": "macOS looked for a Platform SSO profile after a change, and found none it can use. Platform SSO is meant for this Mac, so see under Platform SSO whether its profile is installed."
+      }
+    },
+    {
+      "id": "noRegistration",
+      "ids": [
+        "com.microsoft.workplacejoin.errordomain|-400"
+      ],
+      "kind": "Expected",
+      "title": "No registration found on the Mac",
+      "meaning": "Company Portal looked in the keychain for the Mac's registration with Microsoft Entra ID and found none. It looks in three places, so one look gives several errors.",
+      "mark": "Observed",
+      "ssoExpected": {
+        "kind": "Other"
+      }
+    },
+    {
+      "id": "notAtServer",
+      "ids": [
+        "com.microsoft.workplacejoin.errordomain|-202"
+      ],
+      "kind": "Expected",
+      "title": "Device is not found at the server",
+      "meaning": "Company Portal writes these words also when it finds no registration on the Mac itself, without asking a server. So they do not show that the device is missing in Microsoft Entra ID.",
+      "mark": "Observed",
+      "ssoExpected": {
+        "kind": "Other",
+        "action": "Look for the device in Microsoft Entra ID to know whether it is there."
+      }
+    },
+    {
+      "id": "dataSource",
+      "ids": [
+        "MSIDErrorDomain|-51100",
+        "|-51100"
+      ],
+      "kind": "Routine",
+      "title": "Internal error",
+      "name": "MSIDErrorInternal",
+      "meaning": "The library's general code for an internal error. Company Portal logs it at each start, also on a Mac where it works.",
+      "reference": "librarySource",
+      "mark": "Source"
+    },
+    {
+      "id": "redirect",
+      "ids": [
+        "MSIDErrorDomain|-51119",
+        "|-51119"
+      ],
+      "kind": "Other",
+      "name": "MSIDErrorInvalidRedirectURI",
+      "meaning": "The return address of the app that signs in was not accepted. This was seen on a Mac that was registered, so it is no proof of a fault.",
+      "reference": "librarySource",
+      "mark": "Source"
+    },
+    {
+      "id": "interaction",
+      "ids": [
+        "MSALErrorDomain|-50002",
+        "|-50002"
+      ],
+      "kind": "Expected",
+      "name": "MSALErrorInteractionRequired",
+      "meaning": "The app could not get a token by itself, so the user has to sign in.",
+      "reference": "msalSource",
+      "mark": "Source"
+    },
+    {
+      "id": "cancelled",
+      "ids": [
+        "MSALErrorDomain|-50005",
+        "|-50005"
+      ],
+      "kind": "Expected",
+      "name": "MSALErrorUserCanceled",
+      "meaning": "The user closed the sign-in.",
+      "reference": "msalSource",
+      "mark": "Source"
+    },
+    {
+      "id": "joinRequired",
+      "ids": [
+        "MSIDErrorDomain|-51810",
+        "|-51810"
+      ],
+      "kind": "Other",
+      "name": "MSIDErrorWorkplaceJoinRequired",
+      "meaning": "The device must be registered with Microsoft Entra ID first.",
+      "reference": "librarySource",
+      "mark": "Source"
+    },
+    {
+      "id": "extensionUnexpected",
+      "ids": [
+        "MSIDErrorDomain|-51815",
+        "|-51815"
+      ],
+      "kind": "Other",
+      "name": "MSIDErrorSSOExtensionUnexpectedError",
+      "meaning": "The single sign-on extension gave an error the library did not expect.",
+      "reference": "librarySource",
+      "mark": "Source"
+    },
+    {
+      "id": "notRegistered",
+      "ids": [
+        "MSIDErrorDomain|-51837",
+        "|-51837"
+      ],
+      "kind": "Expected",
+      "name": "MSIDErrorDeviceNotPSSORegistered",
+      "meaning": "The Mac is not registered with Platform SSO.",
+      "reference": "librarySource",
+      "mark": "Source",
+      "ssoExpected": {
+        "kind": "Other",
+        "meaning": "The Mac is not registered with Platform SSO, which is meant for it. See under Platform SSO."
+      }
+    }
+  ],
+  "aadsts": [
+    {
+      "code": "AADSTS700003",
+      "kind": "Problem",
+      "finding": "deviceAuthentication",
+      "short": "the device was deleted",
+      "meaning": "The device object is not in the tenant's directory: it was deleted.",
+      "action": "Find in the Microsoft Entra audit log ('Delete device') when and why it was deleted. Then remove the Mac's registration with Company Portal and register it again.",
+      "reference": "deviceDeleted",
+      "mark": "Documented"
+    },
+    {
+      "code": "AADSTS50155",
+      "action": "Look for the Mac in Microsoft Entra ID. If it was deleted or disabled, enable it or register it again."
+    },
+    {
+      "code": "AADSTS90002",
+      "action": "Check the tenant ID or domain that the app or the profile uses, and that the tenant has active subscriptions."
+    },
+    {
+      "code": "AADSTS50126",
+      "meaning": "A wrong user name or password. Microsoft says to expect some of these, because people mistype."
+    },
+    {
+      "code": "AADSTS50074",
+      "meaning": "Multifactor authentication is needed, so the user is asked for it."
+    },
+    {
+      "code": "AADSTS9002341",
+      "meaning": "The user's permission is needed before apps are signed in by themselves (single sign-on)."
+    }
+  ],
+  "findings": {
+    "deviceConfiguration": {
+      "id": "SsoErrors.DeviceConfiguration",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "The Platform SSO configuration on this Mac was damaged",
+      "summary": "{seen} macOS could not read the Mac's Platform SSO device configuration. Microsoft describes this error: macOS then asks the user to register again, often more than once.{version}",
+      "recommendation": "Update the Mac if it has a macOS before 15.3. Then repair the registration: System Settings > Users & Groups > Network Account Server > Edit > Repair (macOS 14 or later). If it comes back on macOS 15.3 or later, Microsoft says to take it up with Apple support, with a sysdiagnose from the Mac.",
+      "problem": "The Platform SSO configuration was damaged",
+      "problems": "Platform SSO configurations damaged",
+      "references": [
+        "reregister"
+      ]
+    },
+    "extensionStart": {
+      "id": "SsoErrors.ExtensionStart",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "macOS could not start Microsoft's single sign-on extension",
+      "summary": "{seen} Without the extension, sign-in can fail in every app that uses Microsoft Entra ID. Microsoft describes this error since macOS 15.3 and takes it for a fault in macOS.{version}",
+      "recommendation": "Restart the Mac: that is the way to recover that Microsoft names. If it comes back, install the newest macOS update.",
+      "problem": "The single sign-on extension was not started",
+      "problems": "single sign-on extensions not started",
+      "references": [
+        "extensionStart"
+      ]
+    },
+    "teamIdentifier": {
+      "id": "SsoErrors.TeamIdentifier",
+      "severity": "High",
+      "confidence": "High confidence",
+      "title": "macOS did not accept the signature of Microsoft's single sign-on extension",
+      "summary": "{seen} Microsoft describes this error on a Mac where System Integrity Protection was turned off.{integrity}",
+      "recommendation": "Turn System Integrity Protection on again. If that is not possible, check that 'sudo nvram boot-args' does not show amfi_get_out_of_my_way with the value 1, and remove it if it does.",
+      "problem": "The extension's signature was not accepted",
+      "problems": "extension signatures not accepted",
+      "references": [
+        "integrity"
+      ]
+    },
+    "signing": {
+      "id": "SsoErrors.Signing",
+      "severity": "Low",
+      "confidence": "Possible",
+      "title": "Sign-in requests could not be signed, possibly when the Mac woke or was unlocked",
+      "summary": "{seen} Microsoft describes these errors on a Mac with Platform SSO, when an app signs in before macOS has unlocked the user's keys. They can have other causes. The Platform SSO profile on this Mac does not turn on Use Shared Device Keys, which helps to prevent them.",
+      "recommendation": "On macOS 14 or later, turn on Use Shared Device Keys in the Platform SSO profile. Leave it off on Macs that need on-premises Active Directory at the sign-in window. A change makes the Macs register again. Until then: unlock the Mac and sign in to the app again.",
+      "problem": "Sign-in requests were not signed",
+      "problems": "kinds of sign-in request not signed",
+      "references": [
+        "waking"
+      ]
+    }
+  }
+}

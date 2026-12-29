@@ -118,6 +118,7 @@ function Get-ITConsoleWidth {
     [OutputType([int])]
     param()
     $width = 0
+    # A host without a window to measure (a service, a remote session, a test) is an expected outcome: 120 is used.
     try { $width = [int]$Host.UI.RawUI.WindowSize.Width } catch { $width = 0 }
     if ($width -lt 40) { return 120 }
     [Math]::Min($width - 1, 120)
@@ -161,14 +162,50 @@ function Test-ITIntroduction {
     $env:INTUNETROUBLESHOOTER_RELAUNCHED -ne '1' -and -not $script:ITStepOfCommand
 }
 
+function Get-ITIntroductionDevice {
+    <#
+    .SYNOPSIS
+        This device, for the introduction of a command that collects on it (owner's request, 27 December 2026): its name,
+        make and model, serial number and Windows version.
+    .DESCRIPTION
+        Read from WMI with Get-ITLocalCimInstance, each class with a short time limit: a person is waiting for the first
+        line. A value that cannot be read says so. The collection reads the same classes again for device.json, with a
+        longer limit, and records what failed (Get-ITLocalDeviceInfo).
+    .OUTPUTS
+        Label and text of each row, in order.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([ValidateRange(1, 600)][int] $TimeoutSeconds = 5)
+    $read = {
+        # The values of one instance that hold text, joined; or why there are none.
+        param([string] $ClassName, [string[]] $Property, [string] $Separator)
+        try {
+            # Assigned first: Get-ITLocalCimInstance returns its array as one object.
+            $found = Get-ITLocalCimInstance -ClassName $ClassName -Property $Property -TimeoutSeconds $TimeoutSeconds
+            $instance = $found | Select-Object -First 1
+            $values = @(foreach ($name in $Property) { ([string](Get-ITPropertyValue $instance $name)).Trim() }) | Where-Object { $_ }
+            if ($values) { Format-ITFoundValue ($values -join $Separator) 200 } else { 'Not given by Windows' }
+        }
+        catch { "Not read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 200)" }
+    }
+    [ordered]@{
+        Device  = [Environment]::MachineName
+        Model   = & $read 'Win32_ComputerSystem' @('Manufacturer', 'Model') ' '
+        Serial  = & $read 'Win32_BIOS' @('SerialNumber') ' '
+        Windows = & $read 'Win32_OperatingSystem' @('Caption', 'Version') ', version '
+    }
+}
+
 function Write-ITIntroduction {
     <#
     .SYNOPSIS
         Tells the person at the console what a command is about to do, and about how long that takes.
     .DESCRIPTION
         Shown once, before the first status line, by Invoke-IntuneTroubleshooter and New-IntuneDiagnosticPackage: the
-        version, the author's notice and the licence (Get-ITModuleNotice), what the command does, its own rows (package, mode, files, traffic), which PowerShell does the work, and the
-        estimated times of every mode in both editions. It goes the way status goes (Write-ITStatus), so it is never
+        version, the author's notice and the licence (Get-ITModuleNotice), what the command does, its own rows (package, mode,
+        files, traffic), which PowerShell does the work, the device when the command collects on it
+        (Get-ITIntroductionDevice), and the estimated time of what was chosen, in that PowerShell. It goes the way status goes (Write-ITStatus), so it is never
         output and 6>$null hides it, but without a time on each line.
 
         It never stops the command: a failure here is a warning, and the command goes on.
@@ -177,9 +214,15 @@ function Write-ITIntroduction {
     .PARAMETER Row
         Label and text of each row, in order.
     .PARAMETER Mode
-        The chosen modes (Resolve-ITAnalysisMode). Empty: nothing is analysed, so no table is shown.
+        The chosen modes (Resolve-ITAnalysisMode). Empty: nothing is analysed, so there is no time for it.
     .PARAMETER Collects
-        The command collects on this device first, which is estimated apart.
+        The command collects on this device first: the device is shown, and the collection has a time of its own.
+    .PARAMETER Platform
+        The system the command collects on: 'Windows' (the default) or 'macOS'. A Mac is shown with macOS's own details
+        (Get-ITMacIntroductionDevice), and without a time: the measured times are of Windows, and none was measured on
+        a Mac yet.
+    .PARAMETER Slower
+        The switches given that make the collection longer than the time that was measured.
     .PARAMETER PerPackage
         Packages come from the pipeline, so the time is for each one.
     .PARAMETER Pdf
@@ -193,6 +236,8 @@ function Write-ITIntroduction {
         [Parameter(Mandatory)][System.Collections.IDictionary] $Row,
         [string[]] $Mode = @(),
         [switch] $Collects,
+        [ValidateSet('Windows', 'macOS')][string] $Platform = 'Windows',
+        [string[]] $Slower = @(),
         [switch] $PerPackage,
         [switch] $Pdf,
         [switch] $NoRelaunch,
@@ -201,6 +246,7 @@ function Write-ITIntroduction {
     if ("$InformationPreference" -eq 'Ignore') { return }
     # An empty list given as $(if (...) { @() }) arrives as $null, which has no Count in strict mode (-NoReport).
     if ($null -eq $Mode) { $Mode = @() }
+    if ($null -eq $Slower) { $Slower = @() }
     try {
         # Each line is broken between words to fit the window (owner's request, 22 December 2026). A line after the
         # first starts where the text of its first line did, or with Indent spaces: under the value of a row.
@@ -211,6 +257,8 @@ function Write-ITIntroduction {
             foreach ($line in @(Format-ITWrappedText $Text -Width $width -Indent $Indent)) { Write-ITStatus $line -AsWritten }
         }
         $version = ''
+        # The introduction is not a result: without the version, or the notice below, it is shown without them. A
+        # manifest that cannot be read is reported where the version is part of the result (the analysis, the report).
         try { $version = " $(Get-ITModuleVersionText)" } catch { Write-Verbose "The module version could not be read: $($_.Exception.GetBaseException().Message)" }
         & $write
         Write-ITStatus "IntuneTroubleshooter$version" -AsWritten -Color (Get-ITStatusColor -Kind Phase)
@@ -227,40 +275,46 @@ function Write-ITIntroduction {
             & $write ('  {0,-9} {1}' -f 'Runs in', $runs.Text) 12
         }
         & $write
+        if ($Collects) {
+            $device = $(if ($Platform -eq 'macOS') { Get-ITMacIntroductionDevice } else { Get-ITIntroductionDevice })
+            foreach ($label in $device.Keys) { & $write ('  {0,-9} {1}' -f $label, $device[$label]) 12 }
+            & $write
+        }
         $estimate = $null
-        try { $estimate = Get-ITRunTimeEstimate }
-        catch { & $write "  Estimated time: none, because the measured times could not be read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" }
+        if ($Platform -eq 'macOS') { & $write '  Estimated time: none yet. The times of this command were measured on Windows, and not yet on a Mac.' }
+        else {
+            try { $estimate = Get-ITRunTimeEstimate }
+            catch { & $write "  Estimated time: none, because the measured times could not be read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)" }
+        }
         if ($null -ne $estimate) {
+            # Only what this run does, in the PowerShell that does it (owner's request, 27 December 2026).
+            $parts = [ordered]@{}
+            if ($Collects) { $parts['Collection'] = [int[]]@($estimate.Collection) }
+            $all = $null
+            foreach ($entry in $estimate.Modes) {
+                $seconds = [int[]]@($(if ($runs -and $runs.Core) { $entry.Core } else { $entry.Desktop }))
+                if ($entry.Mode -eq 'All') { $all = $seconds }
+                if ($Mode -contains $entry.Mode) { $parts[$entry.Mode] = $seconds }
+            }
             $sum = @(0, 0)
-            $known = $true
-            if ($Mode.Count) {
-                $line = { param([string] $Mark, [string] $Name, [string] $Desktop, [string] $Core) & $write ('  {0} {1,-15} {2,-24} {3}' -f $Mark, $Name, $Desktop, $Core).TrimEnd() }
-                & $line ' ' 'Estimated time' 'Windows PowerShell 5.1' 'PowerShell 7'
-                $all = $null
-                $mine = @()
-                foreach ($entry in $estimate.Modes) {
-                    $chosen = $Mode -contains $entry.Mode
-                    & $line $(if ($chosen) { '>' } else { ' ' }) $entry.Mode (Format-ITSecondsRange $entry.Desktop) (Format-ITSecondsRange $entry.Core)
-                    # An empty list comes out of $(...) as nothing, hence @(...) where these are counted.
-                    $seconds = $(if ($runs.Core) { $entry.Core } else { $entry.Desktop })
-                    if ($entry.Mode -eq 'All') { $all = $seconds }
-                    if ($chosen) { $mine += , $seconds }
-                }
-                & $write
+            $known = @($parts.Values | Where-Object { $_.Count -ne 2 }).Count -eq 0 -and $parts.Count -eq ($Mode.Count + [int][bool]$Collects)
+            if ($known -and $Mode.Count) {
                 # Several modes together take at least as long as the longest of them, and at most as long as All.
-                $lows = @(foreach ($seconds in $mine) { if (@($seconds).Count -eq 2) { $seconds[0] } })
-                $highs = @(foreach ($seconds in $mine) { if (@($seconds).Count -eq 2) { $seconds[1] } })
-                if ($lows.Count -ne $Mode.Count -or ($Mode.Count -gt 1 -and @($all).Count -ne 2)) { $known = $false }
-                else {
-                    $sum[0] = ($lows | Measure-Object -Maximum).Maximum
-                    $sum[1] = $(if ($Mode.Count -gt 1) { [Math]::Max($sum[0], $all[1]) } else { $highs[0] })
-                }
+                $mine = @($parts.Keys | Where-Object { $_ -ne 'Collection' })
+                $sum[0] = ($mine | ForEach-Object { $parts[$_][0] } | Measure-Object -Maximum).Maximum
+                if ($mine.Count -eq 1) { $sum[1] = $parts[$mine[0]][1] }
+                elseif ($null -ne $all -and $all.Count -eq 2) { $sum[1] = [Math]::Max($sum[0], $all[1]) }
+                else { $known = $false }
             }
-            if ($Collects) {
-                if ($estimate.Collection.Count -eq 2) { $sum[0] += $estimate.Collection[0]; $sum[1] += $estimate.Collection[1] } else { $known = $false }
-                & $write "  Collecting on this device: $(Format-ITSecondsRange $estimate.Collection), and longer with the -Include switches."
+            if ($known -and $Collects) { $sum[0] += $estimate.Collection[0]; $sum[1] += $estimate.Collection[1] }
+            $total = $(if ($known) { "about $(Format-ITSecondsRange $sum)$(if ($PerPackage) { ' for each package' })$(if ($Pdf) { ', and a few seconds more for the PDF' })" } else { 'not measured' })
+            if ($parts.Count -le 1) { & $write "  Estimated time: $total." }
+            else {
+                & $write '  Estimated time'
+                foreach ($name in $parts.Keys) { & $write ('    {0,-14} {1}' -f $name, (Format-ITSecondsRange $parts[$name])) }
+                & $write ('    {0,-14} {1}' -f 'This run', $total) 19
             }
-            if ($known) { & $write "  This run: about $(Format-ITSecondsRange $sum)$(if ($Collects -and $Mode.Count) { ' with the collection' })$(if ($PerPackage) { ' for each package' })$(if ($Pdf) { ', and a few seconds more for the PDF' })." }
+            if ($Slower.Count) { & $write "  It takes longer with $($Slower -join ', '), which was not measured." }
             if ($estimate.Basis) { & $write "  $($estimate.Basis)" }
             if ($estimate.LargestZipBytes -gt 0 -and $ZipBytes -gt $estimate.LargestZipBytes) {
                 & $write "  This package is larger than the largest one measured ($(Format-ITMegabyte $estimate.LargestZipBytes)), so expect it to take longer."

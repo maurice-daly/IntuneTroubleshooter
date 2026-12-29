@@ -1,3 +1,15 @@
+function Test-ITWindowsHost {
+    <#
+    .SYNOPSIS
+        Whether this PowerShell runs on Windows. Windows PowerShell 5.1 always does; PowerShell 7 says so in $IsWindows,
+        which 5.1 does not have.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+    $PSVersionTable.PSEdition -ne 'Core' -or $IsWindows
+}
+
 function Test-ITReportOpening {
     <#
     .SYNOPSIS
@@ -5,7 +17,9 @@ function Test-ITReportOpening {
     .DESCRIPTION
         Not with -NoOpen; not in the PowerShell 7 process of a relaunch, or when another command of the module runs this
         one as a step ($script:ITStepOfCommand), because the caller opens the report; not where nobody can see it (Test-ITInteractiveHost: a service, a scheduled task, -NonInteractive); and
-        not as SYSTEM, which must not run a browser.
+        not as SYSTEM, which must not run a browser. On a Mac or on Linux, where a package is only read, the same holds
+        for root (sudo). When the account cannot be read, the reason is written to the verbose stream and the report is
+        opened: the browser then runs as whoever runs the command.
     .OUTPUTS
         An object with Open and Reason (empty when it is to be opened, or when there is nothing to say).
     #>
@@ -15,9 +29,18 @@ function Test-ITReportOpening {
     if ($env:INTUNETROUBLESHOOTER_RELAUNCHED -eq '1' -or $script:ITStepOfCommand) { return (& $answer $false '') }
     if ($NoOpen) { return (& $answer $false '-NoOpen was given') }
     if (-not (Test-ITInteractiveHost)) { return (& $answer $false 'this session is not interactive') }
-    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-    try { if ($identity.IsSystem) { return (& $answer $false 'this session runs as SYSTEM') } }
-    finally { $identity.Dispose() }
+    if (-not (Test-ITWindowsHost)) {
+        # No Windows account here (WindowsIdentity is not supported): root is the account that must not run a browser.
+        if ([Environment]::UserName -ceq 'root') { return (& $answer $false 'this session runs as root') }
+        return (& $answer $true '')
+    }
+    $identity = $null
+    try {
+        $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+        if ($identity.IsSystem) { return (& $answer $false 'this session runs as SYSTEM') }
+    }
+    catch { Write-Verbose "The account of this session could not be read, so the report is opened as it: $($_.Exception.GetBaseException().Message)" }
+    finally { if ($null -ne $identity) { $identity.Dispose() } }
     & $answer $true ''
 }
 
@@ -35,8 +58,14 @@ function Get-ITFileStamp {
 function Start-ITReportViewer {
     <#
     .SYNOPSIS
-        Opens a file with the program Windows has for it, through Explorer. Kept separate so tests can replace it.
+        Opens a file with the program the system has for it: on Windows through Explorer, on a Mac with /usr/bin/open,
+        on Linux with xdg-open. Kept separate so tests can replace it.
     .DESCRIPTION
+        On a Mac and on Linux the path is one argument, never part of a command line, and the tool's exit code is read:
+        other than 0 within ten seconds means that the file was not opened, and that is an error with the code (the
+        caller turns it into a warning). A tool that is not there is an error as well.
+
+        On Windows:
         Collecting a package needs an elevated session, and a program started from one is elevated too. The report holds
         text from the package, so its browser must not be. explorer.exe hands the file to the desktop's own Explorer,
         which is not elevated: from a session with a high integrity level, the file was opened at medium
@@ -47,6 +76,17 @@ function Start-ITReportViewer {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $Path)
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    if (-not (Test-ITWindowsHost)) {
+        $tool = $(if ($IsMacOS) { '/usr/bin/open' } else { 'xdg-open' })
+        $startInfo.FileName = $tool
+        $startInfo.ArgumentList.Add($Path)
+        $startInfo.UseShellExecute = $false
+        $opener = [System.Diagnostics.Process]::Start($startInfo)
+        if ($null -eq $opener) { throw "$tool did not start." }
+        try { if ($opener.WaitForExit(10000) -and $opener.ExitCode -ne 0) { throw "$tool ended with exit code $($opener.ExitCode)." } }
+        finally { $opener.Dispose() }
+        return
+    }
     $startInfo.FileName = Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)) -ChildPath 'explorer.exe'
     $startInfo.Arguments = '"{0}"' -f $Path
     $startInfo.UseShellExecute = $false
@@ -83,6 +123,8 @@ function Test-ITOtherDesktop {
     [CmdletBinding()]
     [OutputType([bool])]
     param()
+    # Only Windows has a desktop of another account to tell apart here (Explorer's owner, a Windows identity).
+    if (-not (Test-ITWindowsHost)) { return $false }
     try { $accounts = @(Get-ITDesktopAccount) }
     catch { Write-Verbose "Whose desktop this is could not be read: $($_.Exception.GetBaseException().Message)"; return $false }
     if ($accounts.Count -eq 0) { return $false }

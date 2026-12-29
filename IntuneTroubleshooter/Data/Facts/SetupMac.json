@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "How a Mac was enrolled and set up (Get-ITMacSetup.ps1). macOS keeps no single log of it that lasts, so it is put together from records that do: the install dates of the profiles (commands/profiles.json), the time Setup Assistant finished (commands/setup.txt), the list of what was installed (commands/install-history.json, from InstallHistory.plist) and macOS's own log of the commands the MDM server sent (logs/mdm-commands.log, from MCXTools.log). Apple documents none of these forms; all were read on one Mac with macOS 27.2.1 on 28 December 2026. MCXTools.log there started at the update to macOS 27.0.1, five months after the Mac was set up; whether older versions write it is not known.",
+  "window": {
+    "profileMinutes": 60,
+    "appHours": 24,
+    "recentDays": 2,
+    "assignedDays": 30,
+    "why": "A profile refused before Setup Assistant finished, or within an hour of the enrollment, is counted with the setup. The apps shown are those first installed within a day after it. A refusal is taken as still going on when the last one is within two days of the end of the evidence. The first install of an assigned app, and the Platform SSO registration, count for how long the setup took when they are within assignedDays of the enrollment: an app that came later was most likely assigned later. The numbers are choices, not from an Apple or Microsoft page."
+  },
+  "notApps": {
+    "why": "Names in InstallHistory.plist (processName) of what installs macOS, its updates and its own data, not apps.",
+    "by": [ "softwareupdated", "XProtectUpdateService", "bootinstalld", "CoreServicesUIAgent", "XProtectBehaviorService", "macOS Installer" ]
+  },
+  "answers": {
+    "why": "What a Mac answers to a command, as Apple names it in the MDM protocol.",
+    "known": [ "Acknowledged", "Error", "NotNow", "CommandFormatError" ]
+  },
+  "findings": {
+    "refused": {
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "The Mac refuses the configuration profile {name}",
+      "summary": "Intune sent the profile {name} (identifier {identifier}) {countText} between {firstText} and {lastText}, and the Mac answered with an error each time. The Mac wrote: {reason}{standing}",
+      "notInstalled": " At collection the profile was not among those installed, so none of its settings were set.",
+      "earlierInstalled": " At collection a version of the profile installed on {installedText} was still there, so its older settings are the ones in force.",
+      "notKnown": " Whether an earlier version of the profile is on the Mac is not known.",
+      "recommendations": [
+        "In the Intune admin center, find the profile by its name or identifier under Devices, Manage devices, Configuration, and correct the setting the Mac names. In a custom profile that is the .mobileconfig file; in a settings catalog policy, the setting itself.",
+        "Install the corrected profile on one Mac first, then sync it and collect again."
+      ],
+      "problem": "The Mac refuses a configuration profile",
+      "problems": "configuration profiles refused by the Mac",
+      "references": [ "custom", "monitor" ]
+    }
+  },
+  "references": {
+    "custom": {
+      "title": "Use custom settings for Apple devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-configuration/templates/configure-custom-settings-apple"
+    },
+    "monitor": {
+      "title": "View and monitor device configuration policies in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-configuration/monitor-device-profile"
+    }
+  }
+}

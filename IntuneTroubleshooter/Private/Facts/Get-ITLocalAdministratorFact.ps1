@@ -167,7 +167,8 @@ function Get-ITLapsAccount {
     }
     if ($null -eq $active) { $laps.State = 'NotConfigured'; $laps.Detail = 'No Windows LAPS policy was found on this device.'; return $laps }
     $laps.Root = Format-ITFoundValue (Get-ITPropertyValue $active 'root') 40
-    $laps.RootText = [string](Get-ITPropertyValue $Catalog.lapsRoots $laps.Root)
+    # A policy root without a name has nothing to look up; it is then a policy this module does not know, as below.
+    $laps.RootText = $(if ($laps.Root) { [string](Get-ITPropertyValue $Catalog.lapsRoots $laps.Root) })
     if (-not $laps.RootText) { $laps.RootText = "a policy this module does not know ('$($laps.Root)')" }
     $setting = Get-ITPropertyValue $active 'values'
     $number = { param([string] $Name) ConvertTo-ITLapsNumber (Get-ITPropertyValue $setting $Name) }

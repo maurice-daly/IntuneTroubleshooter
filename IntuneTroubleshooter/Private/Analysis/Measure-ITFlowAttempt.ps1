@@ -24,6 +24,7 @@ function New-ITFlowInstance {
         Outcome   = $null
         Presence  = $null
         PresenceWhy = $null
+        PresenceLabel = $null
         Loops     = @()
         Unrecognised = ([System.Collections.Generic.List[object]]::new())
     }
@@ -709,7 +710,9 @@ function Get-ITStepCoverageNote {
     if ($null -ne $start) {
         $covered = $false
         foreach ($status in $static.Present) {
-            if ($null -eq $status.FirstUtc -or $null -eq $status.LastUtc -or ($status.LastUtc -ge $start.AddMinutes(-60) -and $status.FirstUtc -le $start.AddMinutes(60))) { $covered = $true; break }
+            # Within 60 minutes of the log's period. The times are subtracted, not moved with AddMinutes, which throws for
+            # a record dated at the edge of what a date can hold (12-31-9999 in a log line) and lost the whole flow.
+            if ($null -eq $status.FirstUtc -or $null -eq $status.LastUtc -or (($start - $status.LastUtc).TotalMinutes -le 60 -and ($status.FirstUtc - $start).TotalMinutes -le 60)) { $covered = $true; break }
         }
         if (-not $covered) {
             # The periods are written only when the note needs them: this runs for every step without evidence.

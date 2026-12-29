@@ -152,5 +152,5 @@ function Write-ITReportHtml {
             catch { Write-Warning "The half-written report '$Path' could not be deleted: $($_.Exception.GetBaseException().Message)" }
         }
     }
-    Get-Item -LiteralPath $Path -Force
+    Get-Item -LiteralPath $Path -Force -ErrorAction Stop
 }

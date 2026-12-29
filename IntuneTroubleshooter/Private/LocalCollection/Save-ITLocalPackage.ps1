@@ -62,6 +62,9 @@ function Save-ITLocalFile {
         new, never replaced, and held open with no sharing while it gets its own access list (Protect-ITOutputItem) and
         then its bytes, so no other account can open it in between with the access the output folder would give it. A
         file left incomplete by a failure is removed.
+
+        On a Mac, where opening a file without sharing keeps nobody out, the file is created for its owner only (mode
+        600) in the same step, so it never has the access the folder's defaults would give it.
     .PARAMETER What
         What the file is, for the messages: 'ZIP' or 'report'.
     .OUTPUTS
@@ -81,7 +84,15 @@ function Save-ITLocalFile {
     if ($link) { throw "'$link' became a link (reparse point) after the output folder was checked, so nothing was written there." }
     # Regression: the ZIP was copied first and protected after, so for a moment it had the folder's own access.
     # Setting an access list is not blocked by the no-sharing open (sharing covers reading, writing and deleting).
-    $stream = New-Object System.IO.FileStream($target, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    if (Test-ITWindowsHost) { $stream = New-Object System.IO.FileStream($target, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None) }
+    else {
+        $options = New-Object System.IO.FileStreamOptions
+        $options.Mode = [System.IO.FileMode]::CreateNew
+        $options.Access = [System.IO.FileAccess]::Write
+        $options.Share = [System.IO.FileShare]::None
+        $options.UnixCreateMode = [System.IO.UnixFileMode]'UserRead, UserWrite'
+        $stream = [System.IO.FileStream]::new($target, $options)
+    }
     $complete = $false
     try {
         # Created through a link that appeared after the check above: removed below, as an incomplete file.

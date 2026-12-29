@@ -43,7 +43,7 @@ function Get-ITPackageArtifact {
             $hresult = $null
             if ($match.Groups['hr'].Success) {
                 $hresult = ConvertTo-ITHResult -Text $match.Groups['hr'].Value
-                if ($null -eq $hresult) { $limitations.Add("The item '$($item.Name)' has an HRESULT '$($match.Groups['hr'].Value)' that is not a recognised number.") }
+                if ($null -eq $hresult) { $limitations.Add("The item '$(Format-ITFoundValue $item.Name 300)' has an HRESULT '$(Format-ITFoundValue $match.Groups['hr'].Value)' that is not a recognised number.") }
             }
             $byNumber[$number] = [pscustomobject]@{
                 Item    = $item
@@ -59,11 +59,11 @@ function Get-ITPackageArtifact {
         }
     }
     if ($unnamed.Count) {
-        $names = @($unnamed | Select-Object -First 3 | ForEach-Object { "'$($_.Name)'" }) -join ', '
+        $names = @($unnamed | Select-Object -First 3 | ForEach-Object { "'$(Format-ITFoundValue $_.Name 300)'" }) -join ', '
         $limitations.Add("$($unnamed.Count) item(s) are not named '(<number>) <type> <request>', so they could not be paired with results.xml: $names$(if ($unnamed.Count -gt 3) { ', ...' }).")
     }
     if ($repeated.Count) {
-        $names = @($repeated | Select-Object -First 3 | ForEach-Object { "'$($_.Name)'" }) -join ', '
+        $names = @($repeated | Select-Object -First 3 | ForEach-Object { "'$(Format-ITFoundValue $_.Name 300)'" }) -join ', '
         $limitations.Add("$($repeated.Count) item(s) have a number that an earlier item already has, so only the first item with each number was paired with results.xml: $names$(if ($repeated.Count -gt 3) { ', ...' }).")
     }
 
@@ -74,11 +74,11 @@ function Get-ITPackageArtifact {
             if ($entries.Count -eq 0) { $limitations.Add('results.xml has no entries with an HRESULT, the form this module reads, so items could not be identified.') }
             foreach ($entry in $entries) {
                 if ($null -eq $entry.HResult -and $null -ne $entry.HResultText) {
-                    $limitations.Add("results.xml entry $($entry.Number) ($($entry.Type)) has an HRESULT '$($entry.HResultText)' that is not a recognised number.")
+                    $limitations.Add("results.xml entry $($entry.Number) ($(Format-ITFoundValue $entry.Type)) has an HRESULT '$(Format-ITFoundValue $entry.HResultText)' that is not a recognised number.")
                 }
             }
         }
-        catch { $limitations.Add("results.xml could not be read: $($_.Exception.GetBaseException().Message)") }
+        catch { $limitations.Add("results.xml could not be read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)") }
     }
     else { $limitations.Add('results.xml was not found, so items could not be identified.') }
 
@@ -117,7 +117,7 @@ function Get-ITPackageArtifact {
             $records.Add((& $newRecord $entry.Number $entry.Type $entry.Request $entry.HResult $found.Item $found.Absent))
         }
         else {
-            if ($found) { $limitations.Add("The item '$($found.Item.Name)' has type '$($found.Type)', but results.xml entry $($entry.Number) is '$($entry.Type)', so they were not paired.") }
+            if ($found) { $limitations.Add("The item '$(Format-ITFoundValue $found.Item.Name 300)' has type '$(Format-ITFoundValue $found.Type)', but results.xml entry $($entry.Number) is '$(Format-ITFoundValue $entry.Type)', so they were not paired.") }
             $records.Add((& $newRecord $entry.Number $entry.Type $entry.Request $entry.HResult $null $false))
         }
     }

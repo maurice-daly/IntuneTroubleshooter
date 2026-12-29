@@ -12,9 +12,13 @@ function Open-ITZipArchive {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
     try {
-        if ($archive.Entries.Count -gt $MaxEntries) { throw "'$Path' has $($archive.Entries.Count) entries, more than the limit of $MaxEntries." }
+        # Through the method behind the Entries property, as in Get-ITPackageListing: PowerShell gives nothing for a
+        # property that throws, so a damaged list of entries would not be reported as what it is.
+        try { $entries = $archive.get_Entries() }
+        catch { throw "'$Path' cannot be read as a ZIP file: $($_.Exception.GetBaseException().Message)" }
+        if ($entries.Count -gt $MaxEntries) { throw "'$Path' has $($entries.Count) entries, more than the limit of $MaxEntries." }
         $total = [long]0
-        foreach ($entry in $archive.Entries) { $total += $entry.Length }
+        foreach ($entry in $entries) { $total += $entry.Length }
         if ($total -gt $MaxBytes) { throw "'$Path' would expand to $total bytes, more than the limit of $MaxBytes." }
     }
     catch { $archive.Dispose(); throw }

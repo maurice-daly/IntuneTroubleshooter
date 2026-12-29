@@ -43,7 +43,8 @@ function Test-ITReportResult {
     }
     $schema = Get-ITPropertyValue $InputObject 'SchemaVersion'
     if ($null -eq $schema) { return (& $fail "$Source is not an IntuneTroubleshooter analysis result: it has no SchemaVersion." 'NotAnAnalysisResult' 'InvalidArgument') }
-    $match = [regex]::Match([string]$schema, '^(\d{1,6})\.(\d{1,6})\.(\d{1,6})$')
+    # [0-9], not \d: \d also matches the digits of other scripts, which [int] below refuses with an error.
+    $match = [regex]::Match([string]$schema, '^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})$')
     if (-not $match.Success) { return (& $fail "$Source has the SchemaVersion '$(Format-ITFoundValue $schema)', which is not recognised (expected major.minor.patch)." 'ResultSchemaNotRecognised' 'InvalidData') }
     $known = [regex]::Match((Get-ITResultSchemaVersion), '^(\d+)\.(\d+)\.(\d+)$')
     $found = [int[]]@([int]$match.Groups[1].Value, [int]$match.Groups[2].Value, [int]$match.Groups[3].Value)

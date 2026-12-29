@@ -30,8 +30,16 @@ function New-ITSession {
     if ($listing.SourceType -eq 'Zip' -and $listing.DeclaredBytes -gt $settings.MaxArchiveBytes) {
         throw "'$resolved' would expand to $($listing.DeclaredBytes) bytes, more than the limit of $($settings.MaxArchiveBytes)."
     }
+    # A package the macOS collector made says so in the record at its top (Get-ITMacCollection). It has no results.xml
+    # and none of the Windows items, so it gets a session of its own kind, with Platform 'macOS'.
+    $mac = Get-ITMacCollection -Listing $listing
+    if ($null -ne $mac) { return New-ITMacSession -Path $resolved -Listing $listing -Mac $mac -NoParallel:$NoParallel }
     $discovery = Get-ITPackageArtifact -Listing $listing
-    if ($discovery.Artifacts.Count -eq 0) { throw "'$resolved' does not look like an Intune diagnostic package." }
+    if ($discovery.Artifacts.Count -eq 0) {
+        # What could not be listed or read may be why nothing was recognised, so it is said with the refusal.
+        $unread = @($listing.Problems | Where-Object { $_ })
+        throw "'$resolved' does not look like an Intune diagnostic package.$(if ($unread.Count) { " Not all of it could be read: $(Format-ITFoundValue (@($unread | Select-Object -First 3) -join ' ') 600)" })"
+    }
 
     $limitations = New-Object 'System.Collections.Generic.List[string]'
     foreach ($text in $discovery.Limitations) { $limitations.Add($text) }

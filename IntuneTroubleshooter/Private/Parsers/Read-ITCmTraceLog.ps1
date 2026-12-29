@@ -54,7 +54,7 @@ function Read-ITCmTraceLog {
     $timeZone = $null
     if ($TimeZoneId) {
         try { $timeZone = [System.TimeZoneInfo]::FindSystemTimeZoneById($TimeZoneId) }
-        catch { $warnings.Add("The time zone '$TimeZoneId' is not known on this computer ($($_.Exception.GetBaseException().Message)), so device-local times are not converted to UTC.") }
+        catch { $warnings.Add("The time zone '$(Format-ITFoundValue $TimeZoneId)' is not known on this computer ($($_.Exception.GetBaseException().Message)), so device-local times are not converted to UTC.") }
     }
     # Values the format does not define are counted, never guessed: a time or date that is not one (the record's
     # TimeBasis is then Unknown) and a type other than 1, 2 or 3 (its Severity is then Unknown). Kept per file, reported
@@ -67,7 +67,9 @@ function Read-ITCmTraceLog {
     # either empty or holds something that is not white space (malformed). The look-behind keeps a long run of white
     # space from being scanned again from every position in it. Groups: 1 message, 2 time (3 hour, 4 minute, 5 second,
     # 6 fraction), 7 bias, 8 anything else in the time, 9 date, 10 component, 11 context, 12 type, 13 thread, 14 file.
-    $pattern = '(?<!\s)\s*<!\[LOG\[(.*?)\]LOG\]!><time="((\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?)?([+-]\d{1,4})?([^"\r\n]*)" date="([^"\r\n]*)" component="([^"\r\n]*)" context="([^"\r\n]*)" type="([^"\r\n]*)" thread="([^"\r\n]*)" file="([^"\r\n]*)">'
+    # The bias is [0-9], not \d: \d also matches the digits of other scripts, which [int] refuses. Such a bias is then
+    # "anything else in the time" (group 8), so the record is kept and its time is counted as not recognised.
+    $pattern = '(?<!\s)\s*<!\[LOG\[(.*?)\]LOG\]!><time="((\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?)?([+-][0-9]{1,4})?([^"\r\n]*)" date="([^"\r\n]*)" component="([^"\r\n]*)" context="([^"\r\n]*)" type="([^"\r\n]*)" thread="([^"\r\n]*)" file="([^"\r\n]*)">'
     $regex = New-Object System.Text.RegularExpressions.Regex($pattern, $options, [timespan]::FromSeconds(30))
     $formats = [string[]]@('M-d-yyyy H:mm:ss.FFFFFFF', 'M-d-yyyy H:mm:ss')
     $dayFormat = 'M-d-yyyy H:mm:ss'
@@ -76,6 +78,7 @@ function Read-ITCmTraceLog {
     $utcKind = [System.DateTimeKind]::Utc
     $zero = [datetime]::MinValue
     $utcZero = [datetime]::SpecifyKind($zero, $utcKind)
+    $maxTicks = [datetime]::MaxValue.Ticks
     $fractionScale = [long[]]@(0, 1000000, 100000, 10000, 1000, 100, 10, 1)
     # Date text to midnight ([datetime]), $false when the date is invalid, or 'Parse' when the text is unusual and each
     # record is parsed in full. Local hour (ticks) to the UTC offset in ticks, or 'PerRecord'.
@@ -187,9 +190,15 @@ function Read-ITCmTraceLog {
 
                                 if ($null -ne $localTime) {
                                     if ($biasText) {
-                                        if ($localTime.Year -gt 1 -and $localTime.Year -lt 9999) { $utc = $utcZero + [timespan]($localTime.Ticks + ([long][int]$biasText) * 600000000) }
-                                        else { $utc = [datetime]::SpecifyKind($localTime.AddMinutes([int]$biasText), $utcKind) }
-                                        $basis = 'Utc'
+                                        if ($localTime.Year -gt 1 -and $localTime.Year -lt 9999) { $utc = $utcZero + [timespan]($localTime.Ticks + ([long][int]$biasText) * 600000000); $basis = 'Utc' }
+                                        else {
+                                            # In year 1 or 9999 the bias can take the time out of the range of a date
+                                            # (which would end the reading of the file). Such a time is not one: the
+                                            # record is kept, and its time is counted as not recognised below.
+                                            $biased = $localTime.Ticks + ([long][int]$biasText) * 600000000
+                                            if ($biased -ge 0 -and $biased -le $maxTicks) { $utc = $utcZero + [timespan]$biased; $basis = 'Utc' }
+                                            else { $localTime = $null }
+                                        }
                                     }
                                     elseif ($null -ne $timeZone) {
                                         $hourStart = $localTime.Ticks - $localTime.Ticks % 36000000000
@@ -225,7 +234,7 @@ function Read-ITCmTraceLog {
                             }
                             if ($null -eq $localTime) {
                                 $unreadTimes++
-                                if ($null -eq $firstUnreadTime) { $firstUnreadTime = "record $record`: time=""$timeText$biasText$tail"" date=""$dateText""" }
+                                if ($null -eq $firstUnreadTime) { $firstUnreadTime = "record $record`: time=""$(Format-ITFoundValue "$timeText$biasText$tail")"" date=""$(Format-ITFoundValue $dateText)""" }
                             }
 
                             # Texts that repeat (message, component, context, type, thread, file) are kept once per file:
@@ -293,7 +302,7 @@ function Read-ITCmTraceLog {
     }
     if ($unreadTimes) { $warnings.Add("$unreadTimes record(s) have a time or date that is not recognised, so their time is unknown; the first: $firstUnreadTime.") }
     foreach ($type in @($unknownTypes.Keys | Sort-Object)) {
-        $warnings.Add("Unrecognised record type '$type' in $($unknownTypes[$type]) record(s), shown as Severity Unknown.")
+        $warnings.Add("Unrecognised record type '$(Format-ITFoundValue $type)' in $($unknownTypes[$type]) record(s), shown as Severity Unknown.")
     }
 
     [pscustomobject]@{

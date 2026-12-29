@@ -55,9 +55,8 @@ function Get-ITReportTimeZone {
         between two times, to the minute.
     .DESCRIPTION
         The page converts each UTC time to device time with the last entry of Offsets whose FromUtc is at or before it;
-        the first entry has FromUtc empty and holds the offset before the first change. The zone is found by its ID with
-        TimeZoneInfo.FindSystemTimeZoneById on this computer, as the analysis found it (Get-ITTimeZone), so the page
-        uses the same rules as the analysis did.
+        the first entry has FromUtc empty and holds the offset before the first change. The zone is found by its ID
+        on this computer as the analysis found it (Get-ITTimeZone), so the page uses the same rules as the analysis did.
 
         The changes are found from TimeZoneInfo.GetUtcOffset, the call the analysis converts with: the offset is read
         once a day through the period, and where two readings differ, the minute the new offset starts is found by
@@ -82,10 +81,10 @@ function Get-ITReportTimeZone {
         $zone.Reason = 'The analysis did not find the device''s time zone (see Limits), so times are shown in UTC only.'
         return $zone
     }
-    $info = $null
-    try { $info = [System.TimeZoneInfo]::FindSystemTimeZoneById($Id.Trim()) }
-    catch {
-        $zone.Reason = "The time zone '$(Format-ITFoundValue $Id)' is not known on this computer, so times are shown in UTC only: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)"
+    $why = $null
+    $info = Get-ITTimeZone -Id $Id -Reason ([ref] $why)
+    if ($null -eq $info) {
+        $zone.Reason = "The time zone '$(Format-ITFoundValue $Id)' is not known on this computer, so times are shown in UTC only: $why"
         return $zone
     }
     $zone.DisplayName = $info.DisplayName

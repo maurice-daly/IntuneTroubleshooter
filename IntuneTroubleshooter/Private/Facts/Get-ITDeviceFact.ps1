@@ -303,7 +303,7 @@ function Get-ITEnrolledFact {
     $sourceName = Find-ITFactSourceName -Session $Session -Pattern $settings.source
     if ($sourceName) { $candidates += $sourceName }
     $candidates += 'Registry:MdmDump'
-    $latest = $(if ($null -ne $Session.CollectedAtUtc) { $Session.CollectedAtUtc } else { [datetime]::UtcNow }).AddDays([double]$Catalog.plausibleYears.afterCollectionDays)
+    $latest = Add-ITTimeSpan -Time $(if ($null -ne $Session.CollectedAtUtc) { $Session.CollectedAtUtc } else { [datetime]::UtcNow }) -Minutes (1440 * [double]$Catalog.plausibleYears.afterCollectionDays)
     $earliest = [datetime]::new([int]$Catalog.plausibleYears.first, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
     foreach ($name in $candidates) {
         try {
@@ -332,7 +332,8 @@ function Get-ITEnrolledFact {
                 }
                 $ticks = [BitConverter]::ToInt64($entry.Stamp, 0)
                 $time = $null
-                if ($ticks -gt 0) { try { $time = [datetime]::FromFileTimeUtc($ticks) } catch { $time = $null } }
+                # A number past the last FILETIME a DateTime holds is not converted: it is no time, and is quoted below.
+                if ($ticks -gt 0 -and $ticks -le [datetime]::MaxValue.ToFileTimeUtc()) { $time = [datetime]::FromFileTimeUtc($ticks) }
                 if ($null -eq $time -or $time -lt $earliest -or $time -gt $latest) {
                     return New-ITFact -Name 'Enrolled' -Status Unrecognised -Source "$name ($($entry.Path)\$($settings.firstSyncValue))" -Detail "Timestamp $((($entry.Stamp | ForEach-Object { '{0:x2}' -f $_ }) -join ',')) is not a time between $($earliest.Year) and the collection."
                 }

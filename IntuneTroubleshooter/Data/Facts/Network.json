@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.12.20",
+  "version": "2026.12.27",
   "description": "How endpoint test results are summarised per service for the Network reachability section (docs/REPORT-SPEC.md). Service names are those of the endpoint list the collector and local collection use (Collector/Invoke-DeviceTest.ps1, list dated 2026-12-18); service is open text, so a name not here is shown as 'Unrecognised service: <name>', never mapped to a known one.",
   "services": [
     {"name": "Entra", "zone": "Microsoft Entra ID"},
@@ -47,5 +47,29 @@
        "names": ["Microsoft Update Secure Server CA 2.1", "Microsoft ECC Content Distribution Secure Server CA 2.1", "GeoTrust TLS RSA CA G1"]}
     ],
     "notChecked": ["(?i)(^|\\.)intel\\.com$", "(?i)(^|\\.)amd\\.com$"]
+  },
+  "findings": {
+    "note": "A finding from the latest endpoint test in the package only (27 December 2026): a service of 'services' of which the test reached no endpoint at all, or no endpoint of any service. A service that was partly reached is shown on the Network page and is not a finding: one blocked address of many does not say that the service cannot be used. 'severity' is by service name, with 'default' for the others. The texts take {zone}, {failed}, {steps} and {when}.",
+    "services": ["Entra", "Intune", "Autopilot", "WindowsUpdate", "DeliveryOptimization"],
+    "severity": {"Entra": "High", "Intune": "High", "default": "Medium"},
+    "confidence": "Confirmed",
+    "notReached": {
+      "title": "The endpoint test could not reach {zone}",
+      "summary": "The endpoint test{when} reached none of the {failed} addresses of {zone} it tried ({steps}). The test tries each address once, from the account it ran as.",
+      "problem": "could not be reached by the endpoint test",
+      "problems": "could not be reached by the endpoint test"
+    },
+    "noneReached": {
+      "title": "The endpoint test reached no Microsoft address at all",
+      "summary": "The endpoint test{when} reached none of the {failed} addresses it tried ({steps}). The test tries each address once, from the account it ran as.",
+      "problem": "No Microsoft address could be reached by the endpoint test",
+      "problems": "No Microsoft address could be reached by the endpoint test"
+    },
+    "recommendation": "Check that the network, the proxy and the firewall of this device let it reach the addresses Microsoft lists for Intune, for the account the test ran as, then run the test again.",
+    "staleHours": 24,
+    "references": ["endpoints"]
+  },
+  "references": {
+    "endpoints": {"title": "Network endpoints for Microsoft Intune", "url": "https://learn.microsoft.com/intune/fundamentals/endpoints", "checked": "2026-12-27"}
   }
 }

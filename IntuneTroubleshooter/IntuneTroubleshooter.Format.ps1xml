@@ -13,7 +13,7 @@
         <ListItem><PropertyName>SourceType</PropertyName></ListItem>
         <ListItem>
           <Label>CollectedBy</Label>
-          <ScriptBlock>if ($_.LocalCollection) { "Locally as $($_.LocalCollection.CollectedBy); $($_.LocalCollection.Collected) collected, $($_.LocalCollection.NotFound) not found, $($_.LocalCollection.Failed) failed, $($_.LocalCollection.Skipped) skipped, $($_.LocalCollection.TimedOut) timed out$(if ($_.LocalCollection.Error) { '; ' + $_.LocalCollection.Error })" } else { 'Intune (Collect diagnostics, as SYSTEM)' }</ScriptBlock>
+          <ScriptBlock>if ($_.LocalCollection -and $_.PSObject.Properties['Platform'] -and $_.Platform -ceq 'macOS') { "$($_.LocalCollection.CollectedBy); $($_.LocalCollection.Collected) collected, $($_.LocalCollection.NotFound) not found, $($_.LocalCollection.Failed) failed, $($_.LocalCollection.Skipped) skipped, $($_.LocalCollection.TimedOut) timed out$(if ($_.LocalCollection.Error) { '; ' + $_.LocalCollection.Error })" } elseif ($_.LocalCollection) { "Locally as $($_.LocalCollection.CollectedBy); $($_.LocalCollection.Collected) collected, $($_.LocalCollection.NotFound) not found, $($_.LocalCollection.Failed) failed, $($_.LocalCollection.Skipped) skipped, $($_.LocalCollection.TimedOut) timed out$(if ($_.LocalCollection.Error) { '; ' + $_.LocalCollection.Error })" } else { 'Intune (Collect diagnostics, as SYSTEM)' }</ScriptBlock>
         </ListItem>
         <ListItem><PropertyName>CollectedAtUtc</PropertyName></ListItem>
         <ListItem><PropertyName>ManifestFound</PropertyName></ListItem>

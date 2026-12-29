@@ -237,7 +237,10 @@ function Get-ITWin32Instance {
     $window = $Context.Coverage['IME:IntuneManagementExtension']
     $windowFirst = $null
     $windowEnd = $null
-    if ($null -ne $window -and $null -ne $window.FirstUtc -and $null -ne $window.LastUtc) { $windowFirst = $window.FirstUtc; $windowEnd = $window.LastUtc.AddMinutes(30) }
+    # The window ends 30 minutes after the log's last record. The 30 minutes are added where the time is compared, by
+    # subtraction: AddMinutes throws for a last record dated at the edge of what a date can hold (12-31-9999 in a log
+    # line), and the whole flow was then not followed.
+    if ($null -ne $window -and $null -ne $window.FirstUtc -and $null -ne $window.LastUtc) { $windowFirst = $window.FirstUtc; $windowEnd = $window.LastUtc }
     $appKeys = [string[]]@($registry.Keys)
     [Array]::Sort($appKeys, [System.StringComparer]::Ordinal)
     foreach ($appKey in $appKeys) {
@@ -250,7 +253,7 @@ function Get-ITWin32Instance {
             $written = $null
             if ($null -ne $updated) { $written = ConvertFrom-ITWin32WrittenTime -Match $updated -Window $window -Context $Context }
             $records.Add([pscustomobject]@{ Enforcement = $enforcement; Status = $entry['reg.w32.status']; WrittenUtc = $written })
-            if ($null -ne $enforcement -and $null -ne $written -and $null -ne $windowFirst -and $written -ge $windowFirst -and $written -le $windowEnd) { $recent = $true }
+            if ($null -ne $enforcement -and $null -ne $written -and $null -ne $windowFirst -and $written -ge $windowFirst -and ($written - $windowEnd).TotalMinutes -le 30) { $recent = $true }
         }
         if ($null -eq $instance) {
             if (-not $recent) { continue }
@@ -689,7 +692,7 @@ function Get-ITEnrollmentInstance {
     <#
     .SYNOPSIS
         Enrollment: one instance; an attempt opens at a certificate policy or enrollment request (4 or 8) after a
-        completed set, and ends at 72. A set without 72 is a certificate renewal (Extra.Renewal).
+        completed set, and ends at 72. Each attempt gets Kind, Basis and Renewal (Get-ITEnrollmentKind).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Context)
@@ -707,8 +710,62 @@ function Get-ITEnrollmentInstance {
         $attempt.Items.Add([pscustomobject]@{ M = $match; Link = 'eventSequence' })
         if ($id -eq 'enr.ok') { $attempt.Closed = $true }
     }
-    foreach ($attempt in $instance.Attempts) { $attempt | Add-Member -NotePropertyName Renewal -NotePropertyValue (-not (Get-ITAttemptPatternSet -Attempt $attempt).Contains('enr.ok')) }
+    $enrolled = [bool[]]@(foreach ($attempt in $instance.Attempts) { (Get-ITAttemptPatternSet -Attempt $attempt).Contains('enr.ok') })
+    $kinds = @(Get-ITEnrollmentKind -Enrolled $enrolled -DeviceState ([string](Get-ITPropertyValue (Get-ITPropertyValue $Context 'DeviceEnrollment') 'State')))
+    for ($i = 0; $i -lt $instance.Attempts.Count; $i++) {
+        $attempt = $instance.Attempts[$i]
+        $attempt | Add-Member -NotePropertyName Kind -NotePropertyValue $kinds[$i].Kind
+        $attempt | Add-Member -NotePropertyName Basis -NotePropertyValue $kinds[$i].Basis
+        # Only an attempt known to be an enrollment decides the outcome of the flow (Get-ITDecidingAttempt).
+        $attempt | Add-Member -NotePropertyName Renewal -NotePropertyValue ($kinds[$i].Kind -ne 'Enrollment')
+    }
     $instance
+}
+
+function Get-ITEnrollmentKind {
+    <#
+    .SYNOPSIS
+        What each set of enrollment events is: Enrollment, Renewal (of the device certificate) or Unknown, with the basis.
+    .DESCRIPTION
+        The same events (certificate policy, request, response) are written for an enrollment and for a renewal of the
+        device certificate. Only an enrollment ends with 'enrolled' (72). A set without it is a renewal only when the
+        device was enrolled (owner decision of 25 December 2026): before, every such set was called a renewal, so a
+        device that never enrolled showed 'Certificate renewal request failed', Low, for a refused enrollment.
+
+        Kind and Basis of a set, the sets in the order they happened:
+        - Enrollment, Enrolled: the set ends with 'enrolled'.
+        - Renewal, EarlierEnrollment: an earlier set in the log enrolled the device.
+        - Unknown, RemovedSince: as above, but no later set enrolled the device and it is not enrolled at collection
+          (-DeviceState None). The enrollment was removed at a time the package does not give, so the set can be a renewal
+          from before that or a failed attempt to enroll again.
+        - Enrollment, BeforeEnrollment: no earlier set enrolled the device and a later one did: an attempt before the one
+          that worked.
+        - No set in the log enrolled the device, so the device's state at collection decides (-DeviceState, from the
+          Enrollments registry key, Get-ITIdentityEnrollment):
+          - None: Enrollment, NotEnrolled.
+          - Intune: Renewal, EnrolledNow. The set that enrolled the device is no longer in the log.
+          - OtherProvider: Unknown, OtherProduct. The set can be that product's renewal or a failed enrollment in Intune.
+          - anything else: Unknown, NotKnown.
+    .PARAMETER Enrolled
+        For each set, whether it ends with 'enrolled'.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][bool[]] $Enrolled = @(), [AllowNull()][AllowEmptyString()][string] $DeviceState)
+    $any = $Enrolled -contains $true
+    $latest = [Array]::LastIndexOf($Enrolled, $true)
+    $before = $false
+    for ($i = 0; $i -lt $Enrolled.Count; $i++) {
+        if ($Enrolled[$i]) { $before = $true; [pscustomobject]@{ Kind = 'Enrollment'; Basis = 'Enrolled' }; continue }
+        if ($before -and $i -gt $latest -and $DeviceState -eq 'None') { [pscustomobject]@{ Kind = 'Unknown'; Basis = 'RemovedSince' }; continue }
+        if ($before) { [pscustomobject]@{ Kind = 'Renewal'; Basis = 'EarlierEnrollment' }; continue }
+        if ($any) { [pscustomobject]@{ Kind = 'Enrollment'; Basis = 'BeforeEnrollment' }; continue }
+        switch ($DeviceState) {
+            'None' { [pscustomobject]@{ Kind = 'Enrollment'; Basis = 'NotEnrolled' } }
+            'Intune' { [pscustomobject]@{ Kind = 'Renewal'; Basis = 'EnrolledNow' } }
+            'OtherProvider' { [pscustomobject]@{ Kind = 'Unknown'; Basis = 'OtherProduct' } }
+            default { [pscustomobject]@{ Kind = 'Unknown'; Basis = 'NotKnown' } }
+        }
+    }
 }
 
 function Get-ITUpdateInstance {

@@ -24,12 +24,12 @@ function Invoke-IntuneTroubleshooter {
 
         The analysis is offline and rule-based: the rules are data in the module (Data/IssueFlows.json and
         Data/AnalysisRules.json, versions in DataVersions). Nothing is sent anywhere, and nothing in the package is run.
-        Nothing is redacted: the result holds the package's own names, IDs and log lines, so handle it as you would
-        the package.
+        The result holds the package's own names, IDs and log lines, so handle it as you would the package. With -Redact
+        the files it writes hold tokens in place of what names a person, a device or your organisation.
 
         It starts with an introduction: what it is about to do, the files it writes, which PowerShell does the work, and
-        the estimated time in Windows PowerShell 5.1 and PowerShell 7 for each mode. The introduction and the status lines
-        after it are not output; 6>$null hides them.
+        the estimated time for the chosen mode. The introduction and the status lines after it are not output; 6>$null hides
+        them.
 
         With -ReportPath it also writes the HTML report, one self-contained page that loads nothing, opens it when it is
         finished (-NoOpen leaves it closed), and with -PdfPath writes
@@ -46,10 +46,19 @@ function Invoke-IntuneTroubleshooter {
         Accepts the output of New-IntuneDiagnosticPackage and Get-IntuneDiagnosticSummary, and files from Get-ChildItem,
         from the pipeline.
     .PARAMETER Mode
-        Which flows to follow, one mode or several: All (the default), Applications, Scripts, Policies, Updates, IME,
-        Enrollment or Autopilot. Anything but All also limits the report: the pages the chosen modes do not need are left
+        Which flows to follow, one mode or several: All (the default), Applications, Scripts, Policies, Updates, Agent,
+        Enrollment or Setup, for a package from Windows and from a Mac. IME and Autopilot are the Windows names of Agent and
+        Setup and work for both; the report of a Mac then says Agent and Setup. Anything but All also limits the report: the pages the chosen modes do not need are left
         out, as are the facts and findings behind them, and the report says so.
-        Autopilot also makes the Autopilot flows candidates for the main issue whatever their age.
+        On Windows, Setup (or Autopilot) also makes the Autopilot flows candidates for the main issue whatever their age.
+    .PARAMETER MacLapsAccount
+        The name of the local administrator account Intune creates on a Mac during Automated Device Enrollment (macOS
+        LAPS), as it is in the enrollment profile, for example 'Admin' or '{{serialNumber}}-admin'. A package never holds
+        that name, so without it the report cannot say whether an administrator made during Setup Assistant is that
+        account. With it, the account is shown as expected when it was also made at that moment, on a Mac enrolled that way;
+        an account with the same name that was made later is still a finding. {{serialNumber}} is filled in from the package;
+        for the other variables of Intune, give the name as it is on the Mac. It changes nothing in a package from
+        Windows, and a warning says so.
     .PARAMETER JsonPath
         Also writes the result as JSON (UTF-8) to this file. The JSON is the same, byte for byte, in Windows PowerShell 5.1
         and PowerShell 7, apart from Run (the timings of the run). An existing file is not replaced unless -Force is given.
@@ -71,6 +80,23 @@ function Invoke-IntuneTroubleshooter {
     .PARAMETER NoVersionCheck
         Does not ask the PowerShell Gallery for a newer version when writing a report; the report says the check was
         turned off.
+    .PARAMETER Redact
+        Writes the files at -ReportPath, -PdfPath and -JsonPath from a redacted copy, to share with somebody outside
+        your organisation. The result this command returns is not redacted, and neither is the package. In the files,
+        user names, display names, mail addresses, device names, serial numbers, SIDs, the IDs of the tenant, the device
+        and accounts, IP and MAC addresses, Wi-Fi names, the name of the organisation in the fields and settings that
+        hold it, its own domains and servers, its support contacts and sign-in messages, user names in paths, the names
+        of files that a policy or the antivirus blocked, and passwords, keys and tokens are replaced by tokens such as
+        DEVICE-0001 and user0001: one value has the same token in all of the files. The Autopilot hardware hash and the
+        Windows product ID are taken out.
+
+        The names and Intune IDs of apps, scripts, policies and profiles stay, because without them nobody can say what
+        failed. Such a name can hold the name of your organisation or of a person. So can the value of a setting: only
+        settings that are known to hold such a name have their value replaced.
+
+        Values are found by where they stand and by their form, so something in free text can be missed: read the file
+        before you share it. When a value that should be gone is still found, or the redaction fails, none of these
+        files is written, and the error names the kind of value and the place, never the value.
     .PARAMETER Force
         Replaces the files at -JsonPath, -ReportPath and -PdfPath if they exist.
     .PARAMETER NoRelaunch
@@ -94,6 +120,10 @@ function Invoke-IntuneTroubleshooter {
 
         Writes a report on apps and updates only, and opens it.
     .EXAMPLE
+        Invoke-IntuneTroubleshooter -Path ./MacDiagnostics.zip -MacLapsAccount '{{serialNumber}}-admin' -ReportPath ./report.html
+
+        Reports on a package from a Mac, and says which administrator is the account Intune created.
+    .EXAMPLE
         New-IntuneDiagnosticPackage -Zip -OutputPath C:\Diagnostics | Invoke-IntuneTroubleshooter
 
         Collects a package on this device, keeps it as a ZIP (without -Zip or -KeepFolder nothing is kept to analyse),
@@ -107,6 +137,10 @@ function Invoke-IntuneTroubleshooter {
         Invoke-IntuneTroubleshooter -Path C:\Diagnostics\DeviceLogs.zip -ReportPath C:\Diagnostics\report.html -PdfPath C:\Diagnostics\report.pdf -NoVersionCheck
 
         Writes the HTML report and the PDF, without asking the PowerShell Gallery for a newer version.
+    .EXAMPLE
+        $result = Invoke-IntuneTroubleshooter -Path C:\Diagnostics\DeviceLogs.zip -ReportPath C:\Diagnostics\report.html -Redact
+
+        Writes a report to share: names of people, devices and the organisation are tokens in it. $result still holds them.
     .OUTPUTS
         IntuneTroubleshooter.AnalysisResult
     .LINK
@@ -127,6 +161,8 @@ function Invoke-IntuneTroubleshooter {
                 param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
                 $names = [string[]]@()
                 # A completer's script block does not run in the module, so the private reader is called through it.
+                # Expected, not a failure to report: completion at the prompt must never show an error, so it then offers
+                # no names. The command itself reads the modes again when it runs, and reports what it cannot read.
                 try { $names = [string[]]@(& (Get-Module -Name IntuneTroubleshooter | Select-Object -First 1) { Get-ITAnalysisModeName }) } catch { $names = [string[]]@() }
                 $typed = ([string]$wordToComplete).Trim("'", '"')
                 foreach ($name in $names) {
@@ -135,6 +171,9 @@ function Invoke-IntuneTroubleshooter {
             })]
         [ValidateNotNullOrEmpty()]
         [string[]] $Mode = 'All',
+
+        [ValidateNotNullOrEmpty()]
+        [string] $MacLapsAccount,
 
         [ValidateNotNullOrEmpty()]
         [string] $JsonPath,
@@ -148,6 +187,8 @@ function Invoke-IntuneTroubleshooter {
         [switch] $NoOpen,
 
         [switch] $NoVersionCheck,
+
+        [switch] $Redact,
 
         [switch] $Force,
 
@@ -183,6 +224,7 @@ function Invoke-IntuneTroubleshooter {
             if ($null -ne $chosenMode -and $null -ne $chosenMode.Unknown) {
                 $known = [string[]]@($modeNames)
                 [Array]::Sort($known, [System.StringComparer]::Ordinal)
+                $known = [string[]]@(@($known | Where-Object { $_ -ceq 'All' }) + @($known | Where-Object { $_ -cne 'All' }))
                 $exception = New-Object System.ArgumentException("The mode '$($chosenMode.Unknown)' is not known. Modes: $($known -join ', ').")
                 $early = New-Object System.Management.Automation.ErrorRecord($exception, 'UnknownMode', 'InvalidArgument', $chosenMode.Unknown)
             }
@@ -201,6 +243,8 @@ function Invoke-IntuneTroubleshooter {
             $PSCmdlet.WriteError($early)
         }
         $fromPipeline = [bool]$PSCmdlet.MyInvocation.ExpectingInput
+        $writesFile = [bool]($earlyPaths['JsonPath'] -or $earlyPaths['ReportPath'] -or $earlyPaths['PdfPath'])
+        if ($ready -and $Redact -and -not $writesFile) { Write-Warning '-Redact changes nothing here: it is for the files of -ReportPath, -PdfPath and -JsonPath, and none was given. The result this command returns is not redacted.' }
         # A New-IntuneDiagnosticPackage in front of this command reads this when it starts, and leaves the report to it.
         $script:ITPipelineAnalysis = $(if ($ready -and $fromPipeline) { [pscustomobject]@{ Position = $MyInvocation.PipelinePosition; Length = $MyInvocation.PipelineLength; HistoryId = $MyInvocation.HistoryId; ScriptName = $MyInvocation.ScriptName } })
         # The introduction, before anything runs: with a collection in front, before the collection.
@@ -221,6 +265,7 @@ function Invoke-IntuneTroubleshooter {
             else { $rows['Report'] = 'None. Add -ReportPath <file.html> to write one.' }
             if ($earlyPaths['PdfPath']) { $rows['PDF'] = $earlyPaths['PdfPath'] }
             if ($earlyPaths['JsonPath']) { $rows['JSON'] = $earlyPaths['JsonPath'] }
+            if ($Redact -and $writesFile) { $rows['Redacted'] = 'The files: names, addresses and IDs become tokens. Names of apps, scripts and policies stay. The result on the screen is not redacted.' }
             if ($earlyPaths['ReportPath'] -or $earlyPaths['PdfPath']) { $rows['Online'] = $(if ($NoVersionCheck) { 'Nothing (-NoVersionCheck).' } else { 'Asks the PowerShell Gallery for a newer module version (-NoVersionCheck turns it off).' }) }
             Write-ITIntroduction -What 'Reads an Intune diagnostic package and reports what went wrong on the device, where, and how sure that is.', 'Nothing in the package is run or changed, and nothing from it leaves this computer.' -Row $rows -Mode $(if ($null -ne $chosenMode) { $chosenMode.Names } else { $Mode }) -PerPackage:$fromPipeline -Pdf:([bool]$earlyPaths['PdfPath']) -NoRelaunch:$NoRelaunch -ZipBytes $zipBytes
         }
@@ -268,6 +313,7 @@ function Invoke-IntuneTroubleshooter {
         if ($null -ne $chosenMode.Unknown) {
             $known = [string[]]@($knowledge.Modes.Keys)
             [Array]::Sort($known, [System.StringComparer]::Ordinal)
+            $known = [string[]]@(@($known | Where-Object { $_ -ceq 'All' }) + @($known | Where-Object { $_ -cne 'All' }))
             $exception = New-Object System.ArgumentException("The mode '$($chosenMode.Unknown)' is not known. Modes: $($known -join ', ').")
             $PSCmdlet.WriteError((New-Object System.Management.Automation.ErrorRecord($exception, 'UnknownMode', 'InvalidArgument', $chosenMode.Unknown)))
             return
@@ -299,7 +345,10 @@ function Invoke-IntuneTroubleshooter {
                 return
             }
             $result = $null
-            try { $result = Invoke-ITAnalysis -Session $session -Mode $chosenMode.Names -Knowledge $knowledge }
+            # A package from a Mac has its own analysis (Invoke-ITMacAnalysis); the result has the same shape.
+            $fromMac = Test-ITMacSession -Session $session
+            if ($MacLapsAccount -and -not $fromMac) { Write-Warning "-MacLapsAccount is not used for '$resolved': the package is not from a Mac." }
+            try { $result = $(if ($fromMac) { Invoke-ITMacAnalysis -Session $session -Mode $chosenMode.Names -Knowledge $knowledge -LapsAccount $MacLapsAccount } else { Invoke-ITAnalysis -Session $session -Mode $chosenMode.Names -Knowledge $knowledge }) }
             catch {
                 $exception = New-Object System.InvalidOperationException("The analysis of '$resolved' failed: $($_.Exception.GetBaseException().Message)", $_.Exception)
                 $PSCmdlet.WriteError((New-Object System.Management.Automation.ErrorRecord($exception, 'AnalysisFailed', 'NotSpecified', $Path)))
@@ -309,10 +358,28 @@ function Invoke-IntuneTroubleshooter {
             # PowerShell 7 relaunch and Export-Clixml without turning them into empty objects ({} in JSON).
             try { Clear-ITAutomationNull -InputObject $result }
             catch { Write-Warning "Some empty values in the result could not be set to null, so they may be saved as {} by Export-Clixml or after the PowerShell 7 relaunch: $($_.Exception.Message)" }
-            if ($JsonPath) {
+            # One redacted copy for all files, so a value has the same token in each. Without it nothing is written.
+            $redaction = $null
+            $redactionError = $null
+            if ($Redact -and ($JsonPath -or $ReportPath -or $PdfPath)) {
+                Write-ITStatus 'Redacting a copy of the result for the files.' -Kind Phase
+                $redactedJson = $null
+                try {
+                    $redaction = Protect-ITAnalysisResult -InputObject $result
+                    if ($JsonPath) {
+                        $redactedJson = ConvertTo-ITAnalysisJson -InputObject $redaction.Result
+                        Assert-ITRedacted -Map $redaction.Map -Json $redactedJson
+                    }
+                }
+                catch {
+                    $redactionError = New-Object System.Management.Automation.ErrorRecord($_.Exception, 'RedactionFailed', 'SecurityError', $Path)
+                    Write-ITStatus 'No file was written: the redaction did not succeed (see the error).' -Kind Failure
+                }
+            }
+            if ($JsonPath -and $null -eq $redactionError) {
                 Write-ITStatus "Writing the result as JSON to '$jsonFull'."
                 try {
-                    $json = ConvertTo-ITAnalysisJson -InputObject $result
+                    $json = $(if ($null -ne $redaction) { $redactedJson } else { ConvertTo-ITAnalysisJson -InputObject $result })
                     $fileMode = $(if ($Force) { [System.IO.FileMode]::Create } else { [System.IO.FileMode]::CreateNew })
                     $stream = New-Object System.IO.FileStream($jsonFull, $fileMode, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
                     try {
@@ -328,8 +395,9 @@ function Invoke-IntuneTroubleshooter {
             }
             $result
             # After the result, so a report that cannot be written never loses it.
-            if ($ReportPath -or $PdfPath) {
-                $outcome = Export-ITReportFile -Result $result -HtmlPath $ReportPath -PdfPath $PdfPath -Force:$Force -NoVersionCheck:$NoVersionCheck
+            if ($null -ne $redactionError) { $PSCmdlet.WriteError($redactionError) }
+            elseif ($ReportPath -or $PdfPath) {
+                $outcome = Export-ITReportFile -Result $result -HtmlPath $ReportPath -PdfPath $PdfPath -Force:$Force -NoVersionCheck:$NoVersionCheck -Redact:$Redact -Redaction $redaction
                 # The end block opens it, once, also when several packages were read.
                 if ($ReportPath -and (Get-ITFileStamp -Path $ReportPath) -ne $reportBefore) { $reportToOpen = $ReportPath }
                 foreach ($record in $outcome.Errors) { $PSCmdlet.WriteError($record) }

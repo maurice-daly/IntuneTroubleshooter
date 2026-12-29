@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "Who is in the group admin of a Mac, and which members the package explains. Read by Get-ITMacAdministratorFact. What Intune does with a local administrator account on a Mac is Microsoft's (references.lapsPolicy, read on 28 December 2026): an enrollment profile for automated device enrollment can create one during Setup Assistant, under a name the admin chooses, and that account gets no secure token. The package does not hold the enrollment profile, so the module says that an account is that one only when the person who runs it gives the name (-MacLapsAccount) and the account was made in Setup Assistant on such a Mac.",
+  "group": "admin",
+  "request": "Members of the group admin",
+  "file": "commands/administrators.txt",
+  "setupFile": "commands/setup.txt",
+  "setupRequest": "What Setup Assistant left behind",
+  "setupMarginSeconds": 60,
+  "firstUserId": 500,
+  "systemAccounts": {
+    "root": "The root account of macOS. It is always a member of this group.",
+    "_mbsetupuser": "The account Setup Assistant itself runs as. macOS makes it, and it stays in this group after setup."
+  },
+  "types": {
+    "system": "macOS system account",
+    "local": "Local account",
+    "group": "Group"
+  },
+  "why": {
+    "user": "The account of the user who was signed in when this was collected. Whether that user is an administrator or a standard user is set at enrollment (in Intune: Account type in the enrollment profile), which this package does not hold.",
+    "setupAde": "Created during Setup Assistant ({created} UTC; setup finished {setup} UTC), on a Mac enrolled through Automated Device Enrollment. An enrollment profile can create a local administrator account at that moment (in Intune: macOS LAPS), under a name the admin chooses. The package does not hold the enrollment profile, so the module cannot confirm that this is that account.",
+    "laps": "It has the name given for the local administrator account Intune creates (macOS LAPS), and it was created during Setup Assistant ({created} UTC; setup finished {setup} UTC) on a Mac enrolled through Automated Device Enrollment, which is when Intune creates that account. The name was given by whoever made this report: the package does not hold the enrollment profile, so it cannot confirm it.",
+    "lapsHint": " If you know the name, give it with -MacLapsAccount.",
+    "lapsToken": " It has a secure token. Microsoft says the account gets none when Intune creates it, so something gave it one later, for example the bootstrap token when it signed in.",
+    "lapsLater": " It has the name given for the account Intune creates (macOS LAPS), but Intune creates that account only during Setup Assistant, so this one was made in another way.",
+    "lapsNotAde": " It has the name given for the account Intune creates (macOS LAPS), but Intune creates that account only on a Mac that enrolls through Automated Device Enrollment, and the package does not show that this one did.",
+    "lapsUnknown": " It has the name given for the account Intune creates (macOS LAPS). Whether it was created during Setup Assistant, as that account is, cannot be told.",
+    "setup": "Created when the Mac was first set up ({created} UTC; setup finished {setup} UTC), so it is one of the first accounts of this Mac and was not added later. Who made it is not in the package.",
+    "noToken": " It has no secure token, which is what Microsoft says of the account Intune creates.",
+    "unknownSystem": "An account with a user ID below {first}, which macOS keeps for its own accounts. This module does not know it, so it is not judged.",
+    "noCreated": "When this account was created could not be read ({value}), so the module cannot tell whether it comes from the setup of the Mac or was added later.",
+    "noSetup": "When Setup Assistant finished is not in the package ({value}), so the module cannot tell whether this account comes from the setup of the Mac or was added later.",
+    "later": "Created at {created} UTC, after Setup Assistant finished ({setup} UTC). It is not a macOS system account and not the user who was signed in, and nothing in this package says what made it.",
+    "nested": "A group inside the group admin: its members are administrators too. The collector does not list them, so this is not judged."
+  },
+  "aboutRuns": "The records of the agent's log that belong to an install or a script that was executing (Get-ITActiveRun), and the words for them. The download, the detection and the report are not in it: they make no account. A pre-install or post-install script, a script that runs once and a script that runs as the user have no known records yet.",
+  "runs": {
+    "macApp": { "records": ["mapp.pkg.start", "mapp.dmg.start", "mapp.pkg.ok", "mapp.installed", "mapp.install.fail"] },
+    "macScript": { "records": ["mscr.run", "mscr.retry", "mscr.result"] }
+  },
+  "runKinds": {
+    "macApp": "Mac app",
+    "macScript": "shell script"
+  },
+  "running": {
+    "none": "In the agent's log, no app was installing and no shell script was running at that time.",
+    "before": "The agent's log in this package starts at {first} UTC, after that, so what Intune was running then is not known.",
+    "after": "The agent's log in this package ends at {last} UTC, before that, so what Intune was running then is not known.",
+    "clock": "What Intune was running then is not known: this package does not show whether the agent's log is in local time or UTC, so its times cannot be compared with that one.",
+    "notRead": "What Intune was running then is not known: this report did not follow the apps and shell scripts, or the agent's log could not be read."
+  },
+  "laps": "Intune can create a local administrator account on a Mac during Automated Device Enrollment and change its password by itself (macOS LAPS). Its name is chosen in the enrollment profile, which this package does not hold, so the module cannot say which account that is, or whether there is one. If you know the name, give it with -MacLapsAccount.",
+  "lapsNamed": {
+    "matched": "{name} is taken as the local administrator account Intune creates and whose password it changes (macOS LAPS): it has the name given for this report, and it was made during Setup Assistant. Whether Intune holds its password shows only in the Intune admin center, under Passwords and keys of the device.",
+    "other": "An administrator has the name given for the local administrator account Intune creates (macOS LAPS), {name}, but nothing else shows that it is that account: the reason is beside it.",
+    "absent": "No administrator of this Mac has the name given for the local administrator account Intune creates (macOS LAPS), {name}. The name may be another one in the enrollment profile this Mac used, or the account was not created, was removed, or is no longer an administrator.",
+    "variable": "The name given for the account Intune creates (macOS LAPS), {name}, holds a variable that this package cannot fill in: {variables}. Only {{serialNumber}} can be, when the package holds the serial number. Give the name as it is on this Mac."
+  },
+  "finding": {
+    "id": "LocalAdministrators.Unexpected",
+    "title": "Unexpected local administrator",
+    "many": "unexpected local administrators",
+    "enabledSeverity": "High",
+    "disabledSeverity": "Low",
+    "confidence": "High confidence",
+    "causeConfidence": "Possible",
+    "summary": "The local account {name} is an administrator on this Mac, and nothing in this package explains why: it is not a macOS system account, it is not the user who was signed in, and it was created at {created} UTC, after Setup Assistant finished ({setup} UTC), so the enrollment did not create it. {state}{hidden}{laps}",
+    "hidden": " It is hidden from the sign-in window and from Users & Groups.",
+    "recommendations": [
+      "Ask whether someone in your team expects this account. A script, an app's installer or a person with administrator rights can make one.",
+      "If nobody expects it, remove it from the group admin or delete it, and find what made it: otherwise it can come back on this Mac and on others.",
+      "If it is meant for support, let Intune create and manage that account instead: the enrollment profile for Automated Device Enrollment can create a local administrator account whose password is different on every Mac and changes by itself. That works only for a Mac that enrolls after the profile is changed."
+    ],
+    "references": ["lapsPolicy"]
+  },
+  "references": {
+    "lapsPolicy": {
+      "title": "Configure macOS local account configuration with LAPS in Intune",
+      "url": "https://learn.microsoft.com/intune/device-security/laps/setup-macos#local-administrator-account",
+      "checked": "2026-12-28"
+    }
+  }
+}

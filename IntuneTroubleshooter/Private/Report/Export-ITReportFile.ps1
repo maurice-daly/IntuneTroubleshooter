@@ -5,12 +5,18 @@ function Export-ITReportFile {
         and Export-IntuneTroubleshooterReport.
     .DESCRIPTION
         1. Asks the PowerShell Gallery for the newest version (Get-ITVersionCheck), unless -NoVersionCheck.
-        2. Puts the envelope together (New-ITReportEnvelope).
+        2. Puts the envelope together (New-ITReportEnvelope). With -Redact, or when the result was redacted before, from
+           the redacted copy (Protect-ITAnalysisResult), and the finished data is checked once more
+           (Get-ITRedactionLeak). When that fails, no file is written.
         3. Writes the HTML to -HtmlPath (Write-ITReportHtml). With only -PdfPath, the HTML is written in a private
            temporary folder, printed and deleted.
         4. Prints the PDF to -PdfPath (ConvertTo-ITReportPdf).
         Nothing here throws: each step that fails becomes an error record with its own error ID and the path, and the
         steps after it that depend on it are not run. A PDF that fails leaves the HTML written.
+    .PARAMETER Redact
+        Write the report from a redacted copy of the result.
+    .PARAMETER Redaction
+        The answer of Protect-ITAnalysisResult for this result, when the caller has made it already.
     .OUTPUTS
         An object with Files (System.IO.FileInfo of each file written), Errors (ErrorRecord) and Envelope (the object
         from New-ITReportEnvelope, or empty).
@@ -21,7 +27,9 @@ function Export-ITReportFile {
         [string] $HtmlPath,
         [string] $PdfPath,
         [switch] $Force,
-        [switch] $NoVersionCheck
+        [switch] $NoVersionCheck,
+        [switch] $Redact,
+        [AllowNull()] $Redaction
     )
     $files = [System.Collections.Generic.List[object]]::new()
     $errors = [System.Collections.Generic.List[object]]::new()
@@ -62,12 +70,33 @@ function Export-ITReportFile {
     $target = $(if ($HtmlPath) { $HtmlPath } else { $PdfPath })
     Write-ITStatus 'Report: putting the report data together.' -Kind Phase
     try {
-        $repaired = Repair-ITDeserializedNull -InputObject $Result
-        if ($repaired) { Write-Verbose "The result came from another PowerShell process; $repaired empty values it had turned into empty objects were read as empty again." }
-        $outcome.Envelope = New-ITReportEnvelope -Result $Result -VersionCheck $check
+        # A result that says it is redacted (a saved one, opened again) is redacted and checked again, so the page never
+        # says "Redacted" of a result that somebody changed.
+        $marked = Get-ITPropertyValue $Result 'Redacted'
+        if ($null -eq $Redaction -and ($Redact -or ($marked -is [bool] -and $marked))) {
+            Write-ITStatus 'Report: redacting a copy of the result.'
+            $Redaction = Protect-ITAnalysisResult -InputObject $Result
+        }
+        if ($null -ne $Redaction) {
+            if ($check['Reason']) { $check['Reason'] = ConvertTo-ITRedactedText -Map $Redaction.Map -Text $check['Reason'] }
+            $envelope = New-ITReportEnvelope -Result $Redaction.Result -VersionCheck $check -Redacted
+            Assert-ITRedacted -Map $Redaction.Map -Json $envelope.Json.Replace($envelope.ProjectJson, '"Project":null')
+            $outcome.Envelope = $envelope
+        }
+        else {
+            $repaired = Repair-ITDeserializedNull -InputObject $Result
+            if ($repaired) { Write-Verbose "The result came from another PowerShell process; $repaired empty values it had turned into empty objects were read as empty again." }
+            $outcome.Envelope = New-ITReportEnvelope -Result $Result -VersionCheck $check
+        }
     }
     catch {
-        & $toRecord $_ 'ReportDataNotMade' $target
+        $problem = $_
+        if (($Redact -or $null -ne $Redaction) -and -not $problem.Exception.Data['ITErrorId']) {
+            # The message can quote a value that the redacted report must not hold, so only the type of the error is told.
+            $problem = New-Object System.Management.Automation.ErrorRecord((New-ITReportException -Message "Nothing was written: the data of the redacted report could not be put together ($($_.Exception.GetBaseException().GetType().Name))." -ErrorId 'RedactionFailed' -Category SecurityError), 'RedactionFailed', 'SecurityError', $target)
+        }
+        & $toRecord $problem 'ReportDataNotMade' $target
+        Write-ITStatus 'Report: nothing was written (see the error).' -Kind Failure
         $outcome.Errors = $errors.ToArray()
         return $outcome
     }

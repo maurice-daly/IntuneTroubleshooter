@@ -940,7 +940,8 @@
           ] }
       ],
       "presence": {
-        "stillPresent": "The latest record for the same update or package is a failure.",
+        "stillPresent": "The latest record for the same update or package is a failure, and none of the reasons under earlier applies; or Windows still offers the update; or a cumulative update was recorded as installed, but Windows has started since and its build is lower.",
+        "earlier": "The latest record is a failure, and the package proves that it is over: Windows no longer offers the update, a newer version of the same series was installed later or fails too, or Windows has not tried it again for limits.updateNotTriedDays days while other updates of its type installed (Set-ITUpdateStanding).",
         "recovered": "A later success for the same update ID or the same description.",
         "cannotTell": "Description text differs (language) or the update ID is missing."
       },
@@ -1025,9 +1026,9 @@
       "key": { "id": "sequence", "note": "Events of one attempt follow each other within minutes; no shared ID in the fields used." },
       "steps": [
         { "id": "certPolicy", "label": "Certificate policy", "zone": "cloud", "component": "Enrollment service", "optional": false, "repeatable": true,
-          "rules": [ { "state": "completed", "pattern": "enr.certpolicy.ok" }, { "state": "failed", "pattern": "enr.certpolicy.fail", "drawZoneByCode": { "0x80192ee2": "network" } } ] },
+          "rules": [ { "state": "completed", "pattern": "enr.certpolicy.ok" }, { "state": "failed", "pattern": "enr.certpolicy.fail", "drawZoneByCode": { "0x80192ee2": "network", "0x80180010": "network" } } ] },
         { "id": "request", "label": "Enrollment request", "zone": "cloud", "component": "Enrollment service", "optional": false, "repeatable": true,
-          "rules": [ { "state": "completed", "pattern": "enr.response" }, { "state": "failed", "pattern": "enr.request.fail", "drawZoneByCode": { "0x80192ee2": "network" } } ] },
+          "rules": [ { "state": "completed", "pattern": "enr.response" }, { "state": "failed", "pattern": "enr.request.fail", "drawZoneByCode": { "0x80192ee2": "network", "0x80180010": "network" } } ] },
         { "id": "configure", "label": "Configure MDM", "zone": "device", "component": "OMA-DM / provisioning", "optional": false, "repeatable": false,
           "rules": [ { "state": "completed", "pattern": "enr.omadm" }, { "state": "completed", "pattern": "enr.provisioned" } ] },
         { "id": "enrolled", "label": "Enrolled", "zone": "device", "component": "Enrollment", "optional": false, "repeatable": false,
@@ -1035,9 +1036,9 @@
         { "id": "firstSync", "label": "First sync", "zone": "cloud", "component": "MDM sync", "optional": true, "repeatable": false,
           "rules": [ { "state": "completed", "pattern": "enr.esp", "note": "ESP should show; start of the Autopilot with ESP flow." } ] }
       ],
-      "note": "4 to 58 also repeat for certificate renewal (A: 7 sets, one 72). Only a set followed by 72 is an enrollment. Renewal failures (5 or 9 without 72 nearby) belong to check-in health, not enrollment.",
+      "note": "4 to 58 also repeat for certificate renewal (A: 7 sets, one 72). A set that ends with 72 is an enrollment. A set without 72 is a renewal only when the device was enrolled: an earlier 72 in the log, or an Intune enrollment in the Enrollments registry key. On a device with no enrollment it is a failed enrollment. When the package does not say, it is reported as either (ENR-003).",
       "presence": {
-        "stillPresent": "Device not enrolled now (no enrollment in the MDM report). Not decided from these events alone.",
+        "stillPresent": "Device not enrolled now (no Intune enrollment in the Enrollments registry key), or no successful enrollment after a recent failure. Not decided from these events alone.",
         "recovered": "A later successful set for the same purpose.",
         "cannotTell": "Default for renewal failures more than a few days old."
       },
@@ -1150,7 +1151,7 @@
   ],
   "selection": {
     "candidates": "Findings with a flow, plus findings without one (drawn as 'cannot be placed').",
-    "presenceOrder": ["stillPresent", "cannotTell", "recovered"],
+    "presenceOrder": ["stillPresent", "cannotTell", "earlier", "recovered"],
     "rule": "If any finding is stillPresent, the main issue is the first after sorting by the keys below. Else the first cannotTell finding, headed 'Cannot tell whether this is still present'. Else draw imeCheckIn with its evidence, headed 'No problems found in the available evidence'; recovered issues are listed above the map.",
     "sortKeys": [
       { "key": "severity", "order": ["Critical", "High", "Medium", "Low", "Informational"] },

@@ -5,6 +5,8 @@ $script:ArtifactCatalog = $null
 $script:SourceCatalog = $null
 # The analysis engine's compiled knowledge (Data/IssueFlows.json and Data/AnalysisRules.json), read on first use.
 $script:ITAnalysisKnowledge = $null
+# What a redacted report must not hold and the tokens put in its place (Data/Privacy.json), read on first use.
+$script:ITPrivacyCatalog = $null
 # The names of the analysis modes, for tab completion of -Mode (Get-ITAnalysisModeName), read on first use.
 $script:ITAnalysisModeNames = $null
 # Set while one command of the module runs another as a step of its own: the inner one does not introduce itself.

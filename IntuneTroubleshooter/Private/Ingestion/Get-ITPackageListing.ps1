@@ -56,8 +56,13 @@ function Get-ITPackageListing {
         try { $zip = [System.IO.Compression.ZipFile]::OpenRead($Path) }
         catch { throw "'$Path' cannot be read as a ZIP file: $($_.Exception.GetBaseException().Message)" }
         try {
-            if ($zip.Entries.Count -gt $MaxEntries) { throw "'$Path' has $($zip.Entries.Count) entries, more than the limit of $MaxEntries." }
-            foreach ($entry in $zip.Entries) {
+            # The list of entries is read here, through the method behind the Entries property: PowerShell gives nothing
+            # for a property that throws, so a ZIP whose list of entries is damaged would otherwise read as one without
+            # entries, or fail on the next line with an error that says nothing of the ZIP.
+            try { $zipEntries = $zip.get_Entries() }
+            catch { throw "'$Path' cannot be read as a ZIP file: $($_.Exception.GetBaseException().Message)" }
+            if ($zipEntries.Count -gt $MaxEntries) { throw "'$Path' has $($zipEntries.Count) entries, more than the limit of $MaxEntries." }
+            foreach ($entry in $zipEntries) {
                 if (-not (Test-ITArchiveEntryName -Name $entry.FullName)) { $unsafe.Add($entry.FullName); continue }
                 $name = $entry.FullName.Replace('\', '/')
                 if ($name.EndsWith('/', [System.StringComparison]::Ordinal)) { $folders.Add($name.TrimEnd('/')); continue }

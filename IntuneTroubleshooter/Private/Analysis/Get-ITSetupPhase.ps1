@@ -217,12 +217,20 @@ function Get-ITDevicePreparationPhase {
             'DevicePrepPage_AgentProvisioningProgress_ExitingWithinTimeout' { $final = $match; $finalState = $(if ([string]$match.Captures['value'] -match 'AgentProgressState of (?<state>-?\d+)') { $Matches['state'] } else { $null }); break }
         }
     }
+    if ($null -eq $agentStart) {
+        # Get-ITSetupRun finds the start of the run without regard to case, and the names are compared above as the page
+        # writes them. A start written another way is taken as the start, and reported; without it nothing here has a
+        # time to start from (reading $agentStart.TimeUtc would throw).
+        foreach ($match in $Items) { if ($null -eq $agentStart -and [string]$match.Captures['name'] -match '^DevicePrepPage_AgentDownloadAndInstall_Starting$') { $agentStart = $match } }
+        $Unknown.Add("Page record '$(Format-ITFoundValue ([string]$agentStart.Captures['name']))' (expected DevicePrepPage_AgentDownloadAndInstall_Starting, taken as the start of the agent install)")
+    }
     $all.Add((New-ITSetupPhase -Id 'agent' -Label 'Agent install' -Scope 'Device' -State $(if ($null -ne $agentEnd) { 'completed' } else { 'inProgress' }) -StartUtc $agentStart.TimeUtc -EndUtc $(if ($null -ne $agentEnd) { $agentEnd.TimeUtc }) -Note $(if ($null -eq $agentEnd) { 'The install of the provisioning agent started, and the log holds no end.' }) -Evidence @(foreach ($match in $agentStart, $agentEnd) { if ($null -ne $match) { New-ITAnalysisEvidence -Match $match -Link 'sharedId' } })))
     foreach ($match in @($Provider | Where-Object { $null -ne $_ -and $_.TimeUtc -is [datetime] -and $_.TimeUtc -ge $agentStart.TimeUtc } | Sort-Object SortKey)) {
         $name = [string]$match.Captures['provider']; $result = [string]$match.Captures['result']; $note = $null
         $length = [timespan]::Zero
         $start = $null
-        if ([timespan]::TryParse([string]$match.Captures['duration'], [Globalization.CultureInfo]::InvariantCulture, [ref]$length) -and $length -ge [timespan]::Zero) { $start = $match.TimeUtc - $length }
+        # A duration longer than the time since year 1 gives no date (the subtraction would throw): it is not a duration.
+        if ([timespan]::TryParse([string]$match.Captures['duration'], [Globalization.CultureInfo]::InvariantCulture, [ref]$length) -and $length -ge [timespan]::Zero -and $length.Ticks -le $match.TimeUtc.Ticks) { $start = $match.TimeUtc - $length }
         else { $note = "Its duration '$(Format-ITFoundValue ([string]$match.Captures['duration']))' could not be read."; $Unknown.Add("Duration '$(Format-ITFoundValue ([string]$match.Captures['duration']))' of $name") }
         if (-not $label.ContainsKey($name)) { $Unknown.Add("Provisioning provider '$(Format-ITFoundValue $name)'") }
         $state = switch -CaseSensitive ($result) { 'ProvisioningComplete' { 'completed' } 'RebootRequired' { 'completed' } 'Skipped' { 'skipped' } default { 'unrecognised' } }

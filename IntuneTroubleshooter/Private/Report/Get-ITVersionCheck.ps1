@@ -56,7 +56,8 @@ function ConvertTo-ITModuleVersion {
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyString()][string] $Text)
     if ([string]::IsNullOrEmpty($Text)) { return }
-    $match = [regex]::Match($Text, '^(?<numbers>\d{1,9}(?:\.\d{1,9}){1,3})(?:-(?<label>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$')
+    # [0-9], not \d: \d also matches the digits of other scripts, which [long] below refuses with an error.
+    $match = [regex]::Match($Text, '^(?<numbers>[0-9]{1,9}(?:\.[0-9]{1,9}){1,3})(?:-(?<label>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$')
     if (-not $match.Success) { return }
     $numbers = [long[]]@(0, 0, 0, 0)
     $parts = $match.Groups['numbers'].Value.Split('.')

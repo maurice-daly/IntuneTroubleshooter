@@ -89,6 +89,27 @@ function Invoke-ITAnalysis {
         Stats           = @{}
         FailurePatterns = @{}
         EvidenceEndUtc  = $evidenceEnd
+        # Who manages the device at collection, for the enrollment flow: it decides whether a set of enrollment events
+        # that did not enroll the device was an enrollment or a certificate renewal (Get-ITEnrollmentKind).
+        DeviceEnrollment = $null
+        # What Windows itself said about updates at collection, and the installed drivers, for the Windows Update flow
+        # (Set-ITUpdateStanding).
+        Updates          = $null
+        Drivers          = @()
+    }
+    if ($flowIds -contains 'windowsUpdate') {
+        try { $context.Updates = Get-ITUpdateFact -Session $Session }
+        catch { $limits.Add("The updates Windows offers could not be read: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 200)") }
+        try {
+            $driverText = [string](Get-ITSourceData -Session $Session -Name 'Command:Pnputil')
+            $context.Drivers = @(ConvertFrom-ITDriverList -Text $driverText)
+            if ($driverText.Trim() -and $context.Drivers.Count -eq 0) { $limits.Add('No driver was recognised in the output of pnputil /enum-drivers, so a driver update is not compared with the installed drivers.') }
+        }
+        catch { $limits.Add("The installed drivers could not be read from pnputil /enum-drivers: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 200)") }
+    }
+    if ($flowIds -contains 'enrollment') {
+        try { $context.DeviceEnrollment = Get-ITIdentityEnrollment -Session $Session -Device $null -Problems ([System.Collections.Generic.List[object]]::new()) }
+        catch { $limits.Add("Whether the device is enrolled could not be read for the enrollment flow: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 200)") }
     }
     $clockCheck = $null
     try { $clockCheck = Set-ITImeClockCorrection -Index $index -Context $context }
@@ -171,6 +192,11 @@ function Invoke-ITAnalysis {
                 foreach ($entry in $instance.Unrecognised) { $index.Unrecognised.Add($entry) }
             }
             if ($flowId -eq 'win32App') { foreach ($instance in $instancesByFlow[$flowId]) { if ($instance.Extra['RegistryOnly']) { Complete-ITWin32RegistryOnly -Instance $instance -Context $context } } }
+            if ($flowId -eq 'windowsUpdate') {
+                # Without it, every update whose latest record is a failure stays an open issue.
+                try { Set-ITUpdateStanding -Instances $instancesByFlow[$flowId] -Context $context }
+                catch { $limits.Add("Which update failures are still open could not be worked out: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))") }
+            }
             $timings["Evaluate.$flowId"] = $flowClock.ElapsedMilliseconds
         }
         catch {
@@ -279,14 +305,30 @@ function Invoke-ITAnalysis {
         }
         catch { $limits.Add("The fact findings could not join the findings: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_)). They are still in Facts.Findings, without a state.") }
     }
+    # Chains from a cause in the device facts to the findings it may explain (causeRules), now that both are findings.
+    try {
+        $crossChains = @(Get-ITCrossAreaChain -Findings $findingArray -Context $context -StartNumber @($chains).Count)
+        if ($crossChains.Count) { $chains = @($chains) + $crossChains }
+    }
+    catch { $limits.Add("The chains from the device facts could not be made: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 200)") }
     $timings['FactFindingsMs'] = $clock.ElapsedMilliseconds
 
     # Purpose: is Autopilot part of this package's story?
     Write-ITStatus 'Analysis 6 of 6: choosing the main issue, and drawing the issue maps and the timeline.' -Kind Phase
-    $purpose =Get-ITAnalysisPurpose -InstancesByFlow $instancesByFlow -Context $context -Mode $chosen.Names
+    try { $purpose = Get-ITAnalysisPurpose -InstancesByFlow $instancesByFlow -Context $context -Mode $chosen.Names }
+    catch {
+        # Taken as part of the story, so that its findings can still be the main issue: nothing is hidden by a fault here.
+        $purpose = [pscustomobject]@{ PSTypeName = 'IntuneTroubleshooter.AnalysisPurpose'; Autopilot = $true; Why = [string[]]@('Whether Autopilot is part of the story could not be worked out (see Limits), so it is included.'); RecentDays = $null }
+        $limits.Add("Whether Autopilot is part of the story could not be worked out, so it is included: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))")
+    }
 
     # Selection and issue maps.
-    $ordered = Select-ITMainIssue -Findings $findingArray -Context $context -Autopilot $purpose.Autopilot
+    # Not wrapped in @(): the function returns the ordered array as one object.
+    try { $ordered = Select-ITMainIssue -Findings $findingArray -Context $context -Autopilot $purpose.Autopilot }
+    catch {
+        $ordered = @(Get-ITFallbackOrder -Findings $findingArray)
+        $limits.Add("The main issue could not be chosen by the module's rules, so the most severe finding is shown first: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))")
+    }
     $issueMaps = $null
     $main = $null
     $heading = $null
@@ -297,15 +339,21 @@ function Invoke-ITAnalysis {
     elseif ($cannotTell.Count) { $main = $cannotTell[0]; $heading = "Cannot tell whether this is still present: $($main.Title)"; $basis = 'cannotTell' }
     else { $heading = 'No problems found in the available evidence'; $basis = 'noProblem' }
     $mainMap = $null
-    if ($null -ne $main) { $mainMap = New-ITIssueMap -Finding $main -Instance $main.Instance -Heading $heading }
-    elseif ($instancesByFlow.Contains('imeCheckIn') -and $instancesByFlow['imeCheckIn'].Count) { $mainMap = New-ITIssueMap -Instance $instancesByFlow['imeCheckIn'][0] -Heading $heading }
+    try {
+        if ($null -ne $main) { $mainMap = New-ITIssueMap -Finding $main -Instance $main.Instance -Heading $heading }
+        elseif ($instancesByFlow.Contains('imeCheckIn') -and $instancesByFlow['imeCheckIn'].Count) { $mainMap = New-ITIssueMap -Instance $instancesByFlow['imeCheckIn'][0] -Heading $heading }
+    }
+    catch { $limits.Add("The issue map of the main issue could not be drawn: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))") }
     # A fact finding has no map: Main is null when it is the main issue, and it is not among Others.
     $others = @(foreach ($finding in $ordered) {
             if ($null -ne $main -and $finding.Id -eq $main.Id) { continue }
-            if ($finding.State -eq 'recovered') { continue }
-            $map = New-ITIssueMap -Finding $finding -Instance $finding.Instance -Heading $finding.Title
+            if ($finding.State -in 'recovered', 'earlier') { continue }
+            $map = $null
+            try { $map = New-ITIssueMap -Finding $finding -Instance $finding.Instance -Heading $finding.Title }
+            catch { $limits.Add("The issue map of $($finding.Id) could not be drawn: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))") }
             if ($null -ne $map) { $map }
         })
+    $earlier = [string[]]@($ordered | Where-Object { $_.State -eq 'earlier' } | ForEach-Object { $_.Id })
     $recovered = [string[]]@($ordered | Where-Object { $_.State -eq 'recovered' } | ForEach-Object { $_.Id })
     $issueMaps = [pscustomobject]@{
         PSTypeName = 'IntuneTroubleshooter.IssueMaps'
@@ -313,6 +361,8 @@ function Invoke-ITAnalysis {
         Basis      = $basis
         Main       = $mainMap
         Others     = $others
+        # Schema 0.14.0: failures that are over, though no success followed them (Set-ITUpdateStanding).
+        Earlier    = $earlier
         Recovered  = $recovered
         Order      = [string[]]@($ordered | ForEach-Object { $_.Id })
     }
@@ -328,7 +378,8 @@ function Invoke-ITAnalysis {
     foreach ($flowId in $instancesByFlow.Keys) {
         foreach ($instance in $instancesByFlow[$flowId]) {
             if ($null -eq $instance) { continue }
-            $view = ConvertTo-ITInstanceView -Instance $instance
+            try { $view = ConvertTo-ITInstanceView -Instance $instance }
+            catch { $limits.Add("$flowId '$($instance.Label)' could not be listed: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))"); continue }
             switch ($flowId) {
                 { $_ -in 'win32App', 'lobApp' } { $applications.Add($view); break }
                 { $_ -in 'platformScript', 'remediation' } { $scripts.Add($view); break }
@@ -341,11 +392,16 @@ function Invoke-ITAnalysis {
     $applications = $applications.ToArray()
     $scripts = $scripts.ToArray()
     $updates = $updates.ToArray()
+    $setupMap = {
+        param($Instance)
+        try { New-ITIssueMap -Instance $Instance -Heading $Instance.Flow.Title }
+        catch { $limits.Add("The map of the $($Instance.Flow.Title) flow could not be drawn: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))") }
+    }
     $autopilot = [pscustomobject]@{
         PSTypeName        = 'IntuneTroubleshooter.AutopilotView'
         Included          = $purpose.Autopilot
-        Esp               = @(foreach ($instance in @($instancesByFlow['autopilotEsp'])) { if ($null -ne $instance) { New-ITIssueMap -Instance $instance -Heading $instance.Flow.Title } })
-        DevicePreparation = @(foreach ($instance in @($instancesByFlow['autopilotDevicePreparation'])) { if ($null -ne $instance) { New-ITIssueMap -Instance $instance -Heading $instance.Flow.Title } })
+        Esp               = @(foreach ($instance in @($instancesByFlow['autopilotEsp'])) { if ($null -ne $instance) { & $setupMap $instance } })
+        DevicePreparation = @(foreach ($instance in @($instancesByFlow['autopilotDevicePreparation'])) { if ($null -ne $instance) { & $setupMap $instance } })
         Phases            = $setupPhases
     }
 
@@ -378,7 +434,10 @@ function Invoke-ITAnalysis {
             }
         })
 
-    $timeline = @(Get-ITAnalysisTimeline -InstancesByFlow $instancesByFlow -Findings $findingArray -Context $context)
+    # The timeline is made from every flow at once, so a value none of them stopped on must not end the analysis here.
+    $timeline = @()
+    try { $timeline = @(Get-ITAnalysisTimeline -InstancesByFlow $instancesByFlow -Findings $findingArray -Context $context) }
+    catch { $limits.Add("The timeline could not be made: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_))") }
     $unrecognised = @(Group-ITUnrecognised -Entries $index.Unrecognised)
     $noiseKeys = [string[]]@($index.Noise.Keys)
     [Array]::Sort($noiseKeys, [System.StringComparer]::Ordinal)
@@ -478,7 +537,7 @@ function Add-ITWin32Registry {
     foreach ($item in $target.Items) { if ($null -ne $item.M.TimeUtc -and ($null -eq $last -or $item.M.TimeUtc -gt $last)) { $last = $item.M.TimeUtc } }
     foreach ($record in $records) {
         if ($null -eq $record.Enforcement -or $null -eq $record.WrittenUtc -or $null -eq $last) { continue }
-        if ($record.WrittenUtc -ge $last.AddMinutes(-2)) { $target.Items.Add([pscustomobject]@{ M = $record.Enforcement; Link = 'sharedId' }) }
+        if (($last - $record.WrittenUtc).TotalMinutes -le 2) { $target.Items.Add([pscustomobject]@{ M = $record.Enforcement; Link = 'sharedId' }) }
     }
 }
 
@@ -607,7 +666,7 @@ function Get-ITAnalysisPurpose {
     <#
     .SYNOPSIS
         Whether Autopilot is part of the story: an enrollment or an Autopilot record within purpose.autopilotRecentDays
-        of the end of the evidence, a failed Autopilot flow, or -Mode Autopilot.
+        of the end of the evidence, a failed Autopilot flow, or -Mode Autopilot (or Setup, its other name).
     .DESCRIPTION
         The gap is rounded to a tenth of a day and never shown below zero (a record a moment after the evidence's end
         printed as "-0 days"); a gap that rounds to nothing reads "on the last day of the evidence" and adds that
@@ -620,7 +679,7 @@ function Get-ITAnalysisPurpose {
     if ($days -le 0) { $days = 7 }
     $end = $Context.EvidenceEndUtc
     $why = [System.Collections.Generic.List[string]]::new()
-    if ($Mode -contains 'Autopilot') { $why.Add('Mode Autopilot was chosen.') }
+    foreach ($name in 'Autopilot', 'Setup') { if ($Mode -contains $name) { $why.Add("Mode $name was chosen.") } }
     foreach ($flowId in 'autopilotEsp', 'autopilotDevicePreparation', 'enrollment') {
         foreach ($instance in @($InstancesByFlow[$flowId])) {
             if ($null -eq $instance -or $null -eq $instance.Deciding) { continue }
@@ -669,7 +728,7 @@ function ConvertTo-ITInstanceView {
         Key          = $Instance.Key
         Subject      = $Instance.Label
     }
-    if ($Instance.Flow.Id -eq 'win32App' -or $Instance.Flow.Id -eq 'lobApp') {
+    if ($Instance.Flow.Id -in 'win32App', 'lobApp', 'macApp') {
         $view['Name'] = $Instance.Extra['Name']
         $view['NameSource'] = $Instance.Extra['NameSource']
         $view['NameReason'] = $Instance.Extra['NameReason']
@@ -680,6 +739,9 @@ function ConvertTo-ITInstanceView {
         Outcome      = $Instance.Outcome
         Presence     = $Instance.Presence
         PresenceWhy  = $Instance.PresenceWhy
+        # Schema 0.14.0: the state in words of its own, and the key of the newer version that holds the issue.
+        PresenceLabel = $Instance.PresenceLabel
+        ReplacedBy   = $(if ($null -ne $Instance.Extra['Standing']) { $Instance.Extra['Standing'].ReplacedBy })
         CurrentStep  = $(if ($null -ne $current) { $current.Id })
         FailingStep  = $(if ($null -ne $failing) { $failing.Id })
         Code         = $(if ($null -ne $failing) { $failing.Code } elseif ($Instance.Extra['RegistryCode']) { $Instance.Extra['RegistryCode'] })
@@ -704,18 +766,22 @@ function ConvertTo-ITInstanceView {
 function Get-ITSessionTally {
     <#
     .SYNOPSIS
-        How the sessions of the MDM sync and the IME check-in ended, counted over every attempt; nothing for other flows.
+        How the sessions of the MDM sync, the IME check-in and the check-in of a Mac's agent ended, counted over every
+        attempt; nothing for other flows.
     .DESCRIPTION
         From the record that ends a session, as the flows' own steps read it (Data/IssueFlows.json). An MDM sync session
         ends with event 209: HRESULT 0x0 is Succeeded, any other is Failed. An IME check-in request succeeded when it
         has a reply (ime.req.ok), also after a retry, and failed when it has only errors. A session without such a
         record is NoEnd: it was still running, or its end is not in the package.
     .OUTPUTS
-        An object with Succeeded, Failed and NoEnd, or null.
+        An object with Succeeded, Failed and NoEnd, or null. The check-ins of a Mac's agent (macAgentCheckIn) are counted
+        by Get-ITMacAgentTally, those of a Mac with its MDM server (macMdmCheckIn) by Get-ITMacMdmTally.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Instance)
     $flowId = [string]$Instance.Flow.Id
+    if ($flowId -eq 'macMdmCheckIn') { return Get-ITMacMdmTally -Instance $Instance }
+    if ($flowId -eq 'macAgentCheckIn') { return Get-ITMacAgentTally -Instance $Instance }
     if ($flowId -ne 'mdmSync' -and $flowId -ne 'imeCheckIn') { return $null }
     $succeeded = 0; $failed = 0; $noEnd = 0
     foreach ($attempt in $Instance.Attempts) {
@@ -744,17 +810,40 @@ function Get-ITAnalysisTimeline {
     if ($limit -le 0) { $limit = 400 }
     $findingByKey = @{}
     foreach ($finding in $Findings) { $findingByKey["$($finding.Flow)|$($finding.InstanceKey)|$($finding.Step)"] = $finding.Id }
+    # An older version of an update has no finding of its own when a newer version holds the issue.
+    $holder = @{}
+    foreach ($instance in @($InstancesByFlow['windowsUpdate'])) { if ($null -ne $instance -and $null -ne $instance.Extra['Standing'] -and $instance.Extra['Standing'].ReplacedBy) { $holder["windowsUpdate|$($instance.Key)"] = $instance.Extra['Standing'].ReplacedBy } }
     $entries = [System.Collections.Generic.List[object]]::new()
     # Each entry's place among entries of the same time: flow, subject, instance and step, so that which entries are
     # kept and their order never depend on the order the instances were found in or on the sort (regression: the two
     # editions kept different settings of the same second).
     $tieKeys = [System.Collections.Generic.List[string]]::new()
+    # What the module's data says about the code of a failed step, once for each flow and code (result schema 0.13.0), so
+    # that the report can explain a failed entry that has no finding. Nothing is guessed: a code the data does not know
+    # has a Code and no Meaning.
+    $codeParts = @{}
+    $codePart = {
+        param($Flow, $Code)
+        $cacheKey = "$Flow|$Code"
+        if (-not $codeParts.ContainsKey($cacheKey)) {
+            $info = Get-ITCodeInfo -Code ([string]$Code) -Knowledge $Context.Knowledge -Flow $Flow
+            $reference = $null
+            $name = [string](Get-ITPropertyValue $info 'Reference')
+            if ($name) {
+                $found = Get-ITPropertyValue $Context.Knowledge.References $name
+                if ($null -ne $found) { $reference = [pscustomobject]@{ Title = [string](Get-ITPropertyValue $found 'title'); Url = [string](Get-ITPropertyValue $found 'url') } }
+            }
+            $codeParts[$cacheKey] = [pscustomobject]@{ ErrorCode = (New-ITFindingCode -Info $info); Reference = $reference }
+        }
+        $codeParts[$cacheKey]
+    }
     foreach ($flowId in $InstancesByFlow.Keys) {
         foreach ($instance in $InstancesByFlow[$flowId]) {
             if ($null -eq $instance.Deciding) { continue }
             foreach ($step in $instance.Deciding.Steps) {
                 if ($step.Basis -notin 'direct', 'startedAndFollowed' -or $null -eq $step.LastUtc) { continue }
                 $tieKeys.Add("$flowId|$($instance.Label)|$($instance.Key)|$($step.Id)")
+                $part = $(if ($step.State -in 'failed', 'repeating' -and $null -ne $step.Code -and "$($step.Code)" -ne '') { & $codePart $flowId $step.Code } else { $null })
                 $entries.Add([pscustomobject]@{
                         PSTypeName = 'IntuneTroubleshooter.TimelineEntry'
                         TimeUtc    = $step.LastUtc
@@ -764,8 +853,13 @@ function Get-ITAnalysisTimeline {
                         StepLabel  = $step.Label
                         State      = $step.State
                         Code       = $step.Code
-                        FindingId  = $findingByKey["$flowId|$($instance.Key)|$($step.Id)"]
+                        FindingId  = $findingByKey["$flowId|$(if ($holder.ContainsKey("$flowId|$($instance.Key)")) { $holder["$flowId|$($instance.Key)"] } else { $instance.Key })|$($step.Id)"]
                         Important  = ($step.State -in 'failed', 'repeating', 'inProgress')
+                        # Since result schema 0.13.0: the item the entry belongs to, and for a failed step with a code what
+                        # the module's data says about the code and the page it is from.
+                        Key           = $instance.Key
+                        ErrorCode     = $(if ($null -ne $part) { $part.ErrorCode } else { $null })
+                        CodeReference = $(if ($null -ne $part) { $part.Reference } else { $null })
                     })
             }
         }
@@ -831,6 +925,7 @@ function Get-ITErrorWhere {
     [OutputType([string])]
     param([Parameter(Mandatory)] $ErrorRecord)
     $first = ([string]$ErrorRecord.ScriptStackTrace -split "`r?`n")[0]
-    if ($first -match '^at (?<function>[^,]+), (?<file>.+): line (?<line>\d+)') { return "$($Matches['function']), $([IO.Path]::GetFileName($Matches['file'])) line $($Matches['line'])" }
+    # Code without a file has the name '<No file>', which GetFileName of Windows PowerShell 5.1 refuses with an error.
+    if ($first -match '^at (?<function>[^,]+), (?:.*[\\/])?(?<file>[^\\/]+): line (?<line>\d+)') { return "$($Matches['function']), $($Matches['file']) line $($Matches['line'])" }
     'location unknown'
 }

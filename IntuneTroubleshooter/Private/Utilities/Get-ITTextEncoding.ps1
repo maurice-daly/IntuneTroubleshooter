@@ -30,6 +30,7 @@ function Get-ITTextEncoding {
             New-Object System.Text.UTF8Encoding($false)
         }
         catch [System.Text.DecoderFallbackException] {
+            # Not valid UTF-8 is an expected outcome, not a failure: the file is then read as Latin-1 (see above).
             [System.Text.Encoding]::GetEncoding(28591)
         }
     }

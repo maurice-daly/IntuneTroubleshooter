@@ -44,7 +44,7 @@ try {
     }
     $null = New-Item -ItemType Directory -Path $out -Force
     $null = & (Join-Path $PSScriptRoot 'New-ModuleStage.ps1') -Destination $stage
-    if (-not (Test-Path -LiteralPath (Join-Path $stage 'LICENSE'))) { throw 'LICENSE is missing from the module.' }
+    foreach ($file in 'LICENSE', 'THIRD-PARTY-NOTICES.txt') { if (-not (Test-Path -LiteralPath (Join-Path $stage $file))) { throw "$file is missing from the module." } }
 
     $manifest = Test-ModuleManifest -Path (Join-Path $stage "$name.psd1")
     $label = $manifest.PrivateData.PSData['Prerelease']

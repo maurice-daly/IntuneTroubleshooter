@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "Whether the Microsoft Intune agent is on a Mac and runs, from commands/agent.txt (ls -l /Library/Intune, and ps). Read by Get-ITMacAgentFact. The place of the agent, the name IntuneMdmAgent, when it is installed and when it removes itself are Microsoft's (references.agent, read on 28 December 2026). The name of its service, IntuneMdmDaemon, is from a Mac with agent 2611.024: Microsoft's page does not give it.",
+  "file": "commands/agent.txt",
+  "request": "The Microsoft Intune agent: files and processes",
+  "app": "Microsoft Intune Agent.app",
+  "processes": {
+    "service": "IntuneMdmDaemon",
+    "user": "IntuneMdmAgent"
+  },
+  "restartMinutes": 10,
+  "restartWhy": "An agent that wrote in its log within ten minutes before the package was collected may have been between a stop and a start, for example during its own update, so whether it is still not running cannot be told. A choice.",
+  "labels": {
+    "installed": "The agent",
+    "service": "Its service for the Mac",
+    "user": "Its part for the signed-in user",
+    "log": "Last record in its log"
+  },
+  "words": {
+    "running": "The Microsoft Intune agent is installed, and its service was running when the package was collected.",
+    "notRunning": "The Microsoft Intune agent is installed, but its service was not running when the package was collected.",
+    "notKnown": "The Microsoft Intune agent is installed. Whether it runs is not known: the list of processes is not in the package.",
+    "notInstalled": "The Microsoft Intune agent is not on this Mac. That is no fault by itself: Intune installs it only when something assigned to the Mac needs it, such as a shell script.",
+    "wasInstalled": " Its log is in the package, so it was here before. Microsoft says the agent is removed when nothing needs it any more, when the Mac is no longer managed, or when it could not recover for 24 hours in which the Mac was awake.",
+    "unknown": "Whether the Microsoft Intune agent is on this Mac is not known: {reason}",
+    "userNotSeen": "Not judged: it is there only while a user is signed in."
+  },
+  "finding": {
+    "id": "Agent.NotRunning",
+    "category": "Agent",
+    "key": "agent",
+    "severity": "High",
+    "confidence": "High confidence",
+    "title": "The Microsoft Intune agent is not running",
+    "problem": "The Intune agent is not running",
+    "problems": "Macs whose Intune agent is not running",
+    "summary": "The agent is installed in /Library/Intune, but its service ({service}) was not among the processes of the Mac when the package was collected.{log} While it does not run, the Mac gets no shell scripts and no apps deployed as a DMG or an unmanaged PKG.",
+    "log": " The last record in its log is from {time}.",
+    "recommendations": [
+      "Restart the Mac: macOS starts the agent's service when the Mac starts. Then select the Mac in Company Portal, and Check status, which starts a check-in of the agent.",
+      "If it still does not run, look at the last lines of its log in /Library/Logs/Microsoft/Intune, and check that no security product stops it.",
+      "Microsoft says that an agent that cannot recover within 24 hours in which the Mac is awake removes itself, and is installed again while scripts are still assigned to the Mac."
+    ],
+    "references": [ "agent", "scripts" ]
+  },
+  "references": {
+    "agent": {
+      "title": "Microsoft Intune Management Agent for macOS",
+      "url": "https://learn.microsoft.com/intune/app-management/deployment/management-agent-macos"
+    },
+    "scripts": {
+      "title": "Use shell scripts on macOS devices in Intune",
+      "url": "https://learn.microsoft.com/intune/device-management/tools/run-shell-scripts-macos"
+    }
+  }
+}

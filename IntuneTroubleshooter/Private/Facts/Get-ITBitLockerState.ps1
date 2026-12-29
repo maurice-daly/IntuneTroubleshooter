@@ -51,7 +51,8 @@ function Get-ITBitLockerState {
     $partly = $false
     $unknown = { param([string] $What, $Value, [string] $Drive) Add-ITFactProblem -List $Problems -Area 'BitLocker' -Source $source -Message "Drive $($Drive): the $What '$Value' is not one this module version knows." -Kind Unrecognised }
     $result.Drives = [object[]]@(foreach ($item in $file.Volumes.Items) {
-            $type = [string](Get-ITPropertyValue $words.types "$($item.Type)")
+            # A type that was not read (null) has no name to look up: the drive is listed without one, as with its other values.
+            $type = $(if ($null -ne $item.Type) { [string](Get-ITPropertyValue $words.types "$($item.Type)") })
             if (-not $type -and $null -ne $item.Type) { & $unknown 'type' $item.Type $item.Drive }
             $state = 'Unknown'
             switch ($item.Conversion) {

@@ -30,6 +30,7 @@ function ConvertTo-ITAnalysisJson {
     $padding = [System.Collections.Generic.List[string]]::new()
     $builder = New-Object System.Text.StringBuilder 65536
     $truncated = 0
+    $notFinite = 0
     # A frame is [object[]]: 0 names (or $null for an array), 1 values, 2 next index, 3 depth.
     $stack = New-Object 'System.Collections.Generic.Stack[object]'
     $pending = $InputObject
@@ -50,7 +51,8 @@ function ConvertTo-ITAnalysisJson {
                 $null = $builder.Append(([IFormattable]$value).ToString($null, $culture))
             }
             elseif ($value -is [double] -or $value -is [single]) {
-                if ([double]::IsNaN([double]$value) -or [double]::IsInfinity([double]$value)) { $null = $builder.Append('null') }
+                # JSON has no way to write these: null, counted in a warning so that the change is never silent.
+                if ([double]::IsNaN([double]$value) -or [double]::IsInfinity([double]$value)) { $notFinite++; $null = $builder.Append('null') }
                 else { $null = $builder.Append(([double]$value).ToString('R', $culture)) }
             }
             elseif ($value -is [datetime]) {
@@ -142,6 +144,7 @@ function ConvertTo-ITAnalysisJson {
         $frame[2] = $index + 1
     }
     if ($truncated -gt 0) { Write-Warning "$truncated values were deeper than $Depth levels and were written as text." }
+    if ($notFinite -gt 0) { Write-Warning "$notFinite numbers were not finite (NaN or infinity), which JSON cannot hold, and were written as null." }
     $builder.ToString()
 }
 

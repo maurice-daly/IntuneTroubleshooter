@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "version": "2026.12.28",
+  "about": "What a Mac package says about updates of macOS, beside the update flow (IssueFlowsMac.json, macUpdate). Read by Get-ITMacUpdateFact. How a declaration enforces a version, and what happens after the time, is Apple's (references.appleEnforce) and Microsoft's (references.intune); that the settings of a profile for updates ended with macOS 27 is Apple's (references.softwareUpdateProfile and restrictionsProfile). All were read on 28 December 2026. The files macOS keeps (journal.plist, com.apple.SoftwareUpdate.plist, SoftwareUpdateDDMStatePersistence.plist) are not documented by Apple: their form was seen on a Mac with macOS 27.2.1.",
+  "payloads": {
+    "softwareUpdate": "com.apple.SoftwareUpdate",
+    "restrictions": "com.apple.applicationaccess"
+  },
+  "removedIn": "27.0",
+  "policyLabels": {
+    "AutomaticCheckEnabled": "Look for updates by itself",
+    "AutomaticDownload": "Download updates by itself",
+    "AutomaticallyInstallMacOSUpdates": "Install macOS updates by itself",
+    "AutomaticallyInstallAppUpdates": "Install app updates by itself",
+    "CriticalUpdateInstall": "Install security responses and system files by itself",
+    "ConfigDataInstall": "Install system data files by itself",
+    "AllowPreReleaseInstallation": "Allow beta versions",
+    "restrict-software-update-require-admin-to-install": "Only an administrator may install updates",
+    "CatalogURL": "Address of the update catalog",
+    "forceDelayedSoftwareUpdates": "Delay updates of macOS",
+    "forceDelayedMajorSoftwareUpdates": "Delay new releases of macOS",
+    "forceDelayedAppSoftwareUpdates": "Delay updates that are not of macOS",
+    "enforcedSoftwareUpdateDelay": "Delay (days)",
+    "enforcedSoftwareUpdateMinorOSDeferredInstallDelay": "Delay of updates of macOS (days)",
+    "enforcedSoftwareUpdateMajorOSDeferredInstallDelay": "Delay of new releases of macOS (days)",
+    "enforcedSoftwareUpdateNonOSDeferredInstallDelay": "Delay of other updates (days)"
+  },
+  "findings": {
+    "overdue": {
+      "id": "MUPD-001",
+      "key": "macupdate|overdue|{version}",
+      "category": "MacUpdates",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "macOS {version} is past its enforced date and is not installed",
+      "summary": "A declaration from Intune asks for macOS {version} by {local}, the Mac's local time ({utc}). When the package was collected, {late} later, the Mac ran macOS {running}.{progress}{basis}",
+      "recommendation": "Leave the Mac turned on, online and connected to power, and restart it: macOS tries again within the hour. Check for free space, and that the bootstrap token is saved in Intune: without it, a Mac with Apple silicon has to ask the user. Intune's report of Apple software update failures shows what the Mac answered.",
+      "problem": "macOS update past its enforced date",
+      "problems": "macOS updates past their enforced date",
+      "references": [
+        "appleEnforce",
+        "intune",
+        "reports"
+      ]
+    },
+    "refused": {
+      "id": "MUPD-003",
+      "key": "macupdate|refused",
+      "category": "MacUpdates",
+      "severity": "Medium",
+      "confidence": "Confirmed",
+      "title": "macOS did not take a software update declaration",
+      "summary": "macOS refused a declaration for a software update {times}. The latest, {when}, asked for version '{version}' {deadline}, and macOS answered with code {code}{detail}.{hint}{after}",
+      "recommendation": "In Intune, open the software update policy that is assigned to this Mac and check that it has a target version and a target date and time. The report of Apple software update failures names the policy.",
+      "problem": "Software update declaration refused",
+      "problems": "software update declarations refused",
+      "references": [
+        "intune",
+        "reports"
+      ]
+    }
+  },
+  "references": {
+    "intune": {
+      "title": "Configure update policies for Apple devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-updates/apple/"
+    },
+    "reports": {
+      "title": "Software update reporting for Apple devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-updates/apple/monitor-reports"
+    },
+    "planning": {
+      "title": "Software updates planning guide for managed macOS devices in Microsoft Intune",
+      "url": "https://learn.microsoft.com/intune/device-updates/apple/planning-guide-macos"
+    },
+    "appleEnforce": {
+      "title": "Install and enforce software updates for Apple devices (Apple)",
+      "url": "https://support.apple.com/guide/deployment/install-and-enforce-software-updates-depd30715cbb/web"
+    },
+    "softwareUpdateProfile": {
+      "title": "The software update profile payload, com.apple.SoftwareUpdate (Apple)",
+      "url": "https://raw.githubusercontent.com/apple/device-management/release/mdm/profiles/com.apple.SoftwareUpdate.yaml"
+    },
+    "restrictionsProfile": {
+      "title": "The restrictions profile payload, com.apple.applicationaccess (Apple)",
+      "url": "https://raw.githubusercontent.com/apple/device-management/release/mdm/profiles/com.apple.applicationaccess.yaml"
+    }
+  }
+}

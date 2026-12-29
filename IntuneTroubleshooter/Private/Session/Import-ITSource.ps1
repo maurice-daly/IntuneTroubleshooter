@@ -145,7 +145,8 @@ function Import-ITSource {
             $index++
             try { $local = Get-ITSessionFile -Session $Session -File $file }
             catch {
-                $source.Errors.Add("$($file.DisplayPath): $($_.Exception.Message)")
+                # The innermost message: a .NET call that fails is wrapped in "Exception calling ...", which says less.
+                $source.Errors.Add("$($file.DisplayPath): $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300)")
                 continue
             }
             $arguments = @{ Path = $local; SourceFile = $file.DisplayPath }
@@ -558,7 +559,7 @@ function Resolve-ITDeviceTimeZone {
     $distinct = @($candidates | ForEach-Object { $_.Id.Trim() } | Sort-Object -Unique)
     if ($distinct.Count -gt 1) {
         $from = (@($candidates | ForEach-Object { $_.Source }) -join ', ')
-        $Session.Limitations.Add("The package's sources give different time zones ($($distinct -join ', ') in $from). '$($candidates[0].Id)' is used, so times logged before the change may be out by the difference.")
+        $Session.Limitations.Add("The package's sources give different time zones ($(@($distinct | ForEach-Object { Format-ITFoundValue $_ }) -join ', ') in $from). '$(Format-ITFoundValue $candidates[0].Id)' is used, so times logged before the change may be out by the difference.")
     }
     foreach ($candidate in $candidates) {
         $info = Get-ITTimeZone -Id $candidate.Id
@@ -566,7 +567,7 @@ function Resolve-ITDeviceTimeZone {
             Write-Verbose "Device time zone '$($info.Id)' from $($candidate.Source)."
             return [pscustomobject]@{ Id = $info.Id; Source = $candidate.Source; Info = $info }
         }
-        $Session.Limitations.Add("The device time zone '$($candidate.Id)' from $($candidate.Source) is not known on this computer.")
+        $Session.Limitations.Add("The device time zone '$(Format-ITFoundValue $candidate.Id)' from $($candidate.Source) is not known on this computer.")
     }
     if ($candidates.Count -eq 0) {
         $Session.Limitations.Add("The device time zone is not in the package$(if ($null -ne $unread) { ' or could not be read' }), so times in IME logs are device local time and are not converted to UTC.")

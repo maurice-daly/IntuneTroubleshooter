@@ -255,6 +255,20 @@ function Get-ITFactFindingState {
         says that a drive was encrypted.
         An Identity finding (Category Identity), from Facts.Identity, is one snapshot at collection: stillPresent, or
         cannotTell when the device joined so shortly before that enrollment may not have finished.
+        A finding about a certificate (Category Certificates), from Facts.LocalIdentity.Certificates, is one snapshot at the
+        time the list was read on the device: stillPresent.
+
+        A finding about a Mac's enrollment or Platform SSO (Category Identity when the identity facts are a Mac's, or
+        PlatformSso) is one snapshot at collection: stillPresent. So are FileVault and Protection (a Mac's Security facts).
+        So is an Intune agent that does not run (Category Agent), from Facts.Agent, unless its log shows it at work just before the
+        collection: then it is cannotTell (Get-ITMacAgentRunState).
+        A finding about the profiles installed on a Mac (Category Profiles), from Facts.Settings, is one snapshot at
+        collection: stillPresent. One about a profile the Mac refuses (Category RefusedProfiles), from Facts.Setup, is stillPresent when
+        the last refusal is within two days of the end of the evidence, else cannotTell (Get-ITMacSetupPresence).
+        One about an error of single sign-on in a Mac's logs (Category SsoErrors), from Facts.Identity.SsoErrors, is
+        stillPresent when it repeats and the last one is within one period of the end of the evidence (Measure-ITRepeat),
+        else cannotTell: these logs do not say that signing in works again.
+
         A finding about a local administrator (Category LocalAdministrators), from Facts.LocalAdministrators, is one snapshot
         too: stillPresent, or cannotTell while Windows setup was not finished, when policies can still be on their way.
     #>
@@ -361,7 +375,9 @@ function Get-ITFactFindingState {
             }
             'Autopilot.TpmAttestationNotReady' {
                 $tpm = Get-ITPropertyValue $autopilot 'Tpm'
-                $required = $(try { [string](Get-ITFactCatalog -Name Autopilot).tpm.requiredVersion } catch { '2.0' })
+                # Module data that cannot be read is never replaced by a guess: the error goes to Merge-ITFactFinding, which
+                # names this finding and the message in Limits. The same holds for the other data files read below.
+                $required = [string](Get-ITFactCatalog -Name Autopilot).tpm.requiredVersion
                 $reasons = @(Get-ITTpmAttestationGap -Tpm $tpm -RequiredVersion $required)
                 if ($reasons.Count -eq 0) { return & $state 'cannotTell' 'The TPM facts do not show the TPM unready for attestation, so the finding''s state cannot be told.' }
                 $written = Get-ITPropertyValue $tpm 'WrittenAt'
@@ -433,7 +449,7 @@ function Get-ITFactFindingState {
         $silent = 'A sign-in that succeeds is not logged there, so whether it works again cannot be told.'
         foreach ($item in $items) { if ($item.Ongoing -eq $true) { return & $state 'stillPresent' "It was logged again about every $([Math]::Max(1, [int]$item.EveryMinutes)) minutes, and the last one$(& $at $last) is within that time of the end of the evidence." } }
         if (@($items | Where-Object { -not $_.Settled }).Count -eq 0) {
-            $note = $(try { [string](Get-ITPropertyValue (Get-ITPropertyValue (Get-ITFactCatalog -Name Entra).findings $items[0].Finding) 'settled') } catch { '' })
+            $note = [string](Get-ITPropertyValue (Get-ITPropertyValue (Get-ITFactCatalog -Name Entra).findings $items[0].Finding) 'settled')
             return & $state 'cannotTell' "It was logged for a short time only, the last one$(& $at $last), and not again before the end of the evidence. $silent$(if ($note) { " $note" })"
         }
         return & $state 'cannotTell' "The last one is$(& $at $last). $silent"
@@ -458,13 +474,19 @@ function Get-ITFactFindingState {
         if ((Get-ITPropertyValue $failure 'Ongoing') -eq $true) { return & $state 'stillPresent' "It failed again about every $([Math]::Max(1, [int](Get-ITPropertyValue $failure 'EveryMinutes'))) minutes, and the last one$(& $at $last) is within that time of the end of the evidence." }
         return & $state 'cannotTell' "$(if ($last -is [datetime]) { "The last one is$(& $at $last)." } else { 'It is logged without a time.' }) No event says whether the drive was encrypted after that."
     }
+    if ($category -eq 'PlatformSso' -or ($category -eq 'Identity' -and $null -ne (Get-ITPropertyValue (Get-ITPropertyValue $Facts 'Identity') 'PlatformSso'))) {
+        # A Mac: the enrollment, the installed profiles and the Platform SSO status are each one snapshot at collection.
+        $seen = Get-ITPropertyValue (Get-ITPropertyValue $Facts 'Identity') 'CapturedUtc'
+        if ($seen -isnot [datetime]) { $seen = $null }
+        return New-ITFactState -State 'stillPresent' -Why "This is how the Mac was when the package was collected$(& $at $seen). It is one snapshot, so a change made on the Mac or in the tenant since then may not show here." -FirstSeenUtc $seen -LastSeenUtc $seen -Occurrences 1
+    }
     if ($category -eq 'Identity') {
         $identity = Get-ITPropertyValue $Facts 'Identity'
         $enrollment = [string](Get-ITPropertyValue (Get-ITPropertyValue $identity 'Enrollment') 'State')
         $state = { param([string] $State, [string] $Why, [object[]] $Values = @()) New-ITFactState -State $State -Why $Why -FirstSeenUtc $null -LastSeenUtc $null -Occurrences 1 -Unrecognised $Values }
         $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
         if ($null -eq $identity -or $key -notin 'enrollment|none', 'enrollment|address') { return & $state 'cannotTell' "The identity facts have nothing for '$(Format-ITFoundValue $key)', so the finding's state cannot be told." @(& $unknown 'InstanceKey' $key) }
-        $soon = $(try { Test-ITIdentityJustJoined -Identity $identity -Catalog (Get-ITFactCatalog -Name Identity) } catch { $false })
+        $soon = Test-ITIdentityJustJoined -Identity $identity -Catalog (Get-ITFactCatalog -Name Identity)
         if ($enrollment -eq 'None' -and $soon) { return & $state 'cannotTell' "The device joined$(& $at (Get-ITPropertyValue (Get-ITPropertyValue $identity 'Join') 'LastJoinUtc')), shortly before the collection, so enrollment may not have finished." }
         $what = $(if ($key -eq 'enrollment|none') { 'the device was joined, had no enrollment in Intune, and dsregcmd /status showed no MDM address' } else { "dsregcmd /status showed an address that is not Intune's$(if ($enrollment -eq 'None') { ', and the device had no enrollment in Intune' })" })
         return & $state 'stillPresent' "At collection, $what. It is one snapshot, so a change made in the tenant since then may not show here."
@@ -479,7 +501,74 @@ function Get-ITFactFindingState {
         if ([string](Get-ITPropertyValue $administrators 'Setup') -eq 'InProgress') { return New-ITFactState -State 'cannotTell' -Why "The account was an administrator when the list was read$(& $at $read), but Windows setup was not finished, so a policy or Windows LAPS may still explain it." -FirstSeenUtc $first -LastSeenUtc $read -Occurrences 1 }
         return New-ITFactState -State 'stillPresent' -Why "The account was an administrator when the list was read$(& $at $read)." -FirstSeenUtc $first -LastSeenUtc $read -Occurrences 1
     }
-    New-ITFactState -State 'cannotTell' -Why "The fact finding's category '$(Format-ITFoundValue $category)' is not one this module version gives a state (Configuration, Services, Autopilot, StateHistory, Entra, BitLocker, Identity, LocalAdministrators)." -Unrecognised @(& $unknown 'Category' $category)
+    if ($category -eq 'Network') {
+        # One endpoint test, the latest in the package: a snapshot. Long before the end of the evidence it says little
+        # about now (Network.json, findings.staleHours).
+        $network = Get-ITPropertyValue $Facts 'Network'
+        $tested = $null
+        foreach ($run in @(Get-ITPropertyList $network 'Runs')) { $time = Get-ITPropertyValue $run 'CapturedUtc'; if ($time -is [datetime] -and ($null -eq $tested -or $time -gt $tested)) { $tested = $time } }
+        if ($null -eq $tested) { return New-ITFactState -State 'cannotTell' -Why 'The facts hold no endpoint test with a time, so the finding''s state cannot be told.' }
+        $stale = 24
+        $value = [int](Get-ITPropertyValue (Get-ITPropertyValue (Get-ITFactCatalog -Name Network) 'findings') 'staleHours')
+        if ($value -gt 0) { $stale = $value }
+        if ($EvidenceEndUtc -is [datetime] -and ($EvidenceEndUtc - $tested).TotalHours -gt $stale) {
+            return New-ITFactState -State 'cannotTell' -Why "The latest endpoint test ran$(& $at $tested), more than $stale hours before the end of the evidence, so it does not say how the network is now." -FirstSeenUtc $tested -LastSeenUtc $tested -Occurrences 1
+        }
+        return New-ITFactState -State 'stillPresent' -Why "The latest endpoint test in the package ran$(& $at $tested) and $(if ([string](Get-ITPropertyValue $Fact 'Id') -clike 'Network.Inspected.*') { 'got certificates from these issuers. It is one test: nothing after it shows other ones.' } else { 'did not reach these addresses. It is one test: nothing after it shows that they were reached.' })" -FirstSeenUtc $tested -LastSeenUtc $tested -Occurrences 1
+    }
+    if ($category -eq 'Agent') {
+        # Whether the Intune agent of a Mac runs (Facts.Agent): one snapshot, unless its log says it was at work just before.
+        $presence = Get-ITMacAgentRunState -Agent (Get-ITPropertyValue $Facts 'Agent')
+        return New-ITFactState -State $presence.State -Why $presence.Why -FirstSeenUtc $presence.SeenUtc -LastSeenUtc $presence.SeenUtc -Occurrences 1
+    }
+    if ($category -eq 'FileVault' -or $category -eq 'Protection') {
+        # FileVault and the protection of macOS, as the Mac answered at collection: one snapshot.
+        $read = Get-ITPropertyValue (Get-ITPropertyValue $Facts 'Security') 'CapturedUtc'
+        $seen = $(if ($read -is [datetime]) { $read })
+        return New-ITFactState -State 'stillPresent' -Why "This is how the Mac answered when the package was collected$(& $at $seen). It is one snapshot, so a change since then does not show here." -FirstSeenUtc $seen -LastSeenUtc $seen -Occurrences 1
+    }
+    if ($category -eq 'RefusedProfiles') {
+        # A profile the Mac refuses, from macOS's log of MDM commands (Facts.Setup).
+        $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
+        $entry = $null
+        foreach ($item in @(Get-ITPropertyList (Get-ITPropertyValue $Facts 'Setup') 'Refused')) { if ($null -ne $item -and "profileRefused|$(Get-ITPropertyValue $item 'Key')" -ceq $key) { $entry = $item } }
+        if ($null -eq $entry) { return New-ITFactState -State 'cannotTell' -Why "The facts have no refused profile '$(Format-ITFoundValue $key)', so the finding's state cannot be told." -Unrecognised @(& $unknown 'InstanceKey' $key) }
+        $presence = Get-ITMacSetupPresence -LastUtc $entry.LastUtc -EvidenceEndUtc $EvidenceEndUtc
+        return New-ITFactState -State $presence.State -Why $presence.Why -FirstSeenUtc $entry.FirstUtc -LastSeenUtc $entry.LastUtc -Occurrences $entry.Count
+    }
+    if ($category -eq 'SsoErrors') {
+        # Errors of single sign-on in a Mac's logs (Private/Mac/Get-ITMacSsoError.ps1). One finding can come from several logs.
+        $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
+        $items = @(Get-ITPropertyList (Get-ITPropertyValue (Get-ITPropertyValue $Facts 'Identity') 'SsoErrors') 'Items' | Where-Object { $key -and [string](Get-ITPropertyValue $_ 'Finding') -ceq $key })
+        if ($items.Count -eq 0) { return New-ITFactState -State 'cannotTell' -Why "The facts have no single sign-on error '$(Format-ITFoundValue $key)', so the finding's state cannot be told." -Unrecognised @(& $unknown 'InstanceKey' $key) }
+        $first = $null; $last = $null; $count = 0; $going = $null
+        foreach ($item in $items) {
+            if ($item.FirstUtc -is [datetime] -and ($null -eq $first -or $item.FirstUtc -lt $first)) { $first = $item.FirstUtc }
+            if ($item.LastUtc -is [datetime] -and ($null -eq $last -or $item.LastUtc -gt $last)) { $last = $item.LastUtc }
+            $count = [Math]::Min([long][int]::MaxValue, $count + $item.Count)
+            if ($item.Ongoing -eq $true -and $null -eq $going) { $going = $item }
+        }
+        if ($null -ne $going) { return New-ITFactState -State 'stillPresent' -Why "It was logged again about every $([Math]::Max(1, [Math]::Round([double]$going.EveryMinutes))) minutes, and the last one$(& $at $going.LastUtc) is within that time of the end of the evidence." -FirstSeenUtc $first -LastSeenUtc $last -Occurrences $count }
+        return New-ITFactState -State 'cannotTell' -Why "$(if ($null -ne $last) { "The last one is$(& $at $last)." } else { 'It is logged without a time.' }) These logs do not say whether signing in works again." -FirstSeenUtc $first -LastSeenUtc $last -Occurrences $count
+    }
+    # Updates of macOS (Private/Mac/Get-ITMacUpdateFact.ps1).
+    if ($category -eq 'MacUpdates') { return Get-ITMacUpdateFindingState -Fact $Fact -Facts $Facts }
+    if ($category -eq 'Profiles') {
+        # The profiles installed on a Mac, as the collector listed them: one snapshot at collection.
+        $collected = Get-ITPropertyValue (Get-ITPropertyValue $Facts 'Settings') 'CollectedUtc'
+        $seen = $(if ($collected -is [datetime]) { $collected })
+        return New-ITFactState -State 'stillPresent' -Why "The profiles were all installed when the package was collected$(& $at $seen). It is one snapshot, so a change made in the tenant since then may not show here." -FirstSeenUtc $seen -LastSeenUtc $seen -Occurrences 1
+    }
+    if ($category -eq 'Certificates') {
+        $certificates = Get-ITPropertyValue (Get-ITPropertyValue $Facts 'LocalIdentity') 'Certificates'
+        $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
+        $entry = @(foreach ($item in (Get-ITPropertyList $certificates 'Management')) { if ($key -and "certificate|$(Get-ITPropertyValue $item 'Provider')" -eq $key) { $item } })
+        if ($entry.Count -eq 0) { return New-ITFactState -State 'cannotTell' -Why "The facts have no certificate '$(Format-ITFoundValue $key)', so the finding's state cannot be told." -Unrecognised @(& $unknown 'InstanceKey' $key) }
+        $read = Get-ITPropertyValue $certificates 'CapturedUtc'
+        $end = Get-ITPropertyValue $entry[0] 'NotAfterUtc'
+        return New-ITFactState -State 'stillPresent' -Why "The certificate had expired when the list of certificates was read$(& $at $read). It is one snapshot: an enrollment made since then gives the device a new certificate." -FirstSeenUtc $end -LastSeenUtc $read -Occurrences 1
+    }
+    New-ITFactState -State 'cannotTell' -Why "The fact finding's category '$(Format-ITFoundValue $category)' is not one this module version gives a state (Configuration, Services, Autopilot, StateHistory, Entra, BitLocker, Identity, LocalAdministrators, Certificates, Network)." -Unrecognised @(& $unknown 'Category' $category)
 }
 
 function ConvertTo-ITFactEvidence {
@@ -630,6 +719,7 @@ function ConvertTo-ITFactAnalysisFinding {
         Confidence      = [string](Get-ITPropertyValue $Fact 'Confidence')
         State           = $State.State
         StateWhy        = $State.Why
+        StateLabel      = $null
         Title           = [string](Get-ITPropertyValue $Fact 'Title')
         WhatHappened    = [string](Get-ITPropertyValue $Fact 'Summary')
         WhyItMatters    = $null

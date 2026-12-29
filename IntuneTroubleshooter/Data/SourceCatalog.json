@@ -37,7 +37,8 @@
   ],
   "commands": [
     {"source": "Command:Dsregcmd", "parser": "Dsregcmd", "match": "\\\\Dsregcmd\\.exe /status", "itemName": "Dsregcmd_exe_status", "category": "Enrollment"},
-    {"source": "Command:WinHttpProxy", "parser": "WinHttpProxy", "match": "\\\\netsh\\.exe winhttp show proxy", "itemName": "netsh_exe_winhttp_show_proxy", "category": "Network"}
+    {"source": "Command:WinHttpProxy", "parser": "WinHttpProxy", "match": "\\\\netsh\\.exe winhttp show proxy", "itemName": "netsh_exe_winhttp_show_proxy", "category": "Network"},
+    {"source": "Command:Pnputil", "parser": "Text", "match": "\\\\pnputil\\.exe /enum-drivers", "itemName": "pnputil_exe_enum-drivers", "category": "Device"}
   ],
   "eventLogCategories": [
     {"match": "^(application|system)$", "category": "Device"},

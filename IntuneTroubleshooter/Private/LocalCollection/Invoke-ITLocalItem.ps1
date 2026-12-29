@@ -289,7 +289,7 @@ function Invoke-ITLocalItem {
             $outcome.reason = "Stopped after its time limit of $timeout seconds$(if ($Result.Problems) { "; $($Result.Problems)" })."
             return -2147023436   # ERROR_TIMEOUT, 0x800705b4
         }
-        if ($Result.ExitCode -eq 0 -and $target -and [System.IO.File]::Exists($target) -and (Get-Item -LiteralPath $target).Length -gt 0) {
+        if ($Result.ExitCode -eq 0 -and $target -and [System.IO.File]::Exists($target) -and (Get-Item -LiteralPath $target -ErrorAction Stop).Length -gt 0) {
             $outcome.outcome = 'Collected'
             if ($Result.Problems) { $outcome.reason = $Result.Problems }
             return 0

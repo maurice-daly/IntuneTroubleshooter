@@ -3,11 +3,15 @@ function Get-ITReportFolder {
     .SYNOPSIS
         The folder New-IntuneDiagnosticPackage writes its reports to: IntuneTroubleshooter\Reports in the common
         application data folder (C:\ProgramData), or the folder tests set in $script:ITSettings.
+    .DESCRIPTION
+        On a Mac the command runs as the signed-in account, which cannot write to a folder of the whole Mac: the folder
+        is IntuneTroubleshooter/Reports in that account's own application data (~/Library/Application Support).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
     if ($script:ITSettings['ReportFolder']) { return [string]$script:ITSettings['ReportFolder'] }
+    if (-not (Test-ITWindowsHost)) { return (Join-Path (Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)) 'IntuneTroubleshooter') 'Reports') }
     Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)) -ChildPath 'IntuneTroubleshooter\Reports'
 }
 
@@ -16,11 +20,13 @@ function Get-ITReportFileName {
     .SYNOPSIS
         The name of a local run's report: IntuneReport-<computer>-<yyyyMMddTHHmmssZ>.html, with the modes before the time
         when they limit it. The time is the start of the collection in UTC, as in the name of a kept package, so the two
-        can be matched, and names sort by time.
+        can be matched, and names sort by time. The name of a redacted report holds no computer:
+        IntuneReport-Redacted-<yyyyMMddTHHmmssZ>.html.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][AllowEmptyString()][string] $Computer, [Parameter(Mandatory)][datetime] $StartedUtc, [Parameter(Mandatory)][string[]] $Mode)
+    param([Parameter(Mandatory)][AllowEmptyString()][string] $Computer, [Parameter(Mandatory)][datetime] $StartedUtc, [Parameter(Mandatory)][string[]] $Mode, [switch] $Redact)
+    if ($Redact) { $Computer = 'Redacted' }
     $limit = $(if ($Mode -contains 'All') { '' } else { "$($Mode -join '-')-" })
     'IntuneReport-{0}-{1}{2}.html' -f $Computer, $limit, $StartedUtc.ToString("yyyyMMdd'T'HHmmss'Z'", [cultureinfo]::InvariantCulture)
 }
@@ -50,18 +56,22 @@ function New-ITLocalReport {
         [Parameter(Mandatory)][string] $Folder,
         [Parameter(Mandatory)][string] $Name,
         [Parameter(Mandatory)][string[]] $Mode,
+        [AllowNull()][AllowEmptyString()][string] $MacLapsAccount,
         [switch] $NoVersionCheck,
-        [switch] $NoRelaunch
+        [switch] $NoRelaunch,
+        [switch] $Redact
     )
     $problems = New-Object 'System.Collections.Generic.List[object]'
     $path = $null
     $staged = Join-Path $TempPath $Name
     $before = $script:ITStepOfCommand
     $script:ITStepOfCommand = $true
+    $more = @{}
+    if ($MacLapsAccount) { $more['MacLapsAccount'] = $MacLapsAccount }
     try {
         # The errors it writes are taken from its output (2>&1), not from -ErrorVariable, which also holds errors that
         # were handled inside it. The result itself is not returned: the report holds it.
-        Invoke-IntuneTroubleshooter -Path $PackagePath -Mode $Mode -ReportPath $staged -NoOpen -NoVersionCheck:$NoVersionCheck -NoRelaunch:$NoRelaunch -ErrorAction Continue 2>&1 |
+        Invoke-IntuneTroubleshooter -Path $PackagePath -Mode $Mode -ReportPath $staged -NoOpen -NoVersionCheck:$NoVersionCheck -NoRelaunch:$NoRelaunch -Redact:$Redact @more -ErrorAction Continue 2>&1 |
             ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $problems.Add($_) } }
     }
     catch { $problems.Add($_) }

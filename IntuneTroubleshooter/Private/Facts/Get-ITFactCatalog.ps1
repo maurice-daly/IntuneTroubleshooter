@@ -9,7 +9,7 @@ function Get-ITFactCatalog {
         the date strings into dates).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidateSet('Device', 'Services', 'Settings', 'SettingsAreas', 'Network', 'NetworkMac', 'SettingsMac', 'IdentityMac', 'SsoErrorsMac', 'SecurityMac', 'AdministratorsMac', 'AgentMac', 'SetupMac', 'UpdatesMac', 'AppUpdatesMac', 'Autopilot', 'StateHistory', 'DeliveryOptimization', 'Entra', 'BitLocker', 'Identity', 'LocalAdministrators', 'LocalIdentity')][string] $Name)
+    param([Parameter(Mandatory)][ValidateSet('Device', 'Services', 'Settings', 'SettingsAreas', 'Network', 'NetworkMac', 'SettingsMac', 'IdentityMac', 'SsoErrorsMac', 'SecurityMac', 'AdministratorsMac', 'AgentMac', 'SetupMac', 'UpdatesMac', 'AppUpdatesMac', 'Autopilot', 'StateHistory', 'DeliveryOptimization', 'Entra', 'BitLocker', 'Identity', 'LocalAdministrators', 'LocalIdentity', 'Updates')][string] $Name)
     # Created here, not in the .psm1: strict mode makes reading a script variable that was never set an error.
     if ($null -eq (Get-Variable -Name ITFactCatalogs -Scope Script -ErrorAction Ignore)) { $script:ITFactCatalogs = @{} }
     $catalog = $script:ITFactCatalogs[$Name]

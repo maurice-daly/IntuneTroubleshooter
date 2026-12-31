@@ -193,6 +193,9 @@ function ConvertTo-ITNetworkSnapshot {
 # is left out.) IP ranges are not swept: each result records the addresses its name resolved to. A documented host that
 # failed in a way no device could cause when the list was checked (the name did not exist, or its server gave a
 # certificate for another name) is kept, not tested, with that reason, so it cannot be taken for a fault of the device.
+# The three go-*.trouter hosts (added 29 Dec 2026) are from page I as Learn's search returned it that day: its Remote Help
+# row named them, one per region, 'rolling out March through June 2026'. The page itself then gave only their wildcard,
+# which it asks for in all regions for scripts and Win32 apps. All three resolved and answered HTTPS on that day.
 $script:ITEndpointListDate = '2026-12-18'
 $script:ITEndpointSource = @{
     I = 'https://learn.microsoft.com/intune/fundamentals/endpoints'
@@ -235,7 +238,9 @@ Intune|https|443|imeswdb-afd-hotfix.manage.microsoft.com|/||I|Scripts and Win32 
 Intune|https|443|imeswdc-afd-primary.manage.microsoft.com|/||I|Scripts and Win32 apps, Asia Pacific|
 Intune|https|443|imeswdc-afd-secondary.manage.microsoft.com|/||I|Scripts and Win32 apps, Asia Pacific|
 Intune|https|443|imeswdc-afd-hotfix.manage.microsoft.com|/||I|Scripts and Win32 apps, Asia Pacific|
-Intune|https|443|||*.trouter.communications.svc.cloud.microsoft|I|Scripts and Win32 apps|Learn documents no host under this wildcard.
+Intune|https|443|go-amer.trouter.communications.svc.cloud.microsoft|/|*.trouter.communications.svc.cloud.microsoft|I|Push connection of the Intune agent (IC3) and Remote Help, Americas and rest of world|
+Intune|https|443|go-eu.trouter.communications.svc.cloud.microsoft|/|*.trouter.communications.svc.cloud.microsoft|I|Push connection of the Intune agent (IC3) and Remote Help, Europe|
+Intune|https|443|go-apac.trouter.communications.svc.cloud.microsoft|/|*.trouter.communications.svc.cloud.microsoft|I|Push connection of the Intune agent (IC3) and Remote Help, Asia Pacific|
 Intune|https|443|intunemaape1.eus.attest.azure.net|/||I|Device health attestation (Windows 11), North America|
 Intune|https|443|intunemaape2.eus2.attest.azure.net|/||I|Device health attestation (Windows 11), North America|
 Intune|https|443|intunemaape3.cus.attest.azure.net|/||I|Device health attestation (Windows 11), North America|

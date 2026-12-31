@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.12.28",
+  "version": "2026.12.30",
   "about": "What a Mac package says about enrollment, Platform SSO and the certificates the Mac uses for Intune. Read by Get-ITMacIdentityFact. The extension and team identifiers, the settings a Platform SSO profile needs and the lowest Company Portal version are Microsoft's (references.configure, read on 28 December 2026). The words of 'app-sso platform -s' (registrationCompleted, POUserStateNormal) and the issuers of Intune's certificates were seen on Macs and are not documented, so each is named where it is used and a value that is not known is quoted, never taken as fine.",
   "platformSso": {
     "extensionIdentifier": "com.microsoft.CompanyPortalMac.ssoextension",
@@ -73,6 +73,25 @@
       "references": [
         "enroll"
       ]
+    },
+    "notEnrolledKeychain": {
+      "id": "Identity.NotEnrolled",
+      "key": "enrollment|none",
+      "category": "Identity",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "title": "This Mac is not enrolled in Intune, and Company Portal could not remove old items from the keychain",
+      "summary": "At collection, 'profiles status -type enrollment' said the Mac had no MDM enrollment, so it gets no profiles, apps or scripts from Intune. Company Portal's log has keychain error -25244 for {items}, last at {last} UTC: it could not delete what an earlier enrollment left there.",
+      "cause": "The keychain holds old or damaged items of an earlier enrollment. Microsoft gives this as the cause when a Mac cannot enroll, Company Portal says 'Your Mac cannot be enrolled at this time' and its log has these lines.",
+      "causeConfidence": "High confidence",
+      "recommendation": [
+        "Sign in to the Mac as a local administrator and open Keychain Access. Search for 'workplace' and delete all keys it finds.",
+        "Then delete the Microsoft items of the earlier enrollment that Microsoft's page lists, in the login keychain and in the System keychain. Follow the page for the exact names: other items can belong to apps in use.",
+        "Uninstall Company Portal, install the latest version from https://portal.manage.microsoft.com, and enroll the Mac again."
+      ],
+      "problem": "The Mac is not enrolled",
+      "problems": "Macs not enrolled",
+      "references": [ "keychain", "enroll" ]
     },
     "notApproved": {
       "id": "Identity.NotUserApproved",
@@ -244,6 +263,11 @@
     }
   },
   "references": {
+    "keychain": {
+      "title": "Keychain error -25244 when enrolling macOS devices in Intune",
+      "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/keychain-error-enrolling-macos-devices",
+      "checked": "2026-12-30"
+    },
     "domains": { "title": "Troubleshoot the Microsoft Enterprise SSO extension: associated domains and TLS inspection", "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-mac-sso-extension-plugin#deployment-troubleshooting" },
     "passwordMethod": {
       "title": "Configure Platform SSO: the Password method and the password policy",
@@ -306,6 +330,8 @@
       "Registered": "Registered",
       "NotEnabled": "Not enabled"
     },
-    "policyAssigned": "User is assigned Platform SSO policy"
+    "policyAssigned": "User is assigned Platform SSO policy",
+    "keychainStart": "failed to delete workplace join item with identifier ",
+    "keychainEnd": " with error code:-25244"
   }
 }

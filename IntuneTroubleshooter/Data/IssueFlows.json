@@ -10,7 +10,7 @@
     "impliedBy": "A step is completedImplied when a step it lists has its own direct evidence (completed, failed, repeating or inProgress from a rule) in the same attempt. Implication is not chained: each list is complete. The implied step takes the link confidence of the implying record, so an implication from a Possible link is Possible.",
     "macros": { "%GUID%": "[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}" },
     "evidenceStatus": {
-      "Observed": "Matched in the packages and checked by reading sampled raw records. 'observed' gives match counts per package, identical in Windows PowerShell 5.1 and PowerShell 7: A, B and C are numbers; D and E are arrays in package order (D1 to D5, E1 to E12). null: the source file is absent from that package. For counts carried over from 0.1.0 on A, B and C, null may also mean the file was present but held no events: the 0.1.0 script reported both the same way, and those counts were not re-run. D and E counts, and A and C counts for 0.2.0 patterns, give 0 for an empty file. A missing key: the pattern was not run on that package (B was not re-run for patterns added in 0.2.0). IME patterns were observed with the agent versions under packages. A pattern may also cite a doc for the meaning of its values.",
+      "Observed": "Matched in the packages and checked by reading sampled raw records. 'observed' gives match counts per package, identical in Windows PowerShell 5.1 and PowerShell 7: A, B and C are numbers; D and E are arrays in package order (D1 to D5, E1 to E12). null: the source file is absent from that package. For counts carried over from 0.1.0 on A, B and C, null may also mean the file was present but held no events: the 0.1.0 script reported both the same way, and those counts were not re-run. D and E counts, and A and C counts for 0.2.0 patterns, give 0 for an empty file. A missing key: the pattern was not run on that package (B was not re-run for patterns added in 0.2.0). IME patterns were observed with the agent versions under packages. A pattern may also cite a doc for the meaning of its values. A pattern with 'published' and no 'observed' was read in a screenshot of a real device's log in the article it names, not matched in a package: replace this with counts when a package has it.",
       "provedBy": "Which packages changed the pattern's status or text in this version, by label (for example 'D2' or 'E1-E12'). Absent: unchanged since 0.1.0.",
       "Documented": "Behaviour or meaning stated on a Microsoft page in 'doc'. Log text itself is never documented by Microsoft.",
       "Unverified": "Not seen in any package and not documented. 'needed' says what would confirm it. Engines must not draw a proven state from it."
@@ -412,7 +412,7 @@
       "regex": "^Failed to Get UserToken For Web Request with exception: ", "link": "threadSequence",
       "meaning": "The request for a user session went without a user token. Seen right before a 403 on the same request in C.", "status": "Observed", "observed": { "A": 0, "B": 0, "C": 4, "D": [0, 0, 0, 0, 0], "E": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
     { "id": "ime.aadtoken.oobe", "kind": "ime", "files": ["IntuneManagementExtension*.log"], "component": "IntuneManagementExtension",
-      "regex": "^Failed to get AAD token\\. len = \\d+ using client id (?<clientId>%GUID%) and resource id (?<resourceId>%GUID%), errorCode = (?<errorCode>\\d+)",
+      "regex": "^Failed to get AAD token\\. len = \\d+ using client id (?<clientId>%GUID%) and resource id (?<resourceId>%GUID%), errorCode = (?<errorCode>3399548929)\\b",
       "meaning": "Token request that needs a signed-in user, made while OOBE had none. errorCode 3399548929 (0xCAA10001) in every case, followed by 'Need user interaction to continue.' Logged as information (type 1). D1-D5 and the six E packages with ESP, 14 to 36 times; check-ins succeeded throughout. Noise during OOBE; not a check-in failure.",
       "status": "Observed", "observed": { "A": 0, "C": 0, "D": [14, 16, 16, 12, 32], "E": [0, 36, 28, 0, 0, 28, 26, 0, 0, 24, 0, 24] }, "provedBy": "D1-D5, E2, E3, E6, E7, E10, E12" },
     { "id": "ime.logonuser.fail", "kind": "ime", "files": ["IntuneManagementExtension*.log"], "component": "IntuneManagementExtension",
@@ -453,8 +453,15 @@
       "meaning": "Expected 401 from health reporting, not from check-in.", "status": "Observed", "observed": { "A": 2, "B": 216, "C": 299, "D": [null, null, null, null, null], "E": [null, null, null, null, null, null, null, null, null, null, null, null] } },
     { "id": "ime.cert.none", "kind": "ime", "files": ["IntuneManagementExtension*.log"], "regex": null,
       "status": "Unverified", "needed": "A device whose MDM certificate is missing or expired ('Found 0 MDM certificates' is the likely text but was never seen)." },
-    { "id": "ime.token.fail", "kind": "ime", "files": ["IntuneManagementExtension*.log"], "regex": null,
-      "status": "Unverified", "needed": "A package where the device check-in token cannot be obtained." },
+    { "id": "ime.token.fail", "kind": "ime", "files": ["IntuneManagementExtension*.log"], "component": "IntuneManagementExtension",
+      "regex": "^Failed to get AAD token\\. len = \\d+ using client id (?<clientId>%GUID%) and resource id (?<resourceId>%GUID%), errorCode = (?!3399548929\\b)(?<errorCode>\\d+)",
+      "meaning": "The line of ime.aadtoken.oobe with any other code: the agent got no token for the signed-in user. In the published log the agent first asked as its device check-in app and got 3399614465 (0xCAA20001) with AADSTS7000112 on the next record of the thread (ime.token.reason), then fell back to Microsoft Graph and got 3399614476 (0xCAA2000C) within the same second. 3399614476 alone only says that the request needs user interaction (Microsoft gives it for expired multifactor authentication): it does not prove that the app is disabled. The form of the line is proved by the packages, these two codes by the published log only.",
+      "status": "Observed", "published": { "title": "Failed to get AAD token: errorCode = 3399614476 (Rudy Ooms, Patch My PC)", "url": "https://patchmypc.com/blog/failed-to-get-aad-token-errorcode-3399614476/", "read": "2026-12-29" } },
+    { "id": "ime.token.reason", "kind": "ime", "files": ["IntuneManagementExtension*.log"], "component": "IntuneManagementExtension",
+      "regex": "^(?<reason>AADSTS\\d{4,8}): (?:Application '(?<appId>%GUID%)' ?(?:\\((?<appName>[^)\\r\\n]{1,100})\\))?)?", "link": "threadSequence",
+      "meaning": "The answer of Microsoft Entra ID to a token request, on the record after ime.token.fail on the same thread. AADSTS7000112 names an app whose service principal is disabled in the tenant. Seen in the published log only, in no package. The rest of the text can name a user and holds trace and correlation IDs: redact.",
+      "doc": "https://learn.microsoft.com/troubleshoot/entra/entra-id/app-integration/error-code-aadsts7000112-application-is-disabled",
+      "status": "Observed", "published": { "title": "Failed to get AAD token: errorCode = 3399614476 (Rudy Ooms, Patch My PC)", "url": "https://patchmypc.com/blog/failed-to-get-aad-token-errorcode-3399614476/", "read": "2026-12-29" } },
 
     { "id": "enr.certpolicy.sent", "kind": "event", "files": ["microsoft-windows-devicemanagement-enterprise-diagnostics-provider-enrollment.evtx"], "source": "EventLog:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Enrollment",
       "eventId": 4, "fields": {}, "status": "Observed", "observed": { "A": 7, "B": 5, "C": 6, "D": [2, 2, 2, 2, 2], "E": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2] } },
@@ -963,7 +970,7 @@
           "rules": [
             { "state": "completed", "pattern": "ime.token.ok", "link": "threadSequence" },
             { "state": "failed", "pattern": "ime.usertoken.fail", "link": "threadSequence", "note": "User token for a user session; device check-in can still work." },
-            { "state": "failed", "pattern": "ime.token.fail", "note": "Unverified text." }
+            { "state": "failed", "pattern": "ime.token.fail", "when": { "errorCode": "^33996144(?:65|76)$" }, "link": "threadSequence", "note": "No token for the signed-in user. The findings are IME-003 and IME-004, judged against later tokens and not against later requests." }
           ] },
         { "id": "locate", "label": "Find service", "zone": "cloud", "component": "Location service", "optional": false, "repeatable": true,
           "rules": [ { "state": "completed", "pattern": "ime.loc.ok" } ], "impliedBy": ["response"] },

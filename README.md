@@ -70,6 +70,9 @@ New-IntuneDiagnosticPackage
 report. The report is saved in `C:\ProgramData\IntuneTroubleshooter\Reports`. Without administrator rights it collects
 what it can and lists what it skipped.
 
+That includes Intune's Autopilot files and the TPM details. Collecting those two changes the device in small ways, so the
+command says what changes and asks first. Answer no, or add `-SkipAutopilot`, and everything else is still collected.
+
 While it runs, each phase is shown in its own colour: phases in cyan, what went well in green, warnings in yellow and
 failures in red. Set the `NO_COLOR` environment variable for plain text.
 
@@ -93,7 +96,7 @@ five minutes for the IME to log the app list again, so the report shows app name
    ```
 
 A full analysis of a Windows package took 12 to 41 seconds in our tests, with packages of 10 to 55 MB. Collecting on the
-device adds 8 to 30 seconds. On Windows, each command shows its own estimate before it starts.
+device adds 8 to 30 seconds, and about a minute more with the Autopilot files and the TPM details. On Windows, each command shows its own estimate before it starts.
 
 ### You are at the Mac (preview)
 
@@ -172,23 +175,30 @@ only.
 | `-KeepFolder` | Keeps the package as a folder. |
 | `-OutputPath` | Where to keep it: an existing local folder. On its own it keeps a ZIP there. Default: `%LOCALAPPDATA%\IntuneTroubleshooter\Packages`, on a Mac `~/Library/Application Support/IntuneTroubleshooter/Packages`. |
 
+**Autopilot files and TPM details** (Windows only, on by default when run as administrator)
+
+| Switch | What it does |
+|---|---|
+| `-SkipAutopilot` | Leaves out Intune's Autopilot files and the TPM details, and asks nothing. |
+| `-IncludeTpm:$false` | Leaves out the TPM details only. |
+| `-IncludeAutopilot`, `-IncludeTpm` | Not needed. Named, they are required: with the answer no, or where nobody can answer, the command stops and collects nothing. |
+
+> [!IMPORTANT]
+> These come from the same Windows tool that Intune runs. It can create a TPM identity key and Autopilot markers in UEFI,
+> and Windows then removes its oldest Autopilot trace. The module does not undo this. The command lists the changes and asks
+> before it collects anything. Where nobody can answer, such as in a scheduled task, it leaves the two out with a warning,
+> unless you give `-Force`.
+
 **Collecting more** (Windows only, off by default)
 
 | Switch&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it adds | Time or effect |
 |---|---|---|
-| `-IncludeAutopilot` | Intune's Autopilot files, for Autopilot and enrollment problems | About a minute. **Changes the device**, so it asks first. Needs administrator rights. |
-| `-IncludeTpm` | The TPM details. Only together with `-IncludeAutopilot` | About 8 seconds. Asks first. Needs administrator rights. |
 | `-IncludeDism` | The two DISM package lists | Can take many minutes. Needs administrator rights. |
 | `-IncludeMsInfo` | The System Information report (`msinfo32`) | Can take more than five minutes. |
 | `-IncludeEnergyReport` | The energy report (`powercfg /energy`) | About two minutes. Needs administrator rights. |
 | `-IncludePing` | 50 pings of the computer itself | About 50 seconds. |
 
-The analysis does not need the last four. They are there to match Intune's own collection.
-
-> [!IMPORTANT]
-> `-IncludeAutopilot` runs the same Windows tool as Intune does. It can create a TPM identity key and Autopilot markers in
-> UEFI, and Windows then removes its oldest Autopilot trace. The module does not undo this. The command lists the changes and asks
-> before it collects anything.
+The analysis does not need these. They are there to match Intune's own collection.
 
 **On a Mac only**
 
@@ -205,7 +215,7 @@ The analysis does not need the last four. They are there to match Intune's own c
 | `-SkipAppNameRefresh` | Windows only. Does not restart the Intune Management Extension to get the app names. By default, when its logs no longer hold the app list, an elevated run restarts it and waits up to five minutes for the list, so the report shows app names instead of IDs. The check-in that follows can install or retry a required app, as after a restart of Windows. |
 | `-NoVersionCheck` | Does not ask the PowerShell Gallery for a newer version of the module. |
 | `-WhatIf` | Shows what would be collected, and runs nothing. |
-| `-Force` | Answers yes to the question of `-IncludeAutopilot` and `-IncludeTpm`. Needed where nobody can answer, such as a scheduled task. `-Confirm:$false` does the same. |
+| `-Force` | Answers yes to the question about the Autopilot files and the TPM details. Needed to collect them where nobody can answer, such as a scheduled task. `-Confirm:$false` does the same. |
 | `-NoRelaunch` | Stays in Windows PowerShell 5.1 for the analysis, also when PowerShell 7 is installed. |
 
 ### Invoke-IntuneTroubleshooter
@@ -266,13 +276,12 @@ does not need, and says so.
 Run the first two in PowerShell as administrator, on Windows.
 
 ```powershell
-# At the device: every item of Intune's Collect diagnostics, the slow ones too, but not its Autopilot and TPM areas
+# At the device: every item of Intune's Collect diagnostics, the slow ones too
 # (can take half an hour: the two DISM lists took about ten minutes each on a test computer)
 New-IntuneDiagnosticPackage -IncludeDism -IncludeMsInfo -IncludeEnergyReport -IncludePing
 
-# The same, with Intune's Autopilot files and the TPM details
-# (these change the device, so the command lists the changes and asks first; -Force answers yes)
-New-IntuneDiagnosticPackage -IncludeDism -IncludeMsInfo -IncludeEnergyReport -IncludePing -IncludeAutopilot -IncludeTpm
+# At the device: without the Autopilot files and the TPM details, so nothing is asked
+New-IntuneDiagnosticPackage -SkipAutopilot
 
 # At the device: report on apps and updates only
 New-IntuneDiagnosticPackage -Mode Applications, Updates
@@ -280,8 +289,8 @@ New-IntuneDiagnosticPackage -Mode Applications, Updates
 # At the device: keep the package as a ZIP too
 New-IntuneDiagnosticPackage -Zip -OutputPath D:\Cases
 
-# At the device: an Autopilot problem, with Intune's Autopilot files
-New-IntuneDiagnosticPackage -Mode Autopilot, Enrollment -IncludeAutopilot
+# At the device: an Autopilot problem
+New-IntuneDiagnosticPackage -Mode Autopilot, Enrollment
 
 # At a Mac: also a day of Apple's own log, and the name of the administrator account Intune creates
 New-IntuneDiagnosticPackage -AppleLogHours 24 -MacLapsAccount '{{serialNumber}}-admin'
@@ -335,7 +344,8 @@ uses the network:
 
 > [!WARNING]
 > Without `-Redact`, reports and saved results hold device names, user names, IDs and log lines, and with Autopilot files
-> also the hardware hash. Packages are never redacted. Share them only with people who may see that, and never attach
+> also the hardware hash. Packages are never redacted: one you keep holds the hardware hash and the TPM's public key too,
+> unless the Autopilot files were left out. Share them only with people who may see that, and never attach
 > them to a public issue.
 
 ### Sharing a report: `-Redact`

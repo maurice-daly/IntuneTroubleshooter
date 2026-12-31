@@ -19,7 +19,9 @@ function Get-ITBitLockerFact {
         step "Turn on BitLocker", and whether a failure is over (Add-ITBitLockerState). The policy settings come from the
         settings facts, so a package from Intune has them as well.
 
-        Findings: one for each drive whose key was not saved, and one for each other reason BitLocker could not be turned on.
+        Applied says whether Windows put the policy from Intune to work (Get-ITBitLockerApplied).
+
+        Findings: one for a policy that was not put to work, one for each drive whose key was not saved, and one for each other reason BitLocker could not be turned on.
         One that a saved key follows, or for a drive that was protected when it was read, is Informational. Get-ITFactFindingState gives the state.
 
         The names of the event fields are not documented, so a drive and a code are also found by their form, and a drive
@@ -31,7 +33,7 @@ function Get-ITBitLockerFact {
         The settings facts (Get-ITAppliedSetting), for the BitLocker policy settings.
     .OUTPUTS
         IntuneTroubleshooter.BitLockerFacts: Evidence (Read, Partial or NoEvidence), Reason, Log, State (whether the
-        drives were read: Evidence, Reason, ReadUtc, WithoutLetter), Policies, PolicyOthers, Drives, EndUtc, References, Findings,
+        drives were read: Evidence, Reason, ReadUtc, WithoutLetter), Policies, PolicyOthers, Applied, Drives, EndUtc, References, Findings,
         Problems. Evidence, Reason and Log are about the event log.
     #>
     [CmdletBinding()]
@@ -40,7 +42,7 @@ function Get-ITBitLockerFact {
     $result = [ordered]@{
         PSTypeName = 'IntuneTroubleshooter.BitLockerFacts'
         Evidence = 'NoEvidence'; Reason = $null; Log = $null
-        State = $null; Policies = [object[]]@(); PolicyOthers = [string[]]@(); Drives = [object[]]@()
+        State = $null; Policies = [object[]]@(); PolicyOthers = [string[]]@(); Applied = $null; Drives = [object[]]@()
         EndUtc = $null; References = $null; Findings = [object[]]@(); Problems = [object[]]@()
     }
     $catalog = $null
@@ -84,7 +86,7 @@ function Get-ITBitLockerFact {
     else { $result.Evidence = 'Read' }
     $result.EndUtc = $(if ($Session.PSObject.Properties['CollectedAtUtc'] -and $Session.CollectedAtUtc -is [datetime]) { $Session.CollectedAtUtc } else { $log.LastUtc })
 
-    $state = [pscustomobject]@{ Evidence = 'NoEvidence'; Reason = 'How the drives are encrypted could not be read from the package.'; ReadUtc = $null; WithoutLetter = $null; Drives = [object[]]@() }
+    $state = [pscustomobject]@{ Evidence = 'NoEvidence'; Reason = 'How the drives are encrypted could not be read from the package.'; ReadUtc = $null; WithoutLetter = $null; File = $null; Drives = [object[]]@() }
     try { $state = Get-ITBitLockerState -Session $Session -Catalog $catalog -Problems $problems }
     catch { Add-ITFactProblem -List $problems -Area 'BitLocker' -Source ([string]$catalog.state.source) -Message (Get-ITErrorText $_) }
     $result.State = [pscustomobject]@{ Evidence = $state.Evidence; Reason = $state.Reason; ReadUtc = $state.ReadUtc; WithoutLetter = $state.WithoutLetter }
@@ -99,6 +101,8 @@ function Get-ITBitLockerFact {
         Add-ITBitLockerState -Drives $drives -State $state -Policy $policy -Catalog $catalog
         $build = [string](Get-ITPropertyValue (Get-ITPropertyValue (Get-ITPropertyValue $Device 'Windows') 'Value') 'Build')
         $result.Findings = [object[]]@(foreach ($drive in $drives) { ConvertTo-ITBitLockerFinding -Drive $drive -Catalog $catalog -Build $build })
+        $result.Applied = Get-ITBitLockerApplied -State $state -Settings $Settings -Drives $drives -Log $result.Log -Catalog $catalog
+        $result.Findings = [object[]]@(@($result.Findings) + @(ConvertTo-ITBitLockerAppliedFinding -Applied $result.Applied -ReadUtc $state.ReadUtc -Catalog $catalog))
         # The findings hold the evidence; the facts keep what tells their state.
         foreach ($drive in $drives) {
             $drive.Failures = [object[]]@(foreach ($failure in $drive.Failures) {

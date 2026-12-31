@@ -269,6 +269,17 @@ function Invoke-ITAnalysis {
             if ($historyFindings.Count) { $facts.Findings = [object[]]@(@($facts.Findings) + $historyFindings) }
         }
         catch { $limits.Add("Failures that only the Autopilot collector saw could not be looked for: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_)). They are still in Facts.StateHistory.") }
+        # Automatic enrollment that failed and a remote wipe Windows could not run (Get-ITIdentityEventFinding): one finding
+        # for a failure the enrollment flow or the identity facts show already.
+        if ($null -ne (Get-ITPropertyValue $facts 'Identity')) {
+            try {
+                $enrolledUtc = $null
+                foreach ($match in (Get-ITPatternMatchList -Index $index -PatternId 'enr.ok')) { if ($match.TimeUtc -is [datetime] -and ($null -eq $enrolledUtc -or $match.TimeUtc -gt $enrolledUtc)) { $enrolledUtc = $match.TimeUtc } }
+                $eventFindings = @(Get-ITIdentityEventFinding -Identity $facts.Identity -FactFindings @($facts.Findings) -Findings $findingArray -EnrolledUtc $enrolledUtc -LocalIdentity (Get-ITPropertyValue $facts 'LocalIdentity') -Knowledge $Knowledge)
+                if ($eventFindings.Count) { $facts.Findings = [object[]]@(@($facts.Findings) + $eventFindings) }
+            }
+            catch { $limits.Add("The findings about automatic enrollment and a remote wipe could not be made: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) ($(Get-ITErrorWhere -ErrorRecord $_)). The events are still in Facts.Identity.Events.") }
+        }
         # Local administrators nothing explains (Get-ITLocalAdministratorFinding), beside setup and what Intune ran then.
         if ($null -ne (Get-ITPropertyValue $facts 'LocalAdministrators')) {
             try {
@@ -771,7 +782,7 @@ function Get-ITSessionTally {
     .DESCRIPTION
         From the record that ends a session, as the flows' own steps read it (Data/IssueFlows.json). An MDM sync session
         ends with event 209: HRESULT 0x0 is Succeeded, any other is Failed. An IME check-in request succeeded when it
-        has a reply (ime.req.ok), also after a retry, and failed when it has only errors. A session without such a
+        has a reply (ime.req.ok), also after a retry, and failed when it has only errors or stopped without a token. A session without such a
         record is NoEnd: it was still running, or its end is not in the package.
     .OUTPUTS
         An object with Succeeded, Failed and NoEnd, or null. The check-ins of a Mac's agent (macAgentCheckIn) are counted
@@ -793,6 +804,7 @@ function Get-ITSessionTally {
                 { $_ -in 'ime.req.webex', 'ime.req.noproxy', 'ime.req.dns' } { $bad = $true }
             }
         }
+        if (-not $good -and -not $bad -and $flowId -eq 'imeCheckIn') { $bad = Test-ITTokenFailedLast -Items $attempt.Items }
         if ($good) { $succeeded++ } elseif ($bad) { $failed++ } else { $noEnd++ }
     }
     [pscustomobject]@{ Succeeded = $succeeded; Failed = $failed; NoEnd = $noEnd }

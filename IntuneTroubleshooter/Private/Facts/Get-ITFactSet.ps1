@@ -82,7 +82,7 @@ function Get-ITFactSet {
         Identity     = 'join, enrollment in Intune and MDM addresses'
         LocalAdministrators = 'members of the local Administrators group'
         LocalIdentity = 'certificates, Windows Hello for Business policy and hybrid join, read on the device'
-        Updates      = 'updates Windows offers'
+        Updates      = 'updates Windows offers, and where they come from'
     }
     $leftOut = New-Object 'System.Collections.Generic.List[string]'
     foreach ($name in 'Settings', 'Autopilot', 'StateHistory', 'DeliveryOptimization', 'Entra', 'BitLocker', 'Identity', 'LocalAdministrators', 'LocalIdentity', 'Updates') {
@@ -115,24 +115,24 @@ function Get-ITFactSet {
     $network = & $area 'Network' { Get-ITNetworkFact -Session $Session -Ipconfig $ipconfig }
     $autopilot = & $area 'Autopilot' { Get-ITAutopilotFact -Session $Session }
     $history = & $area 'StateHistory' { Get-ITStateHistoryFact -Session $Session }
-    # Its policies are among the settings, which a run without the policy flows leaves out: they are then read for it
-    # alone, and stay out of the facts.
+    # Its policies, and those of the update facts, are among the settings, which a run without the policy flows leaves
+    # out: they are then read for these two alone, and stay out of the facts.
     $deliverySettings = $settings
-    if ($leftOut.Contains('Settings') -and -not $leftOut.Contains('DeliveryOptimization')) {
+    if ($leftOut.Contains('Settings') -and -not ($leftOut.Contains('DeliveryOptimization') -and $leftOut.Contains('Updates'))) {
         try { $deliverySettings = Get-ITAppliedSetting -Session $Session }
-        catch { Add-ITFactProblem -List $problems -Area 'DeliveryOptimization' -Source 'Settings' -Message "The policies for Delivery Optimization could not be read: $(Get-ITErrorText $_)" }
+        catch { Add-ITFactProblem -List $problems -Area 'DeliveryOptimization' -Source 'Settings' -Message "The policies for Delivery Optimization and Windows Update could not be read: $(Get-ITErrorText $_)" }
     }
     $delivery = & $area 'DeliveryOptimization' { Get-ITDeliveryOptimizationFact -Session $Session -Settings $deliverySettings }
     $entra = & $area 'Entra' { Get-ITEntraFact -Session $Session -Autopilot $(if ($null -ne $autopilot) { $autopilot.Autopilot }) }
     $bitlocker = & $area 'BitLocker' { Get-ITBitLockerFact -Session $Session -Device $(if ($null -ne $device) { $device.Device }) -Settings $settings }
     $identity = & $area 'Identity' { Get-ITIdentityFact -Session $Session -Autopilot $(if ($null -ne $autopilot) { $autopilot.Autopilot }) -Entra $entra -Device $(if ($null -ne $device) { $device.Device }) }
     $administrators = & $area 'LocalAdministrators' { Get-ITLocalAdministratorFact -Session $Session -Identity $identity }
-    $localIdentity = & $area 'LocalIdentity' { Get-ITLocalIdentityFact -Session $Session }
-    $updates = & $area 'Updates' { Get-ITUpdateFact -Session $Session }
+    $localIdentity = & $area 'LocalIdentity' { Get-ITLocalIdentityFact -Session $Session -Autopilot $(if ($null -ne $autopilot) { $autopilot.Autopilot }) }
+    $updates = & $area 'Updates' { Get-ITUpdateFact -Session $Session -Settings $deliverySettings }
     if ($null -ne $autopilot -and $autopilot.PSObject.Properties['Notes']) { foreach ($note in $autopilot.Notes) { if ($note) { $notes.Add([string]$note) } } }
 
     $findings = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($part in @($settings, $services, $network, $autopilot, $entra, $bitlocker, $identity, $localIdentity)) {
+    foreach ($part in @($settings, $services, $network, $autopilot, $entra, $bitlocker, $identity, $localIdentity, $updates)) {
         if ($null -ne $part -and $part.PSObject.Properties['Findings']) { foreach ($finding in $part.Findings) { $findings.Add($finding) } }
     }
     # Expected when a data file cannot be read: the facts made from it have reported that already, with the reason
@@ -155,6 +155,7 @@ function Get-ITFactSet {
             Identity      = $(try { (Get-ITFactCatalog -Name Identity).version } catch { $null })
             LocalAdministrators = $(try { (Get-ITFactCatalog -Name LocalAdministrators).version } catch { $null })
             LocalIdentity = $(try { (Get-ITFactCatalog -Name LocalIdentity).version } catch { $null })
+            Updates       = $(try { (Get-ITFactCatalog -Name Updates).version } catch { $null })
         }
         Device        = $(if ($null -ne $device) { $device.Device })
         Collection    = $(if ($null -ne $device) { $device.Collection })

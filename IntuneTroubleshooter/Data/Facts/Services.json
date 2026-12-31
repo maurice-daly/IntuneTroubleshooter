@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "2026.12.19",
-  "description": "Windows services that Intune management depends on, checked against the Services section of the msinfo32 report in the package. expect: 'Running' means the service should be running when the logs were gathered; 'NotDisabled' means it starts on demand, so only a Disabled start mode is a problem. Each role and impact is written from the pages in references, read on the date in checked; impact says so where Microsoft does not document it.",
+  "version": "2026.12.30",
+  "description": "Windows services that Intune management depends on, checked against the Services section of the msinfo32 report in the package. expect: 'Running' means the service should be running when the logs were gathered; 'NotDisabled' means it starts on demand, so only a Disabled start mode is a problem. Each role and impact is written from the pages in references, read on the date in checked (the file's, or the reference's own when it has one); impact says so where Microsoft does not document it.",
   "checked": "2026-12-19",
   "states": ["Stopped", "Start Pending", "Stop Pending", "Running", "Continue Pending", "Pause Pending", "Paused", "Unknown"],
   "startModes": ["Boot", "System", "Auto", "Manual", "Disabled"],
@@ -117,6 +117,50 @@
       "mark": "Documented",
       "references": [
         {"title": "Guidance on disabling system services on Windows IoT Enterprise (Device Management Enrollment Service)", "url": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services"}
+      ]
+    },
+    {
+      "name": "UsoSvc",
+      "displayName": "Update Orchestrator Service",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "Medium",
+      "stoppedSeverity": null,
+      "role": "Manages Windows updates: Windows Update depends on it. Its default start mode is Manual, so it is often stopped and that is normal.",
+      "impact": "Microsoft says that without this service the device cannot download and install the latest updates.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Guidance on disabling system services on Windows IoT Enterprise (Update Orchestrator Service for Windows Update)", "url": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services", "checked": "2026-12-30"},
+        {"title": "Windows Update issues troubleshooting (My device is frozen at scan)", "url": "https://learn.microsoft.com/troubleshoot/windows-client/installing-updates-features-roles/windows-update-issues-troubleshooting", "checked": "2026-12-30"}
+      ]
+    },
+    {
+      "name": "MpsSvc",
+      "displayName": "Windows Defender Firewall",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "Medium",
+      "stoppedSeverity": null,
+      "role": "The Windows firewall. Microsoft does not support stopping this service.",
+      "impact": "Microsoft documents that update downloads stay at 0% with error 0x800706D9 while it is disabled.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Windows Update issues troubleshooting (Error 0x800706D9 if the Windows Defender Firewall service is disabled)", "url": "https://learn.microsoft.com/troubleshoot/windows-client/installing-updates-features-roles/windows-update-issues-troubleshooting", "checked": "2026-12-30"},
+        {"title": "Guidance on disabling system services on Windows IoT Enterprise (Windows Defender Firewall)", "url": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services", "checked": "2026-12-30"}
+      ]
+    },
+    {
+      "name": "wlidsvc",
+      "displayName": "Microsoft Account Sign-in Assistant",
+      "expect": "NotDisabled",
+      "optional": false,
+      "disabledSeverity": "Low",
+      "stoppedSeverity": null,
+      "role": "Gets the global device ID that Windows Update sends when it looks for feature updates. The setting Microsoft Account sign-in assistant in an Intune device restrictions profile (Cloud and Storage) can disable it.",
+      "impact": "Microsoft documents that feature updates are never offered while it is disabled; other updates still install. If a device restrictions profile disabled it, set Microsoft Account sign-in assistant to Not configured there.",
+      "mark": "Documented",
+      "references": [
+        {"title": "Windows 10 feature updates not offered on Intune-managed devices", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-configuration/windows-feature-updates-never-offered", "checked": "2026-12-30"}
       ]
     }
   ]

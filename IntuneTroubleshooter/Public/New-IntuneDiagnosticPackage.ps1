@@ -17,16 +17,17 @@ function New-IntuneDiagnosticPackage {
         Intune's items, which contacts Microsoft Entra ID (on a domain-joined device that cannot join Microsoft Entra
         hybrid, also a domain controller and the device registration service), as it does when Intune collects; and
         MdmDiagnosticsTool (item 33, in an elevated session), which looks up the name of the device's MDM server
-        (checkin.dm.microsoft.com on a test computer) while it writes its report, with or without the switches below
+        (checkin.dm.microsoft.com on a test computer) while it writes its report, with or without Intune's areas
         (whether it also connects was not traced).
 
         Items that would write outside those folders are not run, and say why: MpCmdRun -GetFiles (Defender support
-        files) and the WLAN report. MdmDiagnosticsTool runs with -out, which writes only to the folder given, in place of
-        Intune's areas, which write to ProgramData and request a TPM attestation key; makecab.exe then packs its
-        MDMDiagReport.xml and three event logs into the cab Intune's item writes, so the applied settings can be read.
-        -IncludeAutopilot runs it with Intune's Autopilot, DeviceProvisioning and DeviceEnrollment areas instead, and
-        -IncludeTpm adds Intune's tpm area; these change the device, so the command asks before it runs them (see those
-        parameters). Five slow items are off by default, each with a switch that runs it: the two DISM package lists (-IncludeDism),
+        files) and the WLAN report. In an elevated session MdmDiagnosticsTool runs by default with Intune's Autopilot,
+        DeviceProvisioning, DeviceEnrollment and tpm areas, so the package has the Autopilot files and the TPM details.
+        These areas change the device, so the command asks before it runs them (see -IncludeAutopilot and -IncludeTpm).
+        When that run fails, the tool runs once more with -out, and a warning says so.
+        With -SkipAutopilot, when the answer is no, or where nobody can answer and -Force is not given, it runs with -out
+        instead, which writes only to the folder given; makecab.exe then packs its MDMDiagReport.xml and three event logs
+        into the cab Intune's item writes, so the applied settings can still be read. Five slow items are off by default, each with a switch that runs it: the two DISM package lists (-IncludeDism),
         msinfo32 /report (-IncludeMsInfo), the energy report (-IncludeEnergyReport) and the 50 pings of localhost
         (-IncludePing); the files they write are then not copied either. Items that need elevation are not run in a
         session that is not elevated, and say so. Every item's result (Collected, NotFound, Failed, Skipped, TimedOut) is
@@ -63,24 +64,25 @@ function New-IntuneDiagnosticPackage {
         certutil -store, lists the intermediate CA store only). hello.json holds the Windows Hello for Business policy
         keys of Group Policy and of MDM, which must not both be set. hybrid-join.json holds what steers a Microsoft Entra
         hybrid join: whether the device is in a domain, the tenant set in the registry, the device registration and
-        automatic MDM enrollment policies, and when the join and enrollment tasks last ran and with what result. Beside
+        automatic MDM enrollment policies, the tenants whose sign-in details Windows holds (ID and two addresses), and when the
+        join and enrollment tasks last ran and with what result. Beside
         it, netsetup.log is the last 2 MB of the domain join log (%windir%\debug\NetSetup.log), which names the domain,
         its domain controllers and the accounts used to join.
 
         IntuneTroubleshooter-LocalCollection/windows-update.json lists the updates Windows offers this device now, with their
         titles and IDs, when Windows last scanned for updates, and the build of Windows. The Windows Update Agent reads them
         from its last scan: nothing is sent, downloaded or installed. The report uses it to tell an update that Windows still
-        offers from an old failure.
+        offers from an old failure. It also holds the policies that decide whether updates come from Windows Update or from a
+        WSUS server; of the server only that one is set, not its name.
 
         The collection runs as the signed-in account, not as SYSTEM as Intune's does. These outputs differ from Intune's:
         certutil -store -user my lists this account's certificates (run with -silent, so a key that would ask this
         account for a PIN or gesture fails its test instead of waiting); dsregcmd /status shows this account's user state;
         %temp% is the module's private folder for the files its own commands write, and SYSTEM's temporary folder
-        (%windir%\Temp) for the logs other programs write there; the MDM diagnostics cab holds only MDMDiagReport.xml
-        and three event logs (not the MDM registry dump or Autopilot files of Intune's) unless -IncludeAutopilot is
-        given, and only in an elevated session; with -IncludeAutopilot it lacks the TPM outputs of Intune's tpm area
-        unless -IncludeTpm is given, it lacks the Autopilot device link CSV, and its registry dump holds this account's
-        HKCU keys, not SYSTEM's; the slow items above are missing unless their switches are given, and device.json is there instead of
+        (%windir%\Temp) for the logs other programs write there; the MDM diagnostics cab is collected only in an
+        elevated session, it lacks the Autopilot device link CSV, and its registry dump holds this account's HKCU keys,
+        not SYSTEM's; without Intune's areas (-SkipAutopilot, or the question not answered with yes) it holds only
+        MDMDiagReport.xml and three event logs; the slow items above are missing unless their switches are given, and device.json is there instead of
         msinfo32's report; and the endpoint test uses this account's certificate stores (the WinHTTP proxy is
         machine-wide, as the collector reads it). See docs/adr/0020-local-collection.md.
 
@@ -125,13 +127,13 @@ function New-IntuneDiagnosticPackage {
 
         The switches that collect something of Windows (-IncludeDism, -IncludeMsInfo, -IncludeEnergyReport,
         -IncludePing, -IncludeAutopilot, -IncludeTpm) stop the command on a Mac before anything is collected.
-        -SkipAppNameRefresh and -Force change nothing there. -AppleLogHours is for a Mac only. The time a run takes on a Mac has not been measured yet,
+        -SkipAppNameRefresh, -SkipAutopilot and -Force change nothing there. -AppleLogHours is for a Mac only. The time a run takes on a Mac has not been measured yet,
         so the introduction gives none. See docs/MACOS-COLLECTOR.md.
     .PARAMETER Mode
         What to analyse and report, one or more: All (default), Applications, Scripts, Policies, Updates, Agent, Enrollment
         or Setup, as for Invoke-IntuneTroubleshooter, on Windows and on a Mac. IME and Autopilot are the Windows names of
         Agent and Setup and work on both. The collection is the same in every mode: on Windows, Autopilot has more to show
-        with -IncludeAutopilot.
+        when the Autopilot files are collected (an elevated session, without -SkipAutopilot).
     .PARAMETER NoReport
         Collect without an analysis and a report.
     .PARAMETER NoOpen
@@ -195,12 +197,17 @@ function New-IntuneDiagnosticPackage {
     .PARAMETER IncludePing
         Also run Intune's ping -n 50 localhost item (item 41), which is left out by default: the analysis does not read
         it, and it takes about 50 seconds. It pings this computer only; the endpoint test is separate.
+    .PARAMETER SkipAutopilot
+        Do not collect the Autopilot files and the TPM details, which an elevated run collects by default, and do not ask
+        about them. MdmDiagnosticsTool (item 33) then runs with -out, which changes nothing on the device. To leave out
+        the TPM details only, use -IncludeTpm:$false.
     .PARAMETER IncludeAutopilot
-        Run MdmDiagnosticsTool (item 33) with Intune's Autopilot, DeviceProvisioning and DeviceEnrollment areas and
+        On by default, in an elevated session (owner's request, 29 December 2026); -SkipAutopilot turns it off. Runs
+        MdmDiagnosticsTool (item 33) with Intune's Autopilot, DeviceProvisioning and DeviceEnrollment areas and
         -cab, in place of -out, so the MDM diagnostics cab has the layout of Intune's: the MDM report, the MDM registry
         dump, the Autopilot files, DiagnosticsFrameworkData.json, the event logs of those areas and their traces. The
         analysis then reads the Autopilot and registry dump sources as it does from Intune's cab. Intune's tpm area is
-        left out, because it requests an attestation identity key, and so is HololensFallbackDeviceOwner.
+        added by -IncludeTpm, which is on by default too; HololensFallbackDeviceOwner is left out.
 
         These areas change the computer, as they do when Intune collects. In each of two measured runs on a test
         computer (20 December 2026) the tool wrote a new DiagnosticLogCSP Autopilot trace in ProgramData, and Windows
@@ -210,11 +217,13 @@ function New-IntuneDiagnosticPackage {
         created three Autopilot device link markers, which Windows keeps in UEFI, and the TPM identity key. Each run
         took about a minute, and the cab was 22 MB. The module does not undo these changes.
 
-        Before item 33 runs this way, the command shows these changes and asks whether to go on; nothing is collected
-        until the answer is yes. -Force or -Confirm:$false skips the question. Where nobody can answer (a service or
-        scheduled task, PowerShell started with -NonInteractive, input from a pipe or file), the command stops with an
-        error that names -Force, before anything is collected. In a session that is not elevated item 33 is skipped,
-        with or without this switch, so nothing is asked.
+        Before item 33 runs this way, the command shows these changes and asks, before anything is collected. With no,
+        it collects everything else, without the Autopilot files and the TPM details. -Force or -Confirm:$false skips the
+        question and collects them. Where nobody can answer (a service or scheduled task, PowerShell started with
+        -NonInteractive, input from a pipe or file), they are left out, everything else is collected, and a warning names
+        -Force. When this switch or -IncludeTpm is given by name, the run is about these files: with no, nothing is
+        collected, and where nobody can answer the command stops with an error that names -Force. In a session that is
+        not elevated item 33 is skipped, with or without this switch, so nothing is asked.
 
         The cab lacks one file of Intune's: the Autopilot device link export (<computer>_<time>.devicelink.csv). A
         Windows service writes it into the folder the tool collects from, and is refused because the module's private
@@ -224,10 +233,11 @@ function New-IntuneDiagnosticPackage {
         LastReported_CachedTpmEkPub.txt), as Intune's cab does, so a kept package holds them too; keep it as you would
         a package from Intune (docs/adr/0013-security-and-privacy.md). See docs/adr/0020-local-collection.md.
     .PARAMETER IncludeTpm
-        With -IncludeAutopilot, also run Intune's tpm area: MdmDiagnosticsTool then runs with the Autopilot,
+        On by default together with -IncludeAutopilot; -IncludeTpm:$false leaves it out, and -SkipAutopilot leaves out
+        both. Also runs Intune's tpm area: MdmDiagnosticsTool then runs with the Autopilot,
         DeviceProvisioning, DeviceEnrollment and tpm areas, and the cab also holds CertUtil_tpminfo_Output.txt (the TPM's
         readiness and lockout values, the public endorsement key and the manufacturer's endorsement key certificate),
-        CertReq_enrollaik_Output.txt and the System event log. Without -IncludeAutopilot the command stops before
+        CertReq_enrollaik_Output.txt and the System event log. With -SkipAutopilot the command stops before
         collecting anything: the tpm area alone writes a cab without the MDM provider's event logs that the default cab
         has.
 
@@ -252,9 +262,9 @@ function New-IntuneDiagnosticPackage {
         for the other variables of Intune, give the name as it is on the Mac. On Windows it changes
         nothing, and a warning says so.
     .PARAMETER Force
-        Run what -IncludeAutopilot and -IncludeTpm change on the device without asking first. Use it where nobody can
-        answer, such as a scheduled task or a remote session; without it the command stops there before collecting
-        anything. -Confirm:$false does the same. -Force replaces nothing and changes no other check.
+        Collect the Autopilot files and the TPM details, which changes the device (see -IncludeAutopilot), without asking
+        first. Use it where nobody can answer, such as a scheduled task; without it they are left out there.
+        -Confirm:$false does the same. -Force replaces nothing and changes no other check.
     .EXAMPLE
         New-IntuneDiagnosticPackage
 
@@ -281,18 +291,23 @@ function New-IntuneDiagnosticPackage {
 
         Keeps a folder with every item Intune's collection runs on this device, the slow ones too (run it elevated).
     .EXAMPLE
-        New-IntuneDiagnosticPackage -Mode Autopilot, Enrollment -IncludeAutopilot
+        New-IntuneDiagnosticPackage -Mode Autopilot, Enrollment
 
-        Collects with Intune's Autopilot areas (run it elevated), after asking whether to go on, and reports on Autopilot
-        and enrollment with the Autopilot files.
+        Collects (run it elevated, and answer yes to the question about the Autopilot files), and reports on Autopilot and
+        enrollment.
+    .EXAMPLE
+        New-IntuneDiagnosticPackage -SkipAutopilot
+
+        Collects without the Autopilot files and the TPM details: nothing is asked, and Intune's areas do not change the
+        device.
     .EXAMPLE
         New-IntuneDiagnosticPackage -Zip | Invoke-IntuneTroubleshooter -JsonPath D:\Cases\result.json
 
         Collects and keeps a ZIP; Invoke-IntuneTroubleshooter analyses it and returns the result, with its own options.
     .EXAMPLE
-        New-IntuneDiagnosticPackage -Zip -IncludeAutopilot -IncludeTpm -Force
+        New-IntuneDiagnosticPackage -Zip -Force
 
-        Collects with Intune's Autopilot and tpm areas without asking, for a session where nobody can answer.
+        Collects the Autopilot files and the TPM details without asking, for a session where nobody can answer.
     .EXAMPLE
         New-IntuneDiagnosticPackage
 
@@ -316,6 +331,7 @@ function New-IntuneDiagnosticPackage {
         [ValidateNotNullOrEmpty()][string] $OutputPath,
         [switch] $SkipEndpointTest,
         [switch] $SkipAppNameRefresh,
+        [switch] $SkipAutopilot,
         [switch] $IncludeDism,
         [switch] $IncludeMsInfo,
         [switch] $IncludeEnergyReport,
@@ -357,11 +373,11 @@ function New-IntuneDiagnosticPackage {
     if (-not $onWindows -and -not $IsMacOS) { & $fail 'New-IntuneDiagnosticPackage collects from Windows and from macOS, and runs only there.' 'PlatformNotSupported' NotImplemented }
     if (-not $onWindows) {
         # A switch that collects something of Windows would change nothing on a Mac: the run stops, so nobody takes the
-        # package for one that holds what the switch collects. -SkipAppNameRefresh and -Force only turn off what a Mac
-        # does not have, so a command line written for both systems still runs.
+        # package for one that holds what the switch collects. -SkipAppNameRefresh, -SkipAutopilot and -Force only turn
+        # off what a Mac does not have, so a command line written for both systems still runs.
         $windowsOnly = @(foreach ($switch in 'IncludeDism', 'IncludeMsInfo', 'IncludeEnergyReport', 'IncludePing', 'IncludeAutopilot', 'IncludeTpm') { if ($PSBoundParameters.ContainsKey($switch) -and [bool]$PSBoundParameters[$switch]) { "-$switch" } })
         if ($windowsOnly.Count) { & $fail "$($windowsOnly -join ', ') $(if ($windowsOnly.Count -eq 1) { 'collects' } else { 'collect' }) from Windows only, and this is a Mac. Nothing was collected. Run the command without $(if ($windowsOnly.Count -eq 1) { 'it' } else { 'them' })." 'WindowsOnlySwitch' InvalidArgument }
-        foreach ($switch in 'SkipAppNameRefresh', 'Force') { if ($PSBoundParameters.ContainsKey($switch) -and [bool]$PSBoundParameters[$switch]) { Write-Verbose "-$switch changes nothing on a Mac: what it turns off is not there." } }
+        foreach ($switch in 'SkipAppNameRefresh', 'SkipAutopilot', 'Force') { if ($PSBoundParameters.ContainsKey($switch) -and [bool]$PSBoundParameters[$switch]) { Write-Verbose "-$switch changes nothing on a Mac: what it turns off is not there." } }
     }
     elseif ($AppleLogHours -gt 0) { & $fail '-AppleLogHours collects Apple''s log on a Mac only, and this is Windows. Nothing was collected. Run the command without it.' 'MacOnlyParameter' InvalidArgument }
     if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
@@ -413,6 +429,23 @@ function New-IntuneDiagnosticPackage {
     catch { & $fail "Which account runs this session, and whether it is elevated, could not be read: $($_.Exception.GetBaseException().Message) Nothing was collected." 'AccountNotReadable' InvalidOperation }
 
     $items = @($list.Items)
+    # The Autopilot files and the TPM details are collected by default in an elevated session (owner's request,
+    # 29 December 2026). $areasNamed: a switch asked for them by name, so a run that cannot have them stops; by default
+    # they are left out instead, and everything else is collected.
+    if ($SkipAutopilot -and $IncludeAutopilot) { & $fail '-SkipAutopilot and -IncludeAutopilot contradict each other. Nothing was collected. Give one of them.' 'SwitchesContradict' InvalidArgument }
+    $areasNamed = [bool]$IncludeAutopilot -or [bool]$IncludeTpm
+    if (-not $SkipAutopilot -and $account.Elevated) {
+        if (-not $PSBoundParameters.ContainsKey('IncludeAutopilot')) { $IncludeAutopilot = [switch]$true }
+        if ($IncludeAutopilot -and -not $PSBoundParameters.ContainsKey('IncludeTpm')) { $IncludeTpm = [switch]$true }
+    }
+    # -IncludeTpm by name needs the Autopilot areas, also where item 33 is then skipped for want of elevation.
+    elseif ($IncludeTpm -and -not $SkipAutopilot -and -not $PSBoundParameters.ContainsKey('IncludeAutopilot')) { $IncludeAutopilot = [switch]$true }
+    $noQuestion = $Force -or ($PSBoundParameters.ContainsKey('Confirm') -and -not [bool]$PSBoundParameters['Confirm'])
+    $areasLeftOut = $null
+    if ($IncludeAutopilot -and -not $areasNamed -and -not $noQuestion -and -not (Test-ITInteractiveHost)) {
+        $areasLeftOut = 'collecting them changes this device, and nobody can be asked here. -Force collects them without the question, and -SkipAutopilot leaves them out without this warning'
+        $IncludeAutopilot = $IncludeTpm = [switch]$false
+    }
     # The switches given, by the names of $script:ITLocalOptIns, which the items' optIn and optInRun use.
     $given = [ordered]@{ IncludeDism = [bool]$IncludeDism; IncludeMsInfo = [bool]$IncludeMsInfo; IncludeEnergyReport = [bool]$IncludeEnergyReport; IncludePing = [bool]$IncludePing; IncludeAutopilot = [bool]$IncludeAutopilot; IncludeTpm = [bool]$IncludeTpm }
     $optIns = [string[]]@(foreach ($switch in $given.Keys) { if ($given[$switch]) { $switch } })
@@ -422,15 +455,13 @@ function New-IntuneDiagnosticPackage {
     if ($unused.Count) { & $fail "$($unused -join ' ') Nothing was collected." 'OptInNeedsOtherSwitch' InvalidArgument }
     $plan = Get-ITLocalRunPlan -Items $items -OptIn $optIns -Elevated $account.Elevated
     # Runs that change the device (an optInRun, such as item 33 under -IncludeAutopilot) are asked about first, unless
-    # -Force or -Confirm:$false is given. Where nobody can answer, the run stops here, before anything is collected or
+    # -Force or -Confirm:$false is given. Where nobody can answer, a run whose switch was given stops here, before anything is collected or
     # created, rather than wait for an answer. Only items that would run count: in a session that is not elevated item
     # 33 is skipped, and nothing changes.
     $changes = @(foreach ($item in $plan.OptInRun) {
             $chosen = Get-ITLocalOptInRun -Item $item -OptIn $optIns
             [pscustomobject]@{ Number = [int]$item.number; Switches = Get-ITLocalRunSwitch -Run $chosen; Text = [string](Get-ITPropertyValue $chosen 'confirm') }
         })
-    $confirmGiven = $PSBoundParameters.ContainsKey('Confirm')
-    $noQuestion = $Force -or ($confirmGiven -and -not [bool]$PSBoundParameters['Confirm'])
     $changeSwitches = @($changes | ForEach-Object { $_.Switches } | Select-Object -Unique | ForEach-Object { "-$_" })
     if ($changes.Count -and -not $noQuestion -and -not $WhatIfPreference -and -not (Test-ITInteractiveHost)) {
         & $fail "$($changeSwitches -join ' ') $(if ($changeSwitches.Count -eq 1) { 'changes' } else { 'change' }) this device (see the help of $(if ($changeSwitches.Count -eq 1) { 'that switch' } else { 'those switches' })), and this session cannot ask whether to go on, because nobody can answer here. Nothing was collected. Give -Force to collect without the question." 'ConfirmationNotPossible' InvalidOperation
@@ -479,10 +510,12 @@ function New-IntuneDiagnosticPackage {
         if ($reports) {
             $rows['Mode'] = $chosenMode.Text
             $rows['Report'] = "A new $(if ($Redact) { 'redacted ' })file in $reportFolder$(if ($opening.Open) { ' (opens when it is finished; -NoOpen leaves it closed)' })"
-            # Asked for Autopilot by name, but its files are only collected with their switch, which changes the device.
-            if (($chosenMode.Names -contains 'Autopilot' -or $chosenMode.Names -contains 'Setup') -and -not $IncludeAutopilot) { $rows['Note'] = 'Autopilot has more to show with -IncludeAutopilot, which collects the Autopilot files and changes this device (see its help).' }
         }
         else { $rows['Report'] = 'None (-NoReport).' }
+        $rows['Autopilot'] = $(if ($changes.Count) { "The Autopilot files$(if ($IncludeTpm) { ' and the TPM details' }) are collected too, which takes about a minute more and changes this device$(if ($noQuestion) { ' (see the help of -IncludeAutopilot)' } else { ': you are asked first' })." }
+            elseif (-not $account.Elevated) { 'The Autopilot files and the TPM details are not collected: that needs an elevated session.' }
+            elseif ($areasLeftOut) { 'The Autopilot files and the TPM details are not collected: nobody can be asked here (-Force collects them).' }
+            else { 'The Autopilot files and the TPM details are not collected (left out by a switch).' })
         $rows['App names'] = $(if ($SkipAppNameRefresh) { 'Read from the IME logs only (-SkipAppNameRefresh).' }
             elseif ($account.Elevated) { 'If the IME logs hold no app list, the Intune Management Extension is restarted so it logs one (up to 5 minutes; -SkipAppNameRefresh turns it off).' }
             else { 'Read from the IME logs only: restarting the Intune Management Extension for them needs an elevated session.' })
@@ -494,18 +527,31 @@ function New-IntuneDiagnosticPackage {
         if ($reports) { $about += 'Then it analyses them and writes one HTML report: what went wrong, where it stopped, how sure that is, and what to do next.' }
         $about += "It works in numbered phases, each marked '==', and says what it finds as it goes."
         $about += 'Nothing that is collected leaves this computer, and no AI is used.'
-        Write-ITIntroduction -What $about -Row $rows -Mode $(if ($reports) { $chosenMode.Names } else { @() }) -Collects -Slower @($optIns | ForEach-Object { "-$_" }) -NoRelaunch:$NoRelaunch
+        Write-ITIntroduction -What $about -Row $rows -Mode $(if ($reports) { $chosenMode.Names } else { @() }) -Collects -Slower @($optIns | Where-Object { $_ -cne 'IncludeAutopilot' -and $_ -cne 'IncludeTpm' } | ForEach-Object { "-$_" }) -NoRelaunch:$NoRelaunch
     }
     if (-not $PSCmdlet.ShouldProcess([Environment]::MachineName, $what)) { return }
     if ($changes.Count -and -not $noQuestion) {
-        $query = (($changes | ForEach-Object { $_.Text }) -join "`n`n") + "`n`nCollect with $($changeSwitches -join ' ') anyway?"
+        $query = (($changes | ForEach-Object { $_.Text }) -join "`n`n") + $(if ($areasNamed) { "`n`nCollect with $($changeSwitches -join ' ') anyway?" }
+            else { "`n`nCollect the Autopilot files$(if ($IncludeTpm) { ' and the TPM details' }) too? With no, everything else is collected." })
+        $accepted = $false
         try { $accepted = Confirm-ITLocalChange -Cmdlet $PSCmdlet -Query $query -Caption 'New-IntuneDiagnosticPackage changes this device' }
-        catch { & $fail "The question whether to go on with $($changeSwitches -join ' ') could not be asked: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) Nothing was collected. Give -Force to collect without the question." 'ConfirmationNotPossible' InvalidOperation }
-        if (-not $accepted) {
+        catch {
+            if (-not $areasNamed) { $areasLeftOut = "the question about the changes to this device could not be asked: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) -Force collects them without the question" }
+            else { & $fail "The question whether to go on with $($changeSwitches -join ' ') could not be asked: $(Format-ITFoundValue $_.Exception.GetBaseException().Message 300) Nothing was collected. Give -Force to collect without the question." 'ConfirmationNotPossible' InvalidOperation }
+        }
+        if (-not $accepted -and -not $areasNamed) {
+            # Collected by default, not asked for by name: the rest of the collection goes on, with item 33 as -out.
+            if (-not $areasLeftOut) { $areasLeftOut = 'the changes to this device were not accepted. -SkipAutopilot leaves them out without the question' }
+            $IncludeAutopilot = $IncludeTpm = [switch]$false
+            $optIns = [string[]]@($optIns | Where-Object { $_ -cne 'IncludeAutopilot' -and $_ -cne 'IncludeTpm' })
+            $plan = Get-ITLocalRunPlan -Items $items -OptIn $optIns -Elevated $account.Elevated
+        }
+        elseif (-not $accepted) {
             Write-Warning "Nothing was collected: the changes that $($changeSwitches -join ' ') $(if ($changeSwitches.Count -eq 1) { 'makes' } else { 'make' }) to this device were not accepted."
             return
         }
     }
+    if ($areasLeftOut) { Write-Warning "The Autopilot files and the TPM details are not collected: $areasLeftOut." }
     if (-not $account.Elevated -and $plan.ElevationOnly.Count) {
         Write-Warning "This session is not elevated, so $($plan.ElevationOnly.Count) item(s) that need elevation are not collected: $(($plan.ElevationOnly | ForEach-Object { $_.number }) -join ', '). Run PowerShell as administrator to collect them."
     }
@@ -577,6 +623,10 @@ function New-IntuneDiagnosticPackage {
             $outcomeKind = $(switch ($outcome.outcome) { 'Failed' { 'Failure' } 'TimedOut' { 'Failure' } 'Skipped' { 'Warning' } default { 'Info' } })
             if ($runs -and $outcome.outcome -ne 'Collected') { Write-ITStatus "      $($outcome.outcome)$(if ($outcome.reason) { ": $(Format-ITFoundValue ([string]$outcome.reason) 200)" })" -Kind $outcomeKind }
             elseif ($runs -and $itemClock.ElapsedMilliseconds -ge 10000) { Write-ITStatus "      Collected in $(Format-ITStatusSeconds $itemClock.ElapsedMilliseconds)." }
+            # The item can be Collected and still lack what the switches asked for.
+            if ($outcome.Contains('retriedAfter')) {
+                Write-Warning "The Autopilot files$(if ($IncludeTpm) { ' and the TPM details' }) could not be collected: $(Format-ITFoundValue ([string]$outcome.retriedAfter) 400) $(if ($outcome.outcome -eq 'Collected') { 'The package has the MDM report and three event logs instead.' } else { 'The MDM report could not be collected without them either.' })"
+            }
         }
         $tally = [ordered]@{}
         foreach ($outcome in $outcomes) { $tally[[string]$outcome.outcome] = 1 + [int]$tally[[string]$outcome.outcome] }
@@ -679,7 +729,7 @@ function New-IntuneDiagnosticPackage {
             $bitLockerRead = Get-ITLocalBitLocker
             $bitLocker.summary = $bitLockerRead.Summary
             $bitLocker.errors = @($bitLockerRead.Errors)
-            foreach ($failed in $bitLockerRead.Errors) { Write-Warning "$(if ($failed.part -eq 'volumes') { 'How the drives are encrypted could not be read' } else { "Part of how drive $($failed.part) is encrypted could not be read" }): $($failed.message)$(if (-not $account.Elevated) { ' It needs an elevated session.' })" }
+            foreach ($failed in $bitLockerRead.Errors) { Write-Warning "$(if ($failed.part -eq 'volumes') { 'How the drives are encrypted could not be read' } elseif ($failed.part -eq 'tasks') { 'The scheduled tasks of BitLocker could not be read' } elseif ($failed.part -like 'HKLM\*') { "The BitLocker policy in $($failed.part) could not be read" } else { "Part of how drive $($failed.part) is encrypted could not be read" }): $($failed.message)$(if (-not $account.Elevated) { ' It needs an elevated session.' })" }
             Write-ITLocalRecord -Path (Join-Path $recordFolder 'bitlocker.json') -Record $bitLockerRead.Document
             $bitLocker.written = $true
             $bitLocker.file = 'bitlocker.json'

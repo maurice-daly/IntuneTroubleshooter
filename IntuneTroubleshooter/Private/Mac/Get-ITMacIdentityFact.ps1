@@ -130,6 +130,10 @@ function Get-ITMacCompanyPortalLog {
         - "Platform SSO Registration status - <value>"
         - "User is assigned Platform SSO policy"
         - "Main registration policy: <value>", which is kept and shown, not judged
+        A fourth kind is an error of enrolling: Company Portal could not delete an item of an earlier enrollment from the
+        keychain (error -25244). Keychain counts the items, with the first and last time. Microsoft shows these lines in a
+        log of 2018, with a level and not a bar after the time, so both forms are read; no log of today with one was
+        available (Unverified).
         The wording is not documented by Microsoft, so what is made from it is marked as probable. A status that the
         catalog does not list is quoted and counted as Unrecognised, never as registered. Evidence:
         - Read: at least one file was read. Status and Policy are null when the files have no such line.
@@ -143,7 +147,7 @@ function Get-ITMacCompanyPortalLog {
     $folder = [string]$words.folder
     $result = [pscustomobject]@{
         Evidence = 'NotAsked'; Reason = $null; Source = $null; Files = 0; LastWrittenUtc = $null
-        Status = $null; LastRegistered = $null; Policy = $null; History = @(); Unrecognised = 0; Note = [string]$words.note
+        Status = $null; LastRegistered = $null; Policy = $null; Keychain = $null; History = @(); Unrecognised = 0; Note = [string]$words.note
     }
     $paths = @($Session.MacFiles.Keys | Where-Object { ([string]$_).StartsWith($folder, [System.StringComparison]::Ordinal) -and ([string]$_).EndsWith('.log', [System.StringComparison]::OrdinalIgnoreCase) } | Sort-Object)
     if ($paths.Count -eq 0) {
@@ -156,7 +160,8 @@ function Get-ITMacCompanyPortalLog {
     $time = { param([string] $Value) $at = [datetime]::MinValue; if ([datetime]::TryParseExact($Value, 'yyyy-MM-dd HH:mm:ss', $culture, $styles, [ref] $at)) { $at } }
     $assignedText = [regex]::Escape([string]$words.policyAssigned)
     $pattern = [regex]::new("(?m)^(?<t>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})[.:]?\d* \|[^\r\n]*?(?:Platform SSO Registration status - (?<status>[A-Za-z0-9_]+)|(?<assigned>$assignedText)|Main registration policy: (?<main>[A-Za-z0-9_]+))")
-    $stamp = [regex]::new('(?m)^(?<t>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})[.:]?\d* \|', [System.Text.RegularExpressions.RegexOptions]::RightToLeft)
+    $keychain = [regex]::new("(?m)^(?<t>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})[.:]?\d* (?:\||[A-Z]+ )[^\r\n]*?$([regex]::Escape([string]$words.keychainStart))'(?<item>[A-Za-z0-9._-]{1,120})'[^\r\n]*?$([regex]::Escape([string]$words.keychainEnd))\b")
+    $stamp = [regex]::new('(?m)^(?<t>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})[.:]?\d* (?:\||[A-Z]+ )', [System.Text.RegularExpressions.RegexOptions]::RightToLeft)
     $events = New-Object 'System.Collections.Generic.List[object]'
     $read = 0; $last = $null; $order = 0
     foreach ($path in $paths) {
@@ -172,6 +177,10 @@ function Get-ITMacCompanyPortalLog {
             $kind = $(if ($match.Groups['status'].Success) { 'Status' } elseif ($match.Groups['assigned'].Success) { 'Assigned' } else { 'Main' })
             $value = $(if ($kind -eq 'Status') { $match.Groups['status'].Value } elseif ($kind -eq 'Main') { $match.Groups['main'].Value })
             $events.Add([pscustomobject]@{ AtUtc = $at; Order = ($order++); Kind = $kind; Value = $value })
+        }
+        foreach ($match in $keychain.Matches($text)) {
+            $at = & $time $match.Groups['t'].Value
+            if ($at) { $events.Add([pscustomobject]@{ AtUtc = $at; Order = ($order++); Kind = 'Keychain'; Value = $match.Groups['item'].Value }) }
         }
     }
     $result.Files = $read
@@ -198,6 +207,9 @@ function Get-ITMacCompanyPortalLog {
         $result.Status = $runs[$runs.Count - 1]
         $result.LastRegistered = @($runs | Where-Object { $_.State -eq 'Registered' }) | Select-Object -Last 1
     }
+    # Company Portal can log one failure twice, as information and as an error, so the items are counted and not the lines.
+    $left = @($sorted | Where-Object { $_.Kind -eq 'Keychain' })
+    if ($left.Count -gt 0) { $result.Keychain = [pscustomobject]@{ Code = '-25244'; Items = [string[]]@($left | ForEach-Object { $_.Value } | Select-Object -Unique); FirstUtc = $left[0].AtUtc; LastUtc = $left[$left.Count - 1].AtUtc } }
     $assigned = @($sorted | Where-Object { $_.Kind -eq 'Assigned' })
     $main = @($sorted | Where-Object { $_.Kind -eq 'Main' }) | Select-Object -Last 1
     if ($assigned.Count -gt 0 -or $main) {
@@ -232,7 +244,8 @@ function Get-ITMacIdentityFact {
         does not say whether registration finished), NotCollected or NoEvidence. A Mac that no profile asks to use
         Platform SSO gets no finding for not being registered.
 
-        Findings (IdentityMac.json): not enrolled, enrollment not user approved, enrolled in Intune through Automated Device
+        Findings (IdentityMac.json): not enrolled (with keychain error -25244 as the probable cause when Company Portal's log
+        has it), enrollment not user approved, enrolled in Intune through Automated Device
         Enrollment while macOS holds that Apple has no record for the Mac, Platform SSO asked for and not registered, more than one profile for Microsoft's extension, a Platform SSO profile without a required setting,
         passcode settings stricter than Microsoft Entra ID's with the Password method (Get-ITMacPasswordPolicyCheck), a
         registration in Setup Assistant that was asked for and not done (Get-ITMacSsoDuringSetup), sign-in addresses macOS did
@@ -266,9 +279,10 @@ function Get-ITMacIdentityFact {
             Severity        = [string]$words.severity
             Confidence      = [string]$words.confidence
             Summary         = & $put ([string]$words.summary)
-            Cause           = $null
+            Cause           = $(if (Get-ITPropertyValue $words 'cause') { [string]$words.cause })
+            CauseConfidence = $(if (Get-ITPropertyValue $words 'cause') { [string]$words.causeConfidence })
             Mark            = 'Documented'
-            Recommendations = [string[]]@([string]$words.recommendation)
+            Recommendations = [string[]]@(Get-ITPropertyList $words 'recommendation')
             References      = @(foreach ($name in @(Get-ITPropertyList $words 'references')) { if ($references.Contains([string]$name)) { $references[[string]$name] } })
             Evidence        = @([pscustomobject]@{ PSTypeName = 'IntuneTroubleshooter.Evidence'; SourceFile = $Source; Record = $null; Timestamp = $captured; TimeBasis = 'Utc'; EventId = $null; CorrelationId = $null; Excerpt = $Excerpt })
             Setting         = $null
@@ -312,7 +326,16 @@ function Get-ITMacIdentityFact {
                 Why = $(if (-not $value.Server) { 'The output names no server.' } elseif ($value.Intune -ne $true) { 'Another service manages this Mac. That can be intended.' }); Cloud = $null; Reference = 'enroll'
             })
     }
-    if ($enrollment.State -eq 'None') { $findings.Add((& $makeFinding 'notEnrolled' @{} $statusPath 'profiles status -type enrollment: MDM enrollment: No' 'Enrollment')) }
+    # What Company Portal's log says: about the enrollment here, and about Platform SSO below.
+    $portalLog = Get-ITMacCompanyPortalLog -Session $Session -Catalog $catalog -Problems $problems
+    $stampText = { param($At) if ($At -is [datetime]) { $At.ToString('yyyy-MM-dd HH:mm:ss', $culture) } else { 'a time not recorded' } }
+    if ($enrollment.State -eq 'None' -and $null -ne $portalLog.Keychain) {
+        $left = $portalLog.Keychain
+        $made = & $makeFinding 'notEnrolledKeychain' @{ items = "$($left.Items.Count) item$(if ($left.Items.Count -ne 1) { 's' })"; last = (& $stampText $left.LastUtc) } $statusPath 'profiles status -type enrollment: MDM enrollment: No' 'Enrollment'
+        $made.Evidence = @(@($made.Evidence) + @([pscustomobject]@{ PSTypeName = 'IntuneTroubleshooter.Evidence'; SourceFile = 'logs/company-portal'; Record = $null; Timestamp = $left.LastUtc; TimeBasis = 'Utc'; EventId = $null; CorrelationId = $null; Excerpt = "failed to delete workplace join item from keychain, error code $($left.Code): $($left.Items -join ', ')" }))
+        $findings.Add($made)
+    }
+    elseif ($enrollment.State -eq 'None') { $findings.Add((& $makeFinding 'notEnrolled' @{} $statusPath 'profiles status -type enrollment: MDM enrollment: No' 'Enrollment')) }
     elseif ($enrollment.State -ne 'Unknown' -and $value.UserApproved -eq $false) { $findings.Add((& $makeFinding 'notApproved' @{} $statusPath 'profiles status -type enrollment: MDM enrollment: Yes, without "(User Approved)"' 'Enrollment')) }
 
     # Enrolled with Apple's record, and the record is not there now. It says nothing against the enrollment itself.
@@ -477,8 +500,6 @@ function Get-ITMacIdentityFact {
     }
 
     # ---- Platform SSO: what Company Portal's log says ----
-    $portalLog = Get-ITMacCompanyPortalLog -Session $Session -Catalog $catalog -Problems $problems
-    $stampText = { param($At) if ($At -is [datetime]) { $At.ToString('yyyy-MM-dd HH:mm:ss', $culture) } else { 'a time not recorded' } }
     # Assigned by Intune, as far as the log goes, and not on the Mac: no installed profile asks, macOS shows no
     # registration, and the log does not end in a registered status.
     $assignedOnly = $asked -eq $false -and $deviceSso.State -eq 'NotRegistered' -and $portalLog.Evidence -eq 'Read' -and $null -ne $portalLog.Policy -and $portalLog.Policy.Current -and -not ($portalLog.Status -and $portalLog.Status.State -eq 'Registered')

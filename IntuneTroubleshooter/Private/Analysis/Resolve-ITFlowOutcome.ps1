@@ -25,7 +25,8 @@ function Get-ITCodeInfo {
         if ($number -lt 0) { $number = $number -band 0xFFFFFFFFL }
         if ($number -gt 0xFFFF) { $hex = '0x{0:x8}' -f $number }
     }
-    else { return [pscustomobject]@{ Code = $text; Hex = $null; Name = $null; Meaning = $null; Short = $null; Action = $null; Success = $null; Reference = $null; SeeAlso = [string[]]@(); Detail = $null } }
+    # An error of Microsoft Entra ID, 'AADSTS' and its number, is looked up as it is written.
+    elseif ($text -notmatch '^AADSTS\d{4,8}$') { return [pscustomobject]@{ Code = $text; Hex = $null; Name = $null; Meaning = $null; Short = $null; Action = $null; Success = $null; Reference = $null; SeeAlso = [string[]]@(); Detail = $null } }
     $entry = $null
     $codes = $Knowledge.Codes
     foreach ($candidate in @($text.ToLowerInvariant(), $hex, [string]$number)) {
@@ -92,7 +93,7 @@ function Get-ITDecidingAttempt {
         The attempt that decides an instance's outcome: the latest, except where the latest may not have ended.
     .DESCRIPTION
         mdmSync and imeCheckIn: the latest session or request that ended (sessions and requests still open at
-        collection do not decide). enrollment: the latest that is an enrollment (Get-ITEnrollmentKind). win32App: the
+        collection do not decide); a check-in that stopped because the agent got no token ended too. enrollment: the latest that is an enrollment (Get-ITEnrollmentKind). win32App: the
         latest with download or install records, so that a re-evaluation that only detects the app does not hide the
         install that put it there. When none qualifies, the latest attempt.
     #>
@@ -115,6 +116,7 @@ function Get-ITDecidingAttempt {
             continue
         }
         if ($null -eq $endPatterns) { return $attempt }
+        if ($Flow.Id -eq 'imeCheckIn' -and (Test-ITTokenFailedLast -Items $attempt.Items)) { return $attempt }
         foreach ($item in $attempt.Items) {
             if ($endPatterns -contains $item.M.PatternId) {
                 if ($item.M.PatternId -eq 'w32.winget.exec' -and $item.M.Captures['executor'] -ne 'Execution') { continue }

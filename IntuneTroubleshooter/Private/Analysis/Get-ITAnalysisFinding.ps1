@@ -203,6 +203,98 @@ function Get-ITUserTokenCause {
     New-ITLikelyCause -Text "A request of the Intune Management Extension for a user session went without a user token at $at UTC, shortly before the content request failed; without a token the content request is refused." -Confidence 'Possible' -Basis "Time only: rule userTokenBeforeContent (a user token failure within $window minutes before the failure; the records share no ID)" -FurtherChecks 'userToken', 'network' -Context $Context
 }
 
+function Get-ITAgentTokenFinding {
+    <#
+    .SYNOPSIS
+        The Intune agent got no token for the signed-in user: IME-003 when Microsoft Entra ID says that the app is disabled,
+        IME-004 when it says something else or the log does not say.
+    .DESCRIPTION
+        Judged over the whole log and not per request: requests of the device can go on while no user gets a token, so a
+        request that worked does not show that this is over. Only a later token for the same app does.
+
+        AADSTS7000112 is what proves a disabled app. It is on the first ime.token.reason after the failure on the same
+        thread. The agent then asks again for Microsoft Graph, and that failure (3399614476) can have another reason or
+        none in the log: within a minute of a refused disabled app, for the same app, it is part of the same failure.
+
+        3399614476 (0xCAA2000C) alone says that the request needs user interaction, which multifactor authentication and
+        Conditional Access cause too, so IME-004 names the disabled app as Possible only, and not at all when the log gives
+        another reason. Other codes are not judged: the flow lists them as unrecognised.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Instance, [Parameter(Mandatory)] $Context)
+    $failures = @(foreach ($match in (Get-ITPatternMatchList -Index $Context.Index -PatternId 'ime.token.fail')) { if ([string]$match.Captures['errorCode'] -match '^33996144(?:65|76)$') { $match } })
+    if ($failures.Count -eq 0) { return }
+    $reasons = Get-ITPatternMatchList -Index $Context.Index -PatternId 'ime.token.reason'
+    $tokens = Get-ITPatternMatchList -Index $Context.Index -PatternId 'ime.token.ok'
+    $step = Find-ITItemById -List $Instance.Deciding.Steps -Value 'token'
+
+    $entries = @(foreach ($failure in $failures) {
+            # The reason follows on the same thread; other threads can write between the two, but not many records.
+            $reason = $null
+            foreach ($candidate in $reasons) {
+                if ($candidate.Source -ne $failure.Source -or $candidate.Thread -ne $failure.Thread -or $candidate.Seq -le $failure.Seq -or $candidate.Seq - $failure.Seq -gt 20) { continue }
+                $between = $false
+                foreach ($other in $failures) { if ($other.Source -eq $failure.Source -and $other.Thread -eq $failure.Thread -and $other.Seq -gt $failure.Seq -and $other.Seq -lt $candidate.Seq) { $between = $true } }
+                if (-not $between) { $reason = $candidate }
+                break
+            }
+            $said = $(if ($null -ne $reason) { [string]$reason.Captures['reason'] })
+            [pscustomobject]@{ Failure = $failure; Reason = $reason; Said = $said; Disabled = ($said -eq 'AADSTS7000112'); App = ([string]$failure.Captures['clientId']).ToLowerInvariant() }
+        })
+    $groups = [ordered]@{}
+    foreach ($entry in $entries) {
+        $disabled = $entry.Disabled
+        if (-not $disabled -and $entry.Failure.TimeUtc -is [datetime]) {
+            foreach ($other in $entries) {
+                if ($other.Disabled -and $other.App -eq $entry.App -and $other.Failure.TimeUtc -is [datetime] -and [Math]::Abs(($entry.Failure.TimeUtc - $other.Failure.TimeUtc).TotalSeconds) -le 60) { $disabled = $true; break }
+            }
+        }
+        $key = $(if ($disabled) { "$($entry.App)|disabled" } else { "$($entry.App)|$($entry.Failure.Captures['errorCode'])|$($entry.Said)" })
+        if (-not $groups.Contains($key)) { $groups[$key] = [pscustomobject]@{ Disabled = $disabled; Entries = [System.Collections.Generic.List[object]]::new() } }
+        $groups[$key].Entries.Add($entry)
+    }
+    foreach ($group in $groups.Values) {
+        $set = $group.Entries.ToArray()
+        $first = $set[0].Failure
+        $last = $set[$set.Count - 1].Failure
+        $later = $null
+        foreach ($token in $tokens) { if ($token.SortKey -gt $last.SortKey -and [string]$token.Captures['clientId'] -eq $set[0].App) { $later = $token; break } }
+        $presence = $(if ($null -ne $later) { [pscustomobject]@{ State = 'recovered'; Why = 'The agent got a token for the same app afterwards.' } }
+            else { [pscustomobject]@{ State = 'stillPresent'; Why = 'The log has no token for the same app after the last failure.' } })
+        $stamp = { param($Match) $Match.TimeUtc.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) }
+        $values = @{ appId = $set[0].App; countText = $(if ($set.Count -gt 1) { ", $($set.Count) requests$(if ($first.TimeUtc -is [datetime] -and $last.TimeUtc -is [datetime]) { " between $(& $stamp $first) and $(& $stamp $last) UTC" })" }) }
+        # The newest failures with their reasons, each pair in the order of the log.
+        $newest = @($set | Select-Object -Last 3)
+        $evidence = @(foreach ($entry in $newest) {
+                New-ITAnalysisEvidence -Match $entry.Failure -Link 'threadSequence'
+                if ($null -ne $entry.Reason) { New-ITAnalysisEvidence -Match $entry.Reason -Link 'threadSequence' }
+            })
+        $common = @{ Context = $Context; Instance = $Instance; Step = $step; Presence = $presence; Occurrences = $set.Count; FirstSeenUtc = $first.TimeUtc; LastSeenUtc = $last.TimeUtc }
+        if ($group.Disabled) {
+            $name = $null
+            foreach ($entry in $set) { if ($entry.Disabled) { $named = $entry.Reason; if ($named.Captures['appName']) { $name = Format-ITFoundValue ([string]$named.Captures['appName']) } } }
+            # The app the answer names is the one that is disabled; the asking app when the answer names none.
+            if ($named.Captures['appId']) { $values['appId'] = ([string]$named.Captures['appId']).ToLowerInvariant() }
+            $values['app'] = $(if ($name) { $name } else { $values['appId'] })
+            # The evidence shows the answer that proves it, even when the newest failures have none.
+            if (-not ($newest | Where-Object { $_.Disabled })) { $evidence = @(New-ITAnalysisEvidence -Match $named -Link 'threadSequence') + $evidence }
+            $causes = @(Get-ITCodeCause -Code 'AADSTS7000112' -Context $Context -What 'Microsoft Entra ID answered')
+            New-ITFinding -RuleId 'IME-003' -Values $values -Confidence 'High confidence' -Code 'AADSTS7000112' -LikelyCauses $causes -Evidence $evidence @common
+            continue
+        }
+        $code = [string]$last.Captures['errorCode']
+        $said = $set[0].Said
+        $values['codeText'] = Format-ITCodeText -Code $code -Knowledge $Context.Knowledge -Flow 'imeCheckIn'
+        $values['reasonText'] = $(if ($said) { " Microsoft Entra ID gave the reason $said." } else { ' The log does not hold the reason Microsoft Entra ID gave.' })
+        $causes = @(Get-ITCodeCause -Code $code -Context $Context -Flow 'imeCheckIn')
+        if (-not $said) {
+            $causes += New-ITLikelyCause -Text "The app the agent signs in with ($($values['appId'])) is disabled in the tenant. The same code is seen then, and it stops every user." -Confidence 'Possible' -Basis 'The code alone does not tell this from multifactor authentication or Conditional Access' -Reference 'appDisabled' -FurtherChecks 'agentApp' -Context $Context
+        }
+        $causes += New-ITLikelyCause -Text 'The user has to do something before a token is given, such as multifactor authentication, or a Conditional Access policy stopped the sign-in.' -Confidence 'Possible' -Basis 'What Microsoft gives this kind of error for' -FurtherChecks 'signInLogs' -Context $Context
+        New-ITFinding -RuleId 'IME-004' -Values $values -Confidence 'High confidence' -Code $code -LikelyCauses $causes -Evidence $evidence @common
+    }
+}
+
 function Read-ITScriptFailureDetail {
     <#
     .SYNOPSIS
@@ -439,6 +531,8 @@ function Get-ITInstanceFinding {
                 if ($null -eq $step -or $step.State -ne 'failed') { continue }
                 # A session or request still open at collection is not judged.
                 if ($Instance.Flow.Id -ne 'enrollment' -and $result.Index -gt $Instance.Deciding.Index) { continue }
+                # The agent got no token: Get-ITAgentTokenFinding (below) judges that over the whole log.
+                if ($step.Id -eq 'token' -and $step.Hits.Count -gt 0 -and $step.Hits[$step.Hits.Count - 1].Rule.PatternId -eq 'ime.token.fail') { continue }
                 # Enrollment: whether the set of events was an enrollment, a certificate renewal, or cannot be told
                 # (Get-ITEnrollmentKind). An attempt made by hand in a test has no kind: an enrollment.
                 $kind = ''
@@ -502,6 +596,7 @@ function Get-ITInstanceFinding {
                 if ($step.DrawZone -eq 'network') { $causes += New-ITLikelyCause -Text 'The network path to the service (proxy, DNS, firewall, TLS inspection) stopped the request.' -Confidence 'Possible' -Basis 'Step in the network zone' -FurtherChecks 'network' -Context $Context }
                 New-ITFinding -RuleId $thisRule -Context $Context -Values $values -Instance $Instance -Step $step -Confidence $step.Confidence -Presence $groupPresence -Evidence (Get-ITStepEvidence -Step $step) -LikelyCauses $causes -Occurrences $count -FirstSeenUtc $group.Results[0].StartUtc -LastSeenUtc $last.EndUtc
             }
+            if ($Instance.Flow.Id -eq 'imeCheckIn') { Get-ITAgentTokenFinding -Instance $Instance -Context $Context }
         }
         # The Mac flows (Data/IssueFlowsMac.json) have their findings in Private/Mac.
         { $_ -in 'macSetup', 'macApp', 'macScript', 'macAgentCheckIn', 'macMdmCheckIn', 'macCompliance', 'macUpdate', 'macAppUpdate' } { return Get-ITMacInstanceFinding -Instance $Instance -Context $Context -Presence $presence }

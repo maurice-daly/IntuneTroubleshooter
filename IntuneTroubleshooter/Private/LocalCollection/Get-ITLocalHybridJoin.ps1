@@ -68,6 +68,48 @@ function Read-ITLocalLogTail {
     finally { $stream.Dispose() }
 }
 
+function Get-ITLocalTaskPart {
+    <#
+    .SYNOPSIS
+        The scheduled tasks of some folders, as the part a record of a local collection holds: error and items, each with path,
+        name, state, lastRunUtc, lastResult, nextRunUtc, missedRuns and error. A failure is the part's error and is added to
+        -Errors as 'tasks'; it is never thrown.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string[]] $TaskPath, [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]] $Errors)
+    # 'else { $null }', here and below: without it Windows PowerShell 5.1 writes a value that is not there as {} and not as null.
+    $utc = { param($Value) if ($Value -is [datetime] -and $Value.Year -gt 1999) { $Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [cultureinfo]::InvariantCulture) } else { $null } }
+    $tasks = [ordered]@{ error = $null; items = @() }
+    try {
+        $rows = New-Object 'System.Collections.Generic.List[object]'
+        foreach ($folder in $TaskPath) {
+            # Assigned first: the function returns its array as one object.
+            $listed = Get-ITLocalScheduledTask -TaskPath $folder
+            foreach ($task in $listed) {
+                if ($null -eq $task) { continue }
+                $result = Get-ITPropertyValue $task 'LastTaskResult'
+                $missed = Get-ITPropertyValue $task 'MissedRuns'
+                $rows.Add([pscustomobject][ordered]@{
+                        path        = Format-ITFoundValue (Get-ITPropertyValue $task 'TaskPath') 300
+                        name        = Format-ITFoundValue (Get-ITPropertyValue $task 'TaskName') 300
+                        state       = Format-ITFoundValue (Get-ITPropertyValue $task 'State') 40
+                        lastRunUtc  = & $utc (Get-ITPropertyValue $task 'LastRunTime')
+                        lastResult  = $(if ($null -ne $result) { [long]$result -band 0xFFFFFFFFL } else { $null })
+                        nextRunUtc  = & $utc (Get-ITPropertyValue $task 'NextRunTime')
+                        missedRuns  = $(if ($null -ne $missed) { [long]$missed } else { $null })
+                        error       = $(if (Get-ITPropertyValue $task 'Error') { Format-ITFoundValue (Get-ITPropertyValue $task 'Error') 300 } else { $null })
+                    })
+            }
+        }
+        $tasks.items = @($rows | Sort-Object -Property path, name)
+    }
+    catch {
+        $tasks.error = Format-ITFoundValue $_.Exception.GetBaseException().Message 500
+        $Errors.Add([pscustomobject]@{ part = 'tasks'; message = $tasks.error })
+    }
+    $tasks
+}
+
 function Get-ITLocalHybridJoin {
     <#
     .SYNOPSIS
@@ -87,6 +129,9 @@ function Get-ITLocalHybridJoin {
           SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\MDM: the Group Policy "Enable automatic MDM enrollment using
           default Microsoft Entra credentials". The policy is documented; that it is stored in this key is not on the
           page read, so the analysis must treat the key as unverified.
+        - tenantInfo: the tenants under HKLM\SYSTEM\CurrentControlSet\Control\CloudDomainJoin\TenantInfo: the ID of each, which
+          is the name of its key, and its two sign-in addresses (AuthCodeUrl, AccessTokenUrl). Microsoft names what an earlier
+          tenant leaves there as a cause of enrollment error 0x8018002b. Nothing else of these keys is kept.
         - tasks: the tasks in \Microsoft\Windows\Workplace Join\ (Automatic-Device-Join starts the hybrid join) and in
           \Microsoft\Windows\EnterpriseMgmt\ itself (the task the policy above creates to enroll in MDM), each with its
           state, when it last ran and the result. A session that is not elevated may not see them all.
@@ -102,6 +147,7 @@ function Get-ITLocalHybridJoin {
         https://learn.microsoft.com/entra/identity/devices/hybrid-join-plan
         https://learn.microsoft.com/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy
         https://learn.microsoft.com/troubleshoot/windows-server/active-directory/domain-join-networking-errors
+        https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/windows10-enroll-error-80180002b
     .OUTPUTS
         An object with Document (the ordered dictionary to write as hybrid-join.json), Log (the bytes for netsetup.log, or
         nothing), Errors (part, message) and Summary.
@@ -139,31 +185,9 @@ function Get-ITLocalHybridJoin {
         Get-ITLocalRegistryPart -SubKey 'SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\MDM' -Errors $errors
     )
 
-    $tasks = [ordered]@{ error = $null; items = @() }
-    try {
-        $rows = New-Object 'System.Collections.Generic.List[object]'
-        foreach ($folder in '\Microsoft\Windows\Workplace Join\', '\Microsoft\Windows\EnterpriseMgmt\') {
-            # Assigned first: the function returns its array as one object.
-            $listed = Get-ITLocalScheduledTask -TaskPath $folder
-            foreach ($task in $listed) {
-                if ($null -eq $task) { continue }
-                $result = Get-ITPropertyValue $task 'LastTaskResult'
-                $missed = Get-ITPropertyValue $task 'MissedRuns'
-                $rows.Add([pscustomobject][ordered]@{
-                        path        = Format-ITFoundValue (Get-ITPropertyValue $task 'TaskPath') 300
-                        name        = Format-ITFoundValue (Get-ITPropertyValue $task 'TaskName') 300
-                        state       = Format-ITFoundValue (Get-ITPropertyValue $task 'State') 40
-                        lastRunUtc  = & $utc (Get-ITPropertyValue $task 'LastRunTime')
-                        lastResult  = $(if ($null -ne $result) { [long]$result -band 0xFFFFFFFFL } else { $null })
-                        nextRunUtc  = & $utc (Get-ITPropertyValue $task 'NextRunTime')
-                        missedRuns  = $(if ($null -ne $missed) { [long]$missed } else { $null })
-                        error       = $(if (Get-ITPropertyValue $task 'Error') { Format-ITFoundValue (Get-ITPropertyValue $task 'Error') 300 } else { $null })
-                    })
-            }
-        }
-        $tasks.items = @($rows | Sort-Object -Property path, name)
-    }
-    catch { . $fail 'tasks' $tasks $_ }
+    $tenantInfo = Select-ITLocalRegistryValue -Part (Get-ITLocalRegistryPart -SubKey 'SYSTEM\CurrentControlSet\Control\CloudDomainJoin\TenantInfo' -Depth 1 -Errors $errors) -Name 'AuthCodeUrl', 'AccessTokenUrl'
+
+    $tasks = Get-ITLocalTaskPart -TaskPath '\Microsoft\Windows\Workplace Join\', '\Microsoft\Windows\EnterpriseMgmt\' -Errors $errors
 
     $log = $null
     $netSetup = [ordered]@{ error = $null; present = $null; file = $null; length = $null; lastWriteUtc = $null; copiedBytes = 0; truncated = $false }
@@ -188,6 +212,7 @@ function Get-ITLocalHybridJoin {
         durationMs    = $watch.ElapsedMilliseconds
         computer      = $computer
         registry      = $registry
+        tenantInfo    = $tenantInfo
         tasks         = $tasks
         netSetup      = $netSetup
     }

@@ -495,6 +495,7 @@ function Get-ITCollectionFact {
             EndpointTest  = $local.EndpointTest
             IncludeAutopilot = Get-ITPropertyValue $local 'IncludeAutopilot'
             IncludeTpm    = Get-ITPropertyValue $local 'IncludeTpm'
+            AutopilotFailed = Get-ITPropertyValue $local 'AutopilotFailed'
             NotCollected  = @(foreach ($item in @($local.Items)) { if ($item.Outcome -ne 'Collected') { [pscustomobject]@{ Number = $item.Number; Type = $item.Type; Request = $item.Request; Outcome = $item.Outcome; Reason = $item.Reason } } })
             Unrecognised  = @($local.Unrecognised)
             Error         = $local.Error

@@ -20,6 +20,9 @@ function Get-ITIdentityFact {
           addresses of Microsoft's other clouds.
         Get-ITFactFindingState gives the state.
 
+        Events holds what the Admin log of the MDM provider says about automatic enrollment and a remote wipe
+        (Get-ITIdentityEvent). Their findings are made after the flows (Get-ITIdentityEventFinding).
+
         An address is shown without its query and any user name in it (ADR-0013).
     .PARAMETER Autopilot
         The Autopilot facts (Facts.Autopilot), which hold the join state; read here when they were not made.
@@ -29,14 +32,14 @@ function Get-ITIdentityFact {
         The device facts (Facts.Device), for when the device enrolled.
     .OUTPUTS
         IntuneTroubleshooter.IdentityFacts: Evidence (Read, Partial or NoEvidence), Reason, Join, Enrollment, Addresses,
-        Steps, EndUtc, References, Findings, Problems.
+        Steps, Events, EndUtc, References, Findings, Problems.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Session, [AllowNull()] $Autopilot, [AllowNull()] $Entra, [AllowNull()] $Device)
     $problems = New-Object 'System.Collections.Generic.List[object]'
     $result = [ordered]@{
         PSTypeName = 'IntuneTroubleshooter.IdentityFacts'
-        Evidence = 'NoEvidence'; Reason = $null; Join = $null; Enrollment = $null; Addresses = [object[]]@(); Steps = [object[]]@()
+        Evidence = 'NoEvidence'; Reason = $null; Join = $null; Enrollment = $null; Addresses = [object[]]@(); Steps = [object[]]@(); Events = $null
         EndUtc = $null; References = $null; Findings = [object[]]@(); Problems = [object[]]@()
     }
     $catalog = $null
@@ -58,6 +61,8 @@ function Get-ITIdentityFact {
     $missing = @($(if (-not $known[0]) { $result.Join.Detail }); $(if (-not $known[1]) { $result.Enrollment.Detail })) | Where-Object { $_ }
     if ($missing) { $result.Reason = @($missing) -join ' ' }
     $result.Steps = [object[]]@(Get-ITIdentityStep -Join $result.Join -Enrollment $result.Enrollment)
+    try { $result.Events = Get-ITIdentityEvent -Session $Session -Catalog $catalog -Problems $problems }
+    catch { Add-ITFactProblem -List $problems -Area 'Identity' -Source ([string]$catalog.events.source) -Message "The events about enrollment and a remote wipe could not be sorted: $(Get-ITErrorText $_)" }
     try { $result.Findings = [object[]]@(ConvertTo-ITIdentityFinding -Identity ([pscustomobject]$result) -Catalog $catalog) }
     catch { Add-ITFactProblem -List $problems -Area 'Identity' -Source 'Identity' -Message "The findings could not be made: $(Get-ITErrorText $_)" }
     $result.Problems = $problems.ToArray()

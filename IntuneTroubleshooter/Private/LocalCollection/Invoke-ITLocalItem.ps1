@@ -242,8 +242,10 @@ function Invoke-ITLocalItem {
         (item 33) the file it writes to a new folder is packed into a cab by New-ITLocalCabinet, and the item is Failed
         when there is no cab. With an optInRun whose switches were given (item 33 with -IncludeAutopilot, and with
         -IncludeTpm) the program runs with that run's arguments instead and writes its cab itself, nothing is packed, and
-        the item is Failed when
-        Test-ITLocalCabinet finds no cab, a cab it cannot list, or one without the files required. FoldersFiles:
+        that run has failed when it passes its time limit, or
+        Test-ITLocalCabinet finds no cab, a cab it cannot list, or one without the files required. The item then runs once
+        more as it does without those switches (owner decision, 29 December 2026), so the package still has the MDM report;
+        retriedAfter says why. FoldersFiles:
         Copy-ITLocalFileSet into a folder. An item that is not collected becomes an empty file named
         '(n) No Results - Error [0x........] <type> <name>', as in Intune's packages, so existing readers see it as not
         collected.
@@ -251,7 +253,9 @@ function Invoke-ITLocalItem {
         Each item is isolated: whatever fails is recorded on the item with its reason, and the next item runs.
     .OUTPUTS
         An ordered dictionary: number, type, request, source, outcome (Collected, NotFound, Failed, Skipped, TimedOut),
-        reason, needsElevation, ran, exitCode, hresult ('0x' and 8 hex digits), durationMs, files.
+        reason, needsElevation, ran, exitCode, hresult ('0x' and 8 hex digits), durationMs, files, and, only when the run
+        of an optInRun failed and the item ran again without it, retriedAfter (why that first run failed). The outcome,
+        exitCode and hresult are then those of the second run, and ran and durationMs cover both.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'New-IntuneDiagnosticPackage asks ShouldProcess before any item runs.')]
     [CmdletBinding()]
@@ -278,6 +282,7 @@ function Invoke-ITLocalItem {
     }
     $hresult = 0
     $target = $null
+    $failedRun = $null
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $timeout = $(if ($Item.PSObject.Properties['timeoutSeconds']) { [int]$Item.timeoutSeconds } else { 300 })
     $setRun = {
@@ -421,6 +426,7 @@ function Invoke-ITLocalItem {
                         }
                         if ($notes) { $outcome.reason = $notes -join ' ' }
                     }
+                    if ($null -ne $other -and $outcome.outcome -ne 'Collected') { $failedRun = [pscustomobject]@{ Switch = [string[]]@(Get-ITPropertyValue $other 'switch' | ForEach-Object { $_ }); Cab = $otherCab } }
                 }
                 'FoldersFiles' {
                     $pattern = Resolve-ITLocalText -Text ([string]$Item.path) -Folder $Run.Folder
@@ -455,6 +461,27 @@ function Invoke-ITLocalItem {
     }
     finally {
         $outcome.durationMs = $watch.ElapsedMilliseconds
+    }
+    if ($null -ne $failedRun) {
+        # The program ran with the optInRun's arguments and gave no usable cab. Run again without that run's switches, so
+        # no optInRun is chosen (the switches of an item's runs nest) and there is one retry at most.
+        try {
+            $why = $outcome.reason
+            $said = "$(Get-ITLocalConsoleText -Path $target)".TrimEnd('.')
+            if ($said) { $why = "$why Its output starts with: $said." }
+            # Both are what the first run wrote: its console output, whose name the second run needs, and its unusable cab.
+            if ([System.IO.File]::Exists($target)) { [System.IO.File]::Move($target, (Join-Path $Run.WorkPath "item-$number-first.log")) }
+            if ([System.IO.File]::Exists($failedRun.Cab)) { [System.IO.File]::Delete($failedRun.Cab) }
+            $plain = $Run | Select-Object -Property *
+            $plain.OptIn = [string[]]@($Run.OptIn | Where-Object { $failedRun.Switch -cnotcontains $_ })
+            $again = Invoke-ITLocalItem -Item $Item -Run $plain
+            $again.reason = "The run with $(@($failedRun.Switch | ForEach-Object { "-$_" }) -join ' ') failed, so the item ran again without: $why The second run: $($again.outcome)$(if ($again.reason) { ". $($again.reason)" } else { '.' })"
+            if ($again.ran) { $again.ran = "$($outcome.ran); then $($again.ran)" } else { $again.ran = $outcome.ran }
+            $again.durationMs = [long]$again.durationMs + [long]$outcome.durationMs
+            $again.retriedAfter = $why
+            return $again
+        }
+        catch { $outcome.reason = "$($outcome.reason) It could not be run again without those switches: $($_.Exception.GetBaseException().Message)" }
     }
     if ($null -eq $hresult) { $hresult = -2147467259 }
     $outcome.hresult = '0x{0:x8}' -f [int]$hresult

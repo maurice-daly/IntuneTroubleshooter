@@ -43,8 +43,17 @@ function Get-ITLocalBitLocker {
         Never a recovery password, a key protector ID or a volume ID (ADR-0013): Windows gives the IDs of the protectors of
         one type, and only their number is kept.
 
+        Also what turns the policy into encryption, which needs no elevated session to be recorded:
+        - policy: the names of the values under HKLM\SOFTWARE\Policies\Microsoft\FVE, where Windows keeps the BitLocker policy it
+          works with. Only the names: a value can hold an organization's own text.
+        - tasks: the tasks in \Microsoft\Windows\BitLocker\, each with its state, when it last ran and the result. 'BitLocker MDM
+          policy Refresh' copies the policy from Intune to that key, as Microsoft describes.
+
+        References:
+        https://learn.microsoft.com/troubleshoot/mem/intune/device-protection/troubleshoot-bitlocker-policies
+
         A value that cannot be read is null, with the reason in the drive's errors, and the others are still read. After
-        -Seconds the drives not read by then are recorded as such. Without an elevated session nothing can be read, and
+        -Seconds the drives not read by then are recorded as such. Without an elevated session no drive can be read, and
         the record says why.
     .OUTPUTS
         An object with Document (the ordered dictionary to write as bitlocker.json), Errors (one object with part and message
@@ -114,12 +123,17 @@ function Get-ITLocalBitLocker {
         $errors.Add([pscustomobject]@{ part = 'volumes'; message = $volumes.error })
     }
     $volumes.durationMs = $watch.ElapsedMilliseconds
+    $part = Get-ITLocalRegistryPart -SubKey 'SOFTWARE\Policies\Microsoft\FVE' -Errors $errors
+    $policy = [ordered]@{ path = $part.path; present = $part.present; error = $part.error; names = [string[]]@(foreach ($value in $part.values) { if ($value.name) { [string]$value.name } }); truncated = $part.truncated }
+    $tasks = Get-ITLocalTaskPart -TaskPath '\Microsoft\Windows\BitLocker\' -Errors $errors
     $document = [ordered]@{
         schemaVersion = 1
         capturedUtc   = $captured.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", $culture)
         trigger       = 'Local'
         durationMs    = $watch.ElapsedMilliseconds
         volumes       = $volumes
+        policy        = $policy
+        tasks         = $tasks
     }
     $count = @($volumes.items).Count
     $summary = $(if ($null -ne $volumes.error) { 'The drives could not be read.' } else { [string]::Format($culture, '{0} drive{1} read in {2:N1} s.', $count, $(if ($count -ne 1) { 's' }), $watch.Elapsed.TotalSeconds) })

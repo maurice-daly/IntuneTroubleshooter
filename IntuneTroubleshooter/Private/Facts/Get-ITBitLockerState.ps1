@@ -14,13 +14,14 @@ function Get-ITBitLockerState {
 
         A removable drive is left out unless BitLocker is on for it: a USB stick that is not encrypted is not a problem here.
     .OUTPUTS
-        An object with Evidence (Read, Partial or NoEvidence), Reason, ReadUtc, WithoutLetter and Drives
+        An object with Evidence (Read, Partial or NoEvidence), Reason, ReadUtc, WithoutLetter, File (what the reader
+        returned, for Get-ITBitLockerApplied) and Drives
         (IntuneTroubleshooter.BitLockerVolumeState: Drive, Type, State, Text, Say, Percentage, UsedSpaceOnly, MethodId,
         Method, Protectors (Type, Label, Count), Errors).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Session, [Parameter(Mandatory)] $Catalog, [Parameter(Mandatory)] $Problems)
-    $result = [pscustomobject]@{ Evidence = 'NoEvidence'; Reason = $null; ReadUtc = $null; WithoutLetter = $null; Drives = [object[]]@() }
+    $result = [pscustomobject]@{ Evidence = 'NoEvidence'; Reason = $null; ReadUtc = $null; WithoutLetter = $null; File = $null; Drives = [object[]]@() }
     $words = $Catalog.state
     $source = [string]$words.source
     $file = $null
@@ -43,6 +44,7 @@ function Get-ITBitLockerState {
         return $result
     }
     $result.ReadUtc = $file.CapturedUtc
+    $result.File = $file
     if ($null -ne $file.Volumes.Error) {
         $result.Reason = "$($words.failed) Windows said: $($file.Volumes.Error)"
         return $result
@@ -96,6 +98,122 @@ function Get-ITBitLockerState {
     $result.Evidence = $(if ($partly -or $failed) { 'Partial' } else { 'Read' })
     if ($partly) { $result.Reason = 'Part of how a drive is encrypted could not be read.' }
     $result
+}
+
+function Get-ITBitLockerApplied {
+    <#
+    .SYNOPSIS
+        Whether Windows put the BitLocker policy from Intune to work: the scheduled task that copies it to the registry key
+        Windows works with, and whether that key holds a setting.
+    .DESCRIPTION
+        Microsoft describes the order: the device receives the policy, the task 'BitLocker MDM policy Refresh' copies it to
+        HKLM\SOFTWARE\Policies\Microsoft\FVE, and encryption starts. Both are in bitlocker.json from 30 December 2026.
+
+        - Key: Set, Empty (no value, or no key) or NotRead. Group Policy writes there too, so Set does not show that the
+          task ran.
+        - Task: Succeeded, NeverRan, Failed, Running, NotFound (Windows did not list it, which a session without elevation can
+          cause) or NotRead.
+        - NotApplied, only when Intune asks for encryption (RequireDeviceEncryption 1), a Windows or data drive was not
+          encrypted, the BitLocker log was read and has no failure to turn BitLocker on or to save a key:
+            Both: the task never ran or failed, and the key is empty; One: one of the two.
+          An empty key counts only when Intune also sets a setting with elements (an ADMX value): Microsoft does not say that
+          RequireDeviceEncryption alone is copied there.
+    .OUTPUTS
+        An object with Evidence (Read, Partial or NoEvidence), Reason, Asked (whether Intune asks for encryption), Settings
+        (how many BitLocker settings come from Intune), Key, Task, Drives (the drives not encrypted) and NotApplied.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $State, [AllowNull()] $Settings, [AllowEmptyCollection()][object[]] $Drives = @(), [Parameter(Mandatory)] $Log, [Parameter(Mandatory)] $Catalog)
+    $words = $Catalog.applied
+    $result = [pscustomobject]@{ Evidence = 'NoEvidence'; Reason = [string]$words.missing; Asked = $null; Settings = $null; Key = $null; Task = $null; Drives = [string[]]@(); NotApplied = $null }
+    $fromIntune = @(if ($null -ne $Settings) { foreach ($record in @(Get-ITPropertyList $Settings 'Settings')) { if ($null -ne $record -and $record.Area -eq 'BitLocker' -and $null -ne $record.Value -and $record.FromIntune) { $record } } })
+    if ($null -ne $Settings) {
+        $result.Settings = $fromIntune.Count
+        $result.Asked = @($fromIntune | Where-Object { $_.Setting -eq $words.require -and [string]$_.Value -eq '1' }).Count -gt 0
+    }
+    $file = $State.File
+    if ($null -eq $file -or ($null -eq $file.Policy -and $null -eq $file.Tasks)) { return $result }
+
+    $key = [pscustomobject]@{ State = 'NotRead'; Count = $null; Path = [string]$words.key; Detail = 'The record has nothing about this key.' }
+    if ($null -ne $file.Policy) {
+        if ($null -ne $file.Policy.Error) { $key.Detail = $file.Policy.Error }
+        else { $key.Detail = $null; $key.Count = $file.Policy.Names.Count; $key.State = $(if ($key.Count) { 'Set' } else { 'Empty' }) }
+    }
+    $task = [pscustomobject]@{ State = 'NotRead'; Status = $null; LastRunUtc = $null; Code = $null; Text = $null; Label = [string]$words.taskLabel; Name = [string]$words.task; Detail = 'The record has nothing about the scheduled tasks.' }
+    if ($null -ne $file.Tasks) {
+        $found = @($file.Tasks.Items | Where-Object { $_.Name -eq $words.task }) | Select-Object -First 1
+        if ($null -ne $file.Tasks.Error) { $task.Detail = $file.Tasks.Error }
+        elseif ($null -eq $found) { $task.State = 'NotFound'; $task.Detail = 'Windows did not list this task. A session without elevation may not see it.' }
+        else {
+            $task.Status = $found.State
+            $task.Detail = $found.Error
+            if ($null -ne $found.LastResult) {
+                $task.Code = '0x{0:x}' -f ($found.LastResult -band 0xFFFFFFFFL)
+                $known = @($words.results | Where-Object { [long]$_.code -eq $found.LastResult }) | Select-Object -First 1
+                if ($null -ne $known) { $task.State = [string]$known.state; $task.Text = [string]$known.text } else { $task.State = 'Failed' }
+                # For a task that never ran, Windows gives a time in 1999, which the collection leaves out.
+                if ($task.State -ne 'NeverRan') { $task.LastRunUtc = $found.LastRunUtc }
+            }
+        }
+    }
+    $result.Key = $key
+    $result.Task = $task
+    $lacking = @(if ($key.State -eq 'NotRead') { 'the policy key' }; if ($task.State -eq 'NotRead') { 'the scheduled task' })
+    $result.Evidence = $(if ($lacking.Count) { 'Partial' } else { 'Read' })
+    $result.Reason = $(if ($lacking.Count) { "Not read on the device: $($lacking -join ' and ')." })
+
+    $result.Drives = [string[]]@(foreach ($drive in $Drives) { if ($null -ne $drive.State -and $drive.State.State -eq 'NotEncrypted' -and @('System', 'Fixed') -contains $drive.State.Type) { $drive.Drive } })
+    $failed = @(foreach ($drive in $Drives) { $drive.Failures }).Count
+    if ($result.Asked -and $result.Drives.Count -and $Log.Read -and -not $failed) {
+        $noTask = $task.State -eq 'NeverRan' -or $task.State -eq 'Failed'
+        $noKey = $key.State -eq 'Empty' -and @($fromIntune | Where-Object { $_.ValueFormat -eq 'Admx' }).Count -gt 0
+        if ($noTask -and $noKey) { $result.NotApplied = 'Both' } elseif ($noTask -or $noKey) { $result.NotApplied = 'One' }
+    }
+    $result
+}
+
+function ConvertTo-ITBitLockerAppliedFinding {
+    <#
+    .SYNOPSIS
+        The fact finding that a BitLocker policy from Intune was not put to work, or nothing. InstanceKey is
+        'policy|notApplied'.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Applied, [AllowNull()] $ReadUtc, [Parameter(Mandatory)] $Catalog)
+    if (-not $Applied.NotApplied) { return }
+    $rule = $Catalog.findings.notApplied
+    $task = $Applied.Task
+    $where = $(if ($Applied.Drives.Count -eq 1) { "drive $($Applied.Drives[0]) was" } else { "drives $($Applied.Drives -join ', ') were" })
+    $ran = $(switch ($task.State) {
+            'NeverRan' { 'has never run' }
+            'Failed' { "ended with $($task.Code)$(if ($task.Text) { " ($($task.Text.ToLowerInvariant()))" }) the last time it ran" }
+            'Succeeded' { 'says that it worked' }
+            'Running' { 'was running at that time' }
+            default { 'could not be read' }
+        })
+    $holds = $(switch ($Applied.Key.State) { 'Empty' { 'holds no BitLocker setting' } 'Set' { 'holds BitLocker settings, which can also come from Group Policy' } default { 'could not be read' } })
+    [pscustomobject]@{
+        PSTypeName      = 'IntuneTroubleshooter.FactFinding'
+        Id              = "BitLocker.$($rule.id)"
+        Category        = 'BitLocker'
+        Title           = $(if ($Applied.NotApplied -eq 'Both') { 'Intune''s BitLocker policy reached this device, but Windows did not put it to work' } else { 'Intune''s BitLocker policy reached this device, but Windows may not have put it to work' })
+        Severity        = [string]$rule.severity
+        Confidence      = [string]$(if ($Applied.NotApplied -eq 'Both') { $rule.confidence } else { $rule.weakConfidence })
+        Summary         = "Intune asks for encryption, and $where not encrypted when the device was read. The BitLocker log has no error about it. The scheduled task '$($task.Name)', which puts the policy to work, $ran. The registry key it fills $holds."
+        Cause           = [string]$rule.cause
+        Mark            = 'Documented'
+        Recommendations = [string[]]@($rule.actions)
+        References      = @(foreach ($name in $rule.references) { $reference = Get-ITPropertyValue $Catalog.references $name; if ($null -ne $reference) { [pscustomobject]@{ title = [string]$reference.title; url = [string]$reference.url } } })
+        Evidence        = @([pscustomobject]@{
+                PSTypeName = 'IntuneTroubleshooter.Evidence'; SourceFile = "$($script:ITLocalRecordFolder)/bitlocker.json"; Record = $null; Timestamp = $(if ($ReadUtc -is [datetime]) { $ReadUtc }); TimeBasis = $(if ($ReadUtc -is [datetime]) { 'Utc' }); EventId = $null; CorrelationId = $null
+                Excerpt = "Not encrypted: $($Applied.Drives -join ', '). Task '$($task.Name)': last result $(if ($task.Code) { $task.Code } else { 'not recorded' })$(if ($task.Text) { " ($($task.Text))" }). $($Applied.Key.Path): $(if ($null -ne $Applied.Key.Count) { "$($Applied.Key.Count) value(s)" } else { 'not read' })."
+            })
+        Setting         = $null
+        InstanceKey     = 'policy|notApplied'
+        Subject         = 'BitLocker policy from Intune'
+        Problem         = New-ITFindingProblem ([string]$rule.title) ([string]$rule.many)
+        ErrorCode       = $null
+    }
 }
 
 function Get-ITBitLockerPolicy {

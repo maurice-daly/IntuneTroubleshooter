@@ -25,7 +25,8 @@ function Test-ITInteractiveHost {
     if ($Host.Name -eq 'ConsoleHost') {
         try { if ([Console]::IsInputRedirected) { return $false } }
         # Not a failure to report: a console that cannot be asked is taken for one where nobody can answer, the safe side.
-        # The command then stops before it collects and names -Force (ConfirmationNotPossible), never waits, never goes on.
+        # The command then makes no change to the device: it leaves those files out, or stops when a switch asked for them
+        # by name (ConfirmationNotPossible). Both name -Force. It never waits for an answer.
         catch { Write-Verbose "Whether console input is redirected could not be read: $($_.Exception.Message)"; return $false }
     }
     $true

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.12.27",
+  "version": "2026.12.30",
   "description": "What the three identity records of a package collected on the device say: the certificate the device uses for Intune (certificates.json), the Windows Hello for Business policy of Group Policy and of MDM (hello.json), and the state of a domain join and of a hybrid join (hybrid-join.json with netsetup.log). Read by Get-ITLocalIdentityFact. Which certificate is the one for Intune is taken from the value DMPCertThumbPrint of the enrollment in the Enrollments registry key: Microsoft does not document that value, so the match is marked Observed (seen on a Windows 11 device enrolled in Intune, 27 December 2026). That Windows does not renew an expired MDM certificate by itself, that a Windows Hello for Business policy from Group Policy and from MDM must not be mixed, the registry values of both, the client-side tenant key, the device registration task and the domain join error codes are documented by Microsoft on the pages below.",
   "certificates": {
     "store": "My",
@@ -23,6 +23,21 @@
       {"id": "workplaceJoin", "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WorkplaceJoin", "label": "Device registration policy", "mark": "Documented", "reference": "workplaceJoin"},
       {"id": "mdmEnrollment", "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CurrentVersion\\MDM", "label": "Automatic MDM enrollment by Group Policy", "mark": "Unverified", "reference": "groupPolicyEnrollment"}
     ],
+    "earlierTenant": {
+      "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CloudDomainJoin\\TenantInfo",
+      "addresses": ["AuthCodeUrl", "AccessTokenUrl"],
+      "missing": "The package does not say which tenants' sign-in details Windows holds: packages collected with New-IntuneDiagnosticPackage do, from 30 December 2026.",
+      "code": "0x8018002b",
+      "reference": "oldTenant",
+      "analysisReference": "autoEnrollOldTenant",
+      "cause": "Windows still holds the sign-in details of another tenant, which the device did not leave correctly. Windows uses those details to get the user's sign-in token (Primary Refresh Token), and without that token automatic enrollment fails. Microsoft gives this as a cause of this code.",
+      "causeConfidence": "High confidence",
+      "recommendations": [
+        "Take the device out of the other tenant: run dsregcmd /leave in an elevated Command Prompt, and delete the device in Microsoft Entra ID.",
+        "If the device is in an Active Directory domain, remove it from the domain, delete its computer object on the domain controller, join it to the domain again, and start a sync with Start-ADSyncSyncCycle -PolicyType Delta.",
+        "Sign out and in again. Check with dsregcmd /status that AzureAdJoined and AzureAdPrt are YES, on a hybrid joined device DomainJoined too, and that the tenant is the right one, then run gpupdate /force."
+      ]
+    },
     "tenantId": "TenantId",
     "tenantName": "TenantName",
     "blockValue": "BlockAADWorkplaceJoin",
@@ -110,6 +125,11 @@
       "url": "https://learn.microsoft.com/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
       "checked": "2026-12-27"
     },
+    "oldTenant": {
+      "title": "Troubleshoot Windows auto-enrollment error 80180002b: the device was joined to another tenant",
+      "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/windows10-enroll-error-80180002b",
+      "checked": "2026-12-30"
+    },
     "task": {
       "title": "Troubleshoot Microsoft Entra hybrid joined devices",
       "url": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-hybrid-join-windows-current",
@@ -132,8 +152,8 @@
     },
     "join6bf": {
       "title": "Status code 0x6bf or 0xc002001c: The remote procedure call failed and did not execute",
-      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/status-code-0x6bf-0xc002001c",
-      "checked": "2026-12-27"
+      "url": "https://learn.microsoft.com/previous-versions/troubleshoot/windows-server/status-code-0x6bf-0xc002001c",
+      "checked": "2026-12-30"
     },
     "join6d9": {
       "title": "Error code 0x6D9: There are no more endpoints available from the endpoint mapper",
@@ -162,8 +182,8 @@
     },
     "join3a": {
       "title": "Status code 0x3a: The specified server cannot perform the requested operation",
-      "url": "https://learn.microsoft.com/troubleshoot/windows-server/active-directory/status-code-0x3a-server-not-perform-operation",
-      "checked": "2026-12-27"
+      "url": "https://learn.microsoft.com/previous-versions/troubleshoot/windows-server/status-code-0x3a-server-not-perform-operation",
+      "checked": "2026-12-30"
     },
     "join216d": {
       "title": "Status code 0x216d: Your computer could not be joined to the domain",

@@ -252,11 +252,16 @@ function Get-ITFactFindingState {
         in part. A failure to turn BitLocker on is stillPresent when it repeats and the last one is within one period of the end
         of the evidence (Measure-ITRepeat). When the package says how the drive was at collection, that decides: recovered when it was
         encrypted and protected, stillPresent when it was not encrypted. Anything else is cannotTell, because no documented event
-        says that a drive was encrypted.
+        says that a drive was encrypted. A policy from Intune that Windows did not put to work ('policy|notApplied') is one snapshot:
+        stillPresent.
         An Identity finding (Category Identity), from Facts.Identity, is one snapshot at collection: stillPresent, or
         cannotTell when the device joined so shortly before that enrollment may not have finished.
+        A remote wipe that failed (Category DeviceActions), from Facts.Identity.Events, is stillPresent: the package comes from
+        a device that was not wiped.
         A finding about a certificate (Category Certificates), from Facts.LocalIdentity.Certificates, is one snapshot at the
         time the list was read on the device: stillPresent.
+        A finding about where updates come from (Category UpdateSource), from Facts.Updates, is one snapshot of the policies on the
+        device: stillPresent.
 
         A finding about a Mac's enrollment or Platform SSO (Category Identity when the identity facts are a Mac's, or
         PlatformSso) is one snapshot at collection: stillPresent. So are FileVault and Protection (a Mac's Security facts).
@@ -457,6 +462,10 @@ function Get-ITFactFindingState {
     if ($category -eq 'BitLocker') {
         $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
         $bitlocker = Get-ITPropertyValue $Facts 'BitLocker'
+        if ($key -eq 'policy|notApplied' -and (Get-ITPropertyValue (Get-ITPropertyValue $bitlocker 'Applied') 'NotApplied')) {
+            $read = Get-ITPropertyValue (Get-ITPropertyValue $bitlocker 'State') 'ReadUtc'
+            return New-ITFactState -State 'stillPresent' -Why "The policy was there and the drive was not encrypted when the device was read$(& $at $read). It is one snapshot: a sync or a run of the task since then does not show here." -FirstSeenUtc $read -LastSeenUtc $read -Occurrences 1
+        }
         $failure = $null
         foreach ($drive in @(Get-ITPropertyList $bitlocker 'Drives')) { foreach ($entry in @(Get-ITPropertyList $drive 'Failures')) { if ($null -ne $entry -and $key -and [string](Get-ITPropertyValue $entry 'Key') -eq $key) { $failure = $entry } } }
         if ($null -eq $failure) { return New-ITFactState -State 'cannotTell' -Why "The BitLocker facts have no failure '$(Format-ITFoundValue $key)', so the finding's state cannot be told." -Unrecognised @(& $unknown 'InstanceKey' $key) }
@@ -480,11 +489,24 @@ function Get-ITFactFindingState {
         if ($seen -isnot [datetime]) { $seen = $null }
         return New-ITFactState -State 'stillPresent' -Why "This is how the Mac was when the package was collected$(& $at $seen). It is one snapshot, so a change made on the Mac or in the tenant since then may not show here." -FirstSeenUtc $seen -LastSeenUtc $seen -Occurrences 1
     }
+    if ($category -eq 'DeviceActions') {
+        $wipe = Get-ITPropertyValue (Get-ITPropertyValue (Get-ITPropertyValue $Facts 'Identity') 'Events') 'Wipe'
+        if ([string](Get-ITPropertyValue $Fact 'InstanceKey') -eq 'action|wipe' -and $null -ne $wipe) {
+            return New-ITFactState -State 'stillPresent' -Why "The package was collected after Windows could not run the wipe$(& $at $wipe.LastUtc), so the device was not wiped." -FirstSeenUtc $wipe.FirstUtc -LastSeenUtc $wipe.LastUtc -Occurrences $wipe.Failures
+        }
+    }
     if ($category -eq 'Identity') {
         $identity = Get-ITPropertyValue $Facts 'Identity'
         $enrollment = [string](Get-ITPropertyValue (Get-ITPropertyValue $identity 'Enrollment') 'State')
         $state = { param([string] $State, [string] $Why, [object[]] $Values = @()) New-ITFactState -State $State -Why $Why -FirstSeenUtc $null -LastSeenUtc $null -Occurrences 1 -Unrecognised $Values }
         $key = [string](Get-ITPropertyValue $Fact 'InstanceKey')
+        $events = Get-ITPropertyValue $identity 'Events'
+        $auto = Get-ITPropertyValue $events 'AutoEnrollment'
+        if ($key -eq 'enrollment|auto' -and $null -ne $auto) {
+            $soon = Test-ITIdentityJustJoined -Identity $identity -Catalog (Get-ITFactCatalog -Name Identity)
+            $why = $(if ($soon) { "The device joined$(& $at (Get-ITPropertyValue (Get-ITPropertyValue $identity 'Join') 'LastJoinUtc')), shortly before the collection, and Windows tries again, so enrollment may not have finished." } else { "At collection, the device had no enrollment in Intune, and the log has no automatic enrollment that worked after the last failure$(& $at $auto.LastFailureUtc)." })
+            return New-ITFactState -State $(if ($soon) { 'cannotTell' } else { 'stillPresent' }) -Why $why -FirstSeenUtc $auto.FirstFailureUtc -LastSeenUtc $auto.LastFailureUtc -Occurrences $auto.Failures
+        }
         if ($null -eq $identity -or $key -notin 'enrollment|none', 'enrollment|address') { return & $state 'cannotTell' "The identity facts have nothing for '$(Format-ITFoundValue $key)', so the finding's state cannot be told." @(& $unknown 'InstanceKey' $key) }
         $soon = Test-ITIdentityJustJoined -Identity $identity -Catalog (Get-ITFactCatalog -Name Identity)
         if ($enrollment -eq 'None' -and $soon) { return & $state 'cannotTell' "The device joined$(& $at (Get-ITPropertyValue (Get-ITPropertyValue $identity 'Join') 'LastJoinUtc')), shortly before the collection, so enrollment may not have finished." }
@@ -568,7 +590,11 @@ function Get-ITFactFindingState {
         $end = Get-ITPropertyValue $entry[0] 'NotAfterUtc'
         return New-ITFactState -State 'stillPresent' -Why "The certificate had expired when the list of certificates was read$(& $at $read). It is one snapshot: an enrollment made since then gives the device a new certificate." -FirstSeenUtc $end -LastSeenUtc $read -Occurrences 1
     }
-    New-ITFactState -State 'cannotTell' -Why "The fact finding's category '$(Format-ITFoundValue $category)' is not one this module version gives a state (Configuration, Services, Autopilot, StateHistory, Entra, BitLocker, Identity, LocalAdministrators, Certificates, Network)." -Unrecognised @(& $unknown 'Category' $category)
+    if ($category -eq 'UpdateSource') {
+        $read = Get-ITPropertyValue (Get-ITPropertyValue $Facts 'Updates') 'ReadUtc'
+        return New-ITFactState -State 'stillPresent' -Why "It was so when the update policies were read on the device$(& $at $read). It is one snapshot: a policy changed since then does not show here." -FirstSeenUtc $read -LastSeenUtc $read -Occurrences 1
+    }
+    New-ITFactState -State 'cannotTell' -Why "The fact finding's category '$(Format-ITFoundValue $category)' is not one this module version gives a state (Configuration, Services, Autopilot, StateHistory, Entra, BitLocker, Identity, LocalAdministrators, Certificates, UpdateSource, Network)." -Unrecognised @(& $unknown 'Category' $category)
 }
 
 function ConvertTo-ITFactEvidence {

@@ -13,13 +13,18 @@ function Get-ITLocalWindowsUpdate {
         - build: the build of Windows with its revision, from CurrentBuild and UBR under
           HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion.
 
-        No update history and no name of a server are read. Asking the Windows Update Agent can start the Windows Update
+        - policy: where Windows takes its updates from. HKLM\SOFTWARE\Microsoft\WindowsUpdate\UpdatePolicy\PolicyState holds what
+          Windows decided from all policies, and HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate with its subkey AU what
+          Group Policy or Configuration Manager set. Only the values named in the code are kept.
+
+        No update history is read, and of an update server only whether one is set, never its name. Asking the Windows Update Agent can start the Windows Update
         service, as Settings does. It answers within a few seconds, to a session without elevation too; it is given
         -Seconds, and a read that takes longer is left and noted.
 
         References:
         https://learn.microsoft.com/windows/win32/api/wuapi/nf-wuapi-iupdatesearcher-search
         https://learn.microsoft.com/windows/win32/api/wuapi/nf-wuapi-iautomaticupdatesresults-get_lastsearchsuccessdate
+        https://learn.microsoft.com/intune/configmgr/sum/deploy-use/integrate-windows-update-client-policies
     .PARAMETER Seconds
         How long the Windows Update Agent may take.
     .PARAMETER AgentReader
@@ -90,6 +95,15 @@ function Get-ITLocalWindowsUpdate {
         $errors.Add([pscustomobject]@{ part = 'build'; message = $build.error })
     }
 
+    $sources = 'SetPolicyDrivenUpdateSourceForFeatureUpdates', 'SetPolicyDrivenUpdateSourceForQualityUpdates', 'SetPolicyDrivenUpdateSourceForDriverUpdates', 'SetPolicyDrivenUpdateSourceForOtherUpdates'
+    $policyKey = 'SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    $policy = [ordered]@{
+        state      = Select-ITLocalRegistryValue -Part (Get-ITLocalRegistryPart -SubKey 'SOFTWARE\Microsoft\WindowsUpdate\UpdatePolicy\PolicyState' -Errors $errors) -Name (@($sources) + 'UseUpdateClassPolicySource', 'IsDeferralIsActive', 'IsWUfBDualScanActive')
+        # UseUpdateClassPolicySource is wanted here too, where Windows ignores it: it belongs in the subkey AU.
+        configured = Select-ITLocalRegistryValue -Part (Get-ITLocalRegistryPart -SubKey $policyKey -Errors $errors) -Name (@($sources) + 'UseUpdateClassPolicySource', 'DisableDualScan', 'ProductVersion', 'TargetReleaseVersion', 'TargetReleaseVersionInfo') -Hidden 'WUServer'
+        automatic  = Select-ITLocalRegistryValue -Part (Get-ITLocalRegistryPart -SubKey "$policyKey\AU" -Errors $errors) -Name 'UseUpdateClassPolicySource', 'UseWUServer'
+    }
+
     $document = [ordered]@{
         schemaVersion = 1
         capturedUtc   = $captured.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", $culture)
@@ -98,6 +112,7 @@ function Get-ITLocalWindowsUpdate {
         scan          = $scan
         offered       = $offered
         build         = $build
+        policy        = $policy
     }
     $summary = 'Windows Update: ' + $(if ($offered.error) { 'the offered updates were not read' } else { "$($offered.total) update$(if ($offered.total -ne 1) { 's' }) offered" }) +
         $(if ($scan.lastSuccessUtc) { ", last scan $($read['LastSuccessUtc'].ToString('d MMM yyyy, HH:mm', $culture)) UTC" } else { '' }) + '.'

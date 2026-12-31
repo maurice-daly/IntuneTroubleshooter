@@ -14,6 +14,8 @@ function Get-ITNetworkFact {
         Without any run the section has no data: Evidence is NoEvidence and Reason says why (no collector ZIP, a
         collector older than 0.3.0, a collector without connectivity files, with what it recorded about its tests from
         0.7.0 on, a local test that did not run), never a guess that the device could reach Microsoft services.
+
+        AgentPush is the host of the agent's push connection (IC3), as its own log names it: see Get-ITAgentPushHost.
     .PARAMETER Ipconfig
         What Read-ITIpconfigInput returned; read here when not given.
     #>
@@ -115,6 +117,14 @@ function Get-ITNetworkFact {
         $reasons.Add('This is not a live test: without these results the report cannot say whether the device could reach Microsoft services.')
     }
 
+    # One line of the report. The log's own warnings are listed with the agent's logs, so they are not repeated here.
+    $push = $null
+    try {
+        $agentLog = Get-ITSourceData -Session $Session -Name 'IME:NotificationInfraLogs'
+        $push = Get-ITAgentPushHost -Record $agentLog -Check (@($collectorRuns) + @($localRuns))
+    }
+    catch { Add-ITFactProblem -List $problems -Area 'Network' -Source 'IME:NotificationInfraLogs' -Message (Get-ITErrorText $_) }
+
     [pscustomobject]@{
         PSTypeName = 'IntuneTroubleshooter.NetworkFacts'
         Evidence   = $(if ($runs.Count) { 'Read' } else { 'NoEvidence' })
@@ -123,8 +133,57 @@ function Get-ITNetworkFact {
         Snapshots  = @(foreach ($snapshot in $snapshots) { [pscustomobject]@{ Path = $snapshot.Path; CapturedUtc = $snapshot.CapturedUtc; Adapters = @($snapshot.Adapters) } })
         Runs       = $runs.ToArray()
         Groups     = $groups
+        AgentPush  = $push
         Problems   = $problems.ToArray()
         Findings   = @(Get-ITNetworkFinding -Runs $runs.ToArray() -Catalog $catalog)
+    }
+}
+
+function Get-ITAgentPushHost {
+    <#
+    .SYNOPSIS
+        The host the Intune Management Extension uses for its push connection (IC3, 'Trouter'), from its own log
+        NotificationInfraLogs, with what the latest endpoint test in the package says about that host.
+    .DESCRIPTION
+        Microsoft lists one host per region (go-amer, go-eu, go-apac), and the endpoint test tries all of them. Which one
+        this device uses is given to the agent by the service, and is not to be guessed from where the tenant is. Two
+        lines name it: "TrouterEndpoint: '<host>'", when the agent saves what it was given, and "Connected to
+        wss://<host>:443/...", when it connected. The last line that names a host counts, and ConnectedUtc is the last
+        connection to that host. Both texts are from a published log (docs/MICROSOFT-REFERENCES.md), not from a package.
+
+        Nothing is returned when no line names a host: the log can be of an agent that does not use IC3. It is never a
+        finding: without the push connection the agent still checks in on its own timer.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][object[]] $Record, [AllowNull()][AllowEmptyCollection()][object[]] $Check)
+    $last = $null
+    $connected = @{}
+    foreach ($item in @($Record)) {
+        if ($null -eq $item) { continue }
+        $message = [string]$item.Message
+        if ($message.IndexOf('trouter', [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+        $isConnection = $false
+        if ($message -match "\bTrouterEndpoint: '(?:https?://|wss://)?([A-Za-z0-9.-]{4,253})(?::\d+)?[/']") { $name = $Matches[1].ToLowerInvariant() }
+        elseif ($message -match '\bConnected to wss://([A-Za-z0-9.-]{4,253})(?::\d+)?(?:/|$)') { $name = $Matches[1].ToLowerInvariant(); $isConnection = $true }
+        else { continue }
+        $last = [pscustomobject]@{ Host = $name; Item = $item }
+        if ($isConnection -and $item.TimestampUtc -is [datetime]) { $connected[$name] = $item.TimestampUtc }
+    }
+    if ($null -eq $last) { return }
+    $test = $null
+    foreach ($run in @($Check)) {
+        if ($null -eq $run -or $run.CapturedUtc -isnot [datetime] -or ($null -ne $test -and $run.CapturedUtc -le $test.Utc)) { continue }
+        foreach ($result in @($run.Results)) {
+            if ($null -ne $result -and [string]$result.Host -eq $last.Host) { $test = [pscustomobject]@{ Utc = $run.CapturedUtc; Outcome = [string]$result.Outcome; FailedStep = $result.FailedStep }; break }
+        }
+    }
+    [pscustomobject]@{
+        PSTypeName   = 'IntuneTroubleshooter.AgentPush'
+        Host         = $last.Host
+        ConnectedUtc = $connected[$last.Host]
+        SourceFile   = $last.Item.SourceFile
+        Record       = $last.Item.Record
+        Test         = $test
     }
 }
 

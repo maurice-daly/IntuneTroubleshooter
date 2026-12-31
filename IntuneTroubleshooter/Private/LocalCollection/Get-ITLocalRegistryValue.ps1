@@ -75,6 +75,26 @@ function Get-ITLocalRegistryValue {
     }
 }
 
+function Select-ITLocalRegistryValue {
+    <#
+    .SYNOPSIS
+        A registry part (Get-ITLocalRegistryPart) with only the named values, for a key that can hold more than the analysis
+        needs. The part itself is changed and returned.
+    .PARAMETER Name
+        The values to keep, whatever subkey they are in.
+    .PARAMETER Hidden
+        Values of which only that they are set is kept: data is then '(set)', or null when the value is empty. For the name of
+        an internal server (ADR-0013).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Part, [Parameter(Mandatory)][string[]] $Name, [string[]] $Hidden = @())
+    $Part.values = @(foreach ($value in $Part.values) {
+            if ($Name -contains $value.name) { $value }
+            elseif ($Hidden -contains $value.name) { [ordered]@{ key = $value.key; name = $value.name; type = $value.type; data = $(if ("$($value.data)".Trim()) { '(set)' } else { $null }) } }
+        })
+    $Part
+}
+
 function Get-ITLocalRegistryPart {
     <#
     .SYNOPSIS

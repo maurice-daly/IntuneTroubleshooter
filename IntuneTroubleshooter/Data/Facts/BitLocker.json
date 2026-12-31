@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "2026.12.24",
-  "description": "BitLocker: what the events of the BitLocker Management log say about saving the recovery key and about silent encryption, and what their codes mean; what Windows' numbers for the state of a drive mean (state); and what each BitLocker policy setting asks of a drive (policies). Read by Get-ITBitLockerFact. The event texts, the order 846, 778, 851 and the codes are documented by Microsoft. The names of the event fields are not: they are Unverified, so a drive and a code are also found by their form.",
+  "version": "2026.12.30",
+  "description": "BitLocker: what the events of the BitLocker Management log say about saving the recovery key and about silent encryption, and what their codes mean; what Windows' numbers for the state of a drive mean (state); and what each BitLocker policy setting asks of a drive (policies); and whether Windows put the policy from Intune to work (applied). Read by Get-ITBitLockerFact. The event texts, the order 846, 778, 851 and the codes are documented by Microsoft. The names of the event fields are not: they are Unverified, so a drive and a code are also found by their form.",
   "log": {"source": "EventLog:Microsoft-Windows-BitLocker/BitLocker Management", "channel": "Microsoft-Windows-BitLocker/BitLocker Management", "label": "BitLocker"},
   "fields": {"mark": "Unverified", "drive": ["VolumeMountPoint", "MountPoint", "VolumeName", "Volume", "DriveLetter", "Drive"], "code": ["HResult", "HRESULT", "ErrorCode", "Error", "Result", "Status"]},
   "events": [
@@ -73,7 +73,22 @@
     {"id": "backupSystem", "setting": "SystemDrivesRecoveryOptions", "label": "Save the key before BitLocker turns on", "check": "keySaved", "drives": ["System"], "appliesTo": "Windows drive", "elements": [{"is": "value", "id": "OSRequireActiveDirectoryBackup_Name"}], "values": {"true": "Required", "false": "Not required"}},
     {"id": "backupFixed", "setting": "FixedDrivesRecoveryOptions", "label": "Save the key before BitLocker turns on", "check": "keySaved", "drives": ["Fixed"], "appliesTo": "Data drives", "elements": [{"is": "value", "id": "FDVRequireActiveDirectoryBackup_Name"}], "values": {"true": "Required", "false": "Not required"}}
   ],
+  "applied": {
+    "require": "RequireDeviceEncryption",
+    "task": "BitLocker MDM policy Refresh",
+    "taskLabel": "Task that applies the policy",
+    "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+    "missing": "The package does not say whether Windows put the policy to work: Intune does not collect it. Packages collected with New-IntuneDiagnosticPackage do, from 30 December 2026.",
+    "results": [
+      {"code": 0, "state": "Succeeded", "text": "Succeeded"},
+      {"code": 267009, "state": "Running", "text": "Running now"},
+      {"code": 267011, "state": "NeverRan", "text": "Has not run yet"},
+      {"code": 267014, "state": "Failed", "text": "Stopped by a user"}
+    ],
+    "references": ["clientSideTask", "taskResults"]
+  },
   "findings": {
+    "notApplied": {"id": "PolicyNotApplied", "title": "BitLocker policy from Intune not put to work", "many": "BitLocker policies from Intune not put to work", "severity": "Medium", "confidence": "High confidence", "weakConfidence": "Possible", "references": ["clientSideTask", "taskResults"], "cause": "The scheduled task 'BitLocker MDM policy Refresh' copies the policy from Intune to the registry key that Windows works with, and encryption starts after that. Here that step did not finish.", "actions": ["Sync the device with Intune, wait a few minutes and collect again: a policy that has only just arrived looks the same.", "If nothing changes, open Task Scheduler, go to Microsoft > Windows > BitLocker, run 'BitLocker MDM policy Refresh' and look at its Last Run Result.", "If the task fails, turn on the event log Microsoft-Windows-TaskScheduler/Operational, run the task again and look in that log for the error."]},
     "key": {"id": "RecoveryKeyNotSaved", "title": "BitLocker recovery key not saved", "many": "BitLocker recovery keys not saved", "severity": "High", "confidence": "Confirmed", "references": ["recoveryKeys", "saveAgain", "backupLog", "recoveryOverview"], "actions": {"look": "In the Intune admin center, open the device and select Recovery keys under Monitor. An older key may be there. 'No BitLocker key found for this device' means that none is.", "save": "When the cause is fixed, save the key again: manage-bde -protectors -aadbackup, as Microsoft's page shows. The command that lists the key's ID also shows the recovery password, so do not share its output.", "careful": "Until you know that a key is saved, do not change the firmware, the TPM or the boot order. Each can make Windows ask for the key."}},
     "setup": {"id": "EncryptionFailed", "title": "BitLocker could not be turned on", "many": "attempts to turn on BitLocker failed", "severity": "High", "confidence": "Confirmed", "references": ["silent", "clientSide"]}
   },
@@ -89,6 +104,8 @@
     "comErrors6": {"title": "COM error codes (TPM, PLA, FVE)", "url": "https://learn.microsoft.com/windows/win32/com/com-error-codes-6", "checked": "2026-12-23"},
     "winhttp": {"title": "Error messages (Winhttp.h)", "url": "https://learn.microsoft.com/windows/win32/winhttp/error-messages", "checked": "2026-12-23"},
     "clientSide": {"title": "Troubleshooting BitLocker policies from the client side", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-protection/troubleshoot-bitlocker-policies", "checked": "2026-12-23"},
+    "clientSideTask": {"title": "Troubleshooting BitLocker policies from the client side: the scheduled task", "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-protection/troubleshoot-bitlocker-policies#task-scheduler-operational-event-log", "checked": "2026-12-30"},
+    "taskResults": {"title": "Task Scheduler error and success constants", "url": "https://learn.microsoft.com/windows/win32/taskschd/task-scheduler-error-and-success-constants", "checked": "2026-12-30"},
     "silent": {"title": "Encrypt Windows devices with BitLocker using Intune: silent encryption", "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-bitlocker-windows#configure-silent-bitlocker-encryption", "checked": "2026-12-23"},
     "recoveryKeys": {"title": "View recovery keys for Intune-managed devices", "url": "https://learn.microsoft.com/intune/device-configuration/endpoint-security/encrypt-bitlocker-windows#view-recovery-keys-for-intune-managed-devices", "checked": "2026-12-23"},
     "saveAgain": {"title": "BitLocker operations guide: reset and backup a recovery password", "url": "https://learn.microsoft.com/windows/security/operating-system-security/data-protection/bitlocker/operations-guide#reset-and-backup-a-recovery-password", "checked": "2026-12-23"},

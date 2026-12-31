@@ -640,12 +640,16 @@ function Get-ITCheckInInstance {
         IME check-in: one instance, one attempt per request (a thread sequence from ime.req.start). The reply line can be
         logged on another thread: ime.req.ok joins the latest request without an end. Agent start, certificates,
         location and policy records join the latest request.
+
+        A token the agent did not get (ime.token.fail) can come without any request after it: the agent stops there.
+        When it is the last thing the log says about tokens, it is an attempt of its own, so that the flow shows the
+        failed step and not the last request that worked.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Context)
     $flow = $Context.Knowledge.FlowById['imeCheckIn']
     if ($null -eq $flow) { return $null }
-    $items = Get-ITFlowItem -Context $Context -PatternId 'ime.start', 'ime.cert.count', 'ime.req.start', 'ime.cert.add', 'ime.token.ok', 'ime.usertoken.fail', 'ime.loc.ok', 'ime.req.send', 'ime.tls', 'ime.req.webex', 'ime.req.statuscode', 'ime.req.noproxy', 'ime.req.dns', 'ime.req.ok', 'ime.appcheckin', 'ps.got', 'hs.got' -Source 'IME:IntuneManagementExtension', 'IME:HealthScripts'
+    $items = Get-ITFlowItem -Context $Context -PatternId 'ime.start', 'ime.cert.count', 'ime.req.start', 'ime.cert.add', 'ime.token.ok', 'ime.token.fail', 'ime.usertoken.fail', 'ime.loc.ok', 'ime.req.send', 'ime.tls', 'ime.req.webex', 'ime.req.statuscode', 'ime.req.noproxy', 'ime.req.dns', 'ime.req.ok', 'ime.appcheckin', 'ps.got', 'hs.got' -Source 'IME:IntuneManagementExtension', 'IME:HealthScripts'
     if ($items.Count -eq 0) { return $null }
     $instance = New-ITFlowInstance -Flow $flow -Key 'imeCheckIn' -Label 'IME check-in'
     $byThread = @{}
@@ -670,7 +674,7 @@ function Get-ITCheckInInstance {
                 $null = $unended.Remove($attempt)
                 $byThread.Remove($thread)
             }
-            { $_ -in 'ime.cert.add', 'ime.token.ok', 'ime.usertoken.fail', 'ime.req.send', 'ime.tls', 'ime.req.statuscode' } {
+            { $_ -in 'ime.cert.add', 'ime.token.ok', 'ime.token.fail', 'ime.usertoken.fail', 'ime.req.send', 'ime.tls', 'ime.req.statuscode' } {
                 $attempt = $byThread[$thread]
                 if ($null -eq $attempt) { Add-ITPendingItem -Pending $pending -Key 'next' -Match $match -Link 'threadSequence'; continue }
                 $attempt.Items.Add([pscustomobject]@{ M = $match; Link = 'threadSequence' })
@@ -682,10 +686,26 @@ function Get-ITCheckInInstance {
         }
     }
     if ($pending.Count -gt 0) {
-        if ($instance.Attempts.Count -gt 0) { foreach ($item in $pending['next']) { $instance.Attempts[$instance.Attempts.Count - 1].Items.Add($item) } }
+        if ($instance.Attempts.Count -gt 0 -and -not (Test-ITTokenFailedLast -Items $pending['next'])) { foreach ($item in $pending['next']) { $instance.Attempts[$instance.Attempts.Count - 1].Items.Add($item) } }
         else { $null = Open-ITInstanceAttempt -Instance $instance -Pending $pending -Key 'next' }
     }
     $instance
+}
+
+function Test-ITTokenFailedLast {
+    <#
+    .SYNOPSIS
+        Whether the last record about the agent's token among these items of an attempt is a failure with a code the token
+        step knows (its rule for ime.token.fail in IssueFlows.json has the same codes).
+    #>
+    # A plain function: it is called for every check-in attempt.
+    param($Items)
+    $failed = $false
+    foreach ($item in $Items) {
+        if ($item.M.PatternId -eq 'ime.token.ok') { $failed = $false }
+        elseif ($item.M.PatternId -eq 'ime.token.fail') { $failed = [string]$item.M.Captures['errorCode'] -match '^33996144(?:65|76)$' }
+    }
+    $failed
 }
 
 function Get-ITEnrollmentInstance {

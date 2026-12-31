@@ -1,6 +1,6 @@
 @{
     RootModule           = 'IntuneTroubleshooter.psm1'
-    ModuleVersion        = '1.0.2'
+    ModuleVersion        = '1.0.3'
     GUID                 = 'd44d10ef-de75-4c5c-b86c-4fbd7bf21b02'
     Author               = 'Maurice Daly'
     Copyright            = '(c) 2026 Maurice Daly. All rights reserved.'
@@ -39,31 +39,28 @@ Source-available under the PolyForm Shield License 1.0.0. An independent communi
             ProjectUri   = 'https://github.com/maurice-daly/IntuneTroubleshooter'
             IconUri      = 'https://raw.githubusercontent.com/maurice-daly/IntuneTroubleshooter/main/assets/logo-128.png'
             ReleaseNotes = @'
-1.0.2: a preview of support for macOS, a report you can share, and findings that are linked across areas.
-
-MACOS (PREVIEW)
-- New-IntuneDiagnosticPackage also collects on a Mac, and opens the same kind of report as on Windows. It needs macOS 15 or later, PowerShell 7.3 or later and an administrator account.
-- Follows DMG and PKG apps, shell scripts, and the updates of macOS and of Microsoft apps, step by step.
-- Shows how the Mac was enrolled and set up, Platform SSO and its sign-in errors, FileVault, and the local administrators.
-- For another Mac, run the collector in the module's Collector folder as a shell script from Intune, and read its ZIP with Invoke-IntuneTroubleshooter on Windows or a Mac.
-- -AppleLogHours adds Apple's own log to the package. -MacLapsAccount names the administrator account that Intune creates.
-
-REPORT
-- -Redact replaces user and device names, addresses, IDs, passwords and keys with tokens such as DEVICE-0001. The names of apps, scripts and policies stay, and free text can hold more, so read the file before you share it.
-- A mark on the activity timeline opens its details: the error code and its meaning, the finding, and what else was recorded within five minutes. Device events have a lane of their own.
-- The Overview groups the issues by kind and by the step where they stopped.
-- The Updates page separates updates that still fail from earlier failures.
-
-ANALYSIS
-- An expired Intune certificate, a stopped service, an endpoint that was not reached or a failed sign-in is shown as the possible cause of what failed with it. These links are by time only, so they are marked Possible.
-- A service that the endpoint test could not reach is now a finding.
-- 47 more enrollment and Autopilot codes have their meaning from Microsoft's documentation.
-- A refused enrollment is no longer reported as a failed certificate renewal.
-- A value in an unexpected form no longer costs a section of the report.
-- -Mode has the names Agent and Setup. IME and Autopilot still work.
+1.0.3: the Autopilot files and TPM details by default, where updates come from, and more causes explained.
 
 COLLECTING ON WINDOWS
-- Also records the computer's certificates (never a private key), the Windows Hello for Business policy, what steers a domain or hybrid join, and the updates Windows offered at its last scan. All read only.
+- As administrator, New-IntuneDiagnosticPackage now collects Intune's Autopilot files and the TPM details without a switch. They change the device in small ways, so it asks first. Answer no, or add -SkipAutopilot, and everything else is still collected. Where nobody can answer, they are left out with a warning unless you give -Force.
+- When the run with Intune's Autopilot and TPM areas fails or passes its time limit, the MDM report is collected again without them, and the report says so.
+- Also records where Windows gets each type of update (Windows Update or WSUS), read only and without a server name.
+
+ANALYSIS
+- Updates: a finding when WSUS, a partly set update source or another target version overrides Intune.
+- BitLocker: a policy from Intune that Windows never put to work.
+- Enrollment: why automatic enrollment failed (events 75 and 76), a failed remote wipe (event 400), and the sign-in details of another tenant as the cause of 0x8018002b.
+- An Intune Management Extension that gets no token for the user is a finding again; it was filed as setup noise. With AADSTS7000112 in the log, it names an app that is disabled in the tenant.
+- Eight more error codes and three more services have their meaning from Microsoft's documentation.
+- macOS: keychain error -25244 is shown as the cause when a Mac is not enrolled.
+
+NETWORK
+- The endpoint test tries the three regional push hosts (go-amer, go-eu and go-apac), and the Network page names the one the agent uses, with its last connection.
+
+REPORT
+- Six links to Microsoft's pages that had moved are updated.
+- A card asks whether the report was useful, with a link to the project on GitHub. Nothing is loaded, and it is not printed.
+- Mac: "Setup, step by step" scrolls in its frame like the other long tables.
 '@
         }
     }

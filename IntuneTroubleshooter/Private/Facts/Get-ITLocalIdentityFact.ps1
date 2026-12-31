@@ -16,17 +16,21 @@ function Get-ITLocalIdentityFact {
         - Hello (Get-ITLocalIdentityHello): whether Group Policy and MDM set a Windows Hello for Business policy, and
           whether both do, which Microsoft says not to do.
         - HybridJoin (Get-ITLocalIdentityJoin): whether the computer is in a domain, the tenant and the policies set in
-          the registry, the tasks that join and enroll the device, and the result of each join NetSetup.log records.
-          No finding: a failed join is shown with its documented meaning, and nothing more is concluded from it.
+          the registry, the tenants whose sign-in details Windows holds, the tasks that join and enroll the device, and the
+          result of each join NetSetup.log records. No finding: a failed join is shown with its documented meaning, and
+          nothing more is concluded from it. The details of another tenant become the cause of a failed automatic
+          enrollment only with the code Microsoft documents for it (Get-ITIdentityEventFinding).
 
         Only the fields named here are taken over (ADR-0013): no thumbprint, subject, issuer or serial number of a
         certificate, no security identifier, and no line of NetSetup.log, only the time and the result code of a join.
+    .PARAMETER Autopilot
+        The Autopilot facts, for the tenant dsregcmd says the device is joined to. Without them it is read here.
     .OUTPUTS
         IntuneTroubleshooter.LocalIdentityFacts: Evidence (Read, Partial or NoEvidence), Reason, Certificates, Hello,
         HybridJoin, References, Findings, Problems.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Session)
+    param([Parameter(Mandatory)] $Session, [AllowNull()] $Autopilot)
     $problems = New-Object 'System.Collections.Generic.List[object]'
     $result = [ordered]@{
         PSTypeName = 'IntuneTroubleshooter.LocalIdentityFacts'
@@ -45,7 +49,7 @@ function Get-ITLocalIdentityFact {
     $parts = [ordered]@{
         Certificates = { Get-ITLocalIdentityCertificate -Session $Session -Catalog $catalog -Problems $problems }
         Hello        = { Get-ITLocalIdentityHello -Session $Session -Catalog $catalog -Problems $problems }
-        HybridJoin   = { Get-ITLocalIdentityJoin -Session $Session -Catalog $catalog -Problems $problems }
+        HybridJoin   = { Get-ITLocalIdentityJoin -Session $Session -Catalog $catalog -Problems $problems -Autopilot $Autopilot }
     }
     $labels = @{ Certificates = 'the certificates'; Hello = 'the Windows Hello for Business policy'; HybridJoin = 'the domain join and hybrid join' }
     foreach ($name in @($parts.Keys)) {
@@ -427,6 +431,73 @@ function Get-ITNetSetupJoin {
     if ($null -ne $open) { & $close $open $null }
 }
 
+function Get-ITLocalIdentityTenant {
+    <#
+    .SYNOPSIS
+        The ID of the tenant dsregcmd /status says the device is joined to, or nothing.
+    .DESCRIPTION
+        From the Autopilot facts, else with the same reader. What cannot be read there is a problem the identity facts report
+        already (Get-ITIdentityJoin), so it is not reported a second time.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Session, [AllowNull()] $Autopilot)
+    $part = Get-ITPropertyValue $Autopilot 'Joined'
+    if ($null -eq $part) {
+        try { $part = Get-ITJoinedTenantFact -Session $Session -Catalog (Get-ITFactCatalog -Name Autopilot) -Problems (New-Object 'System.Collections.Generic.List[object]') }
+        catch { Write-Verbose "The joined tenant could not be read: $(Get-ITErrorText $_)" }
+    }
+    $joined = Get-ITPropertyValue $part 'AzureAdJoined'
+    $tenant = Get-ITPropertyValue $part 'TenantId'
+    if ((Get-ITPropertyValue $joined 'Value') -eq $true -and [string](Get-ITPropertyValue $tenant 'Status') -eq 'Found') { [string]$tenant.Value }
+}
+
+function Get-ITEarlierTenant {
+    <#
+    .SYNOPSIS
+        The tenants whose sign-in details Windows holds (CloudDomainJoin\TenantInfo), beside the tenant this device belongs to.
+    .DESCRIPTION
+        Microsoft says that a device that did not leave a tenant correctly keeps that tenant's ID and sign-in addresses in this
+        key, and that automatic enrollment then fails with 0x8018002b. The tenant the device belongs to is the one set in the
+        registry for the join when there is one, else the one dsregcmd /status names. The first is preferred, because
+        Microsoft's page says that dsregcmd itself then shows the wrong tenant.
+
+        State: None (no tenant in the key), Match (only the device's own), Other (at least one other tenant, or a sign-in
+        address that names one), CannotTell (the device's own tenant is not known), NotRead or NotRecorded. That Windows
+        never leaves a second tenant behind on a healthy device is not something Microsoft says, so Other is a fact and not a
+        fault by itself.
+    .OUTPUTS
+        State, Detail, Expected (the device's own tenant), ExpectedFrom (Registry or Dsregcmd), Items (TenantId, Relation: Own,
+        Other or CannotTell, and AddressTenant: another tenant its sign-in addresses name) and Reference.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()] $Part, [AllowEmptyCollection()][object[]] $Keys = @(), [AllowNull()][string] $Joined, [AllowNull()][string] $Target, [Parameter(Mandatory)] $Catalog)
+    $settings = $Catalog.hybridJoin.earlierTenant
+    $form = '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}'
+    $reference = Get-ITPropertyValue $Catalog.references ([string]$settings.reference)
+    $expected = $(if ($Target -match "^$form$") { $Target } elseif ($Joined -match "^$form$") { $Joined })
+    $result = [pscustomobject]@{
+        State = 'NotRecorded'; Detail = [string]$settings.missing; Expected = $expected
+        ExpectedFrom = $(if ($null -eq $expected) { $null } elseif ($Target -match "^$form$") { 'Registry' } else { 'Dsregcmd' })
+        Items = [object[]]@(); Reference = $(if ($null -ne $reference) { [pscustomobject]@{ title = [string]$reference.title; url = [string]$reference.url } })
+    }
+    if ($null -eq $Part) { return $result }
+    $result.Detail = $Part.Detail
+    if ($Part.State -eq 'NotRead') { $result.State = 'NotRead'; return $result }
+    $ids = @(@($Keys | ForEach-Object { [string]$_ }) + @($Part.Values | ForEach-Object { [string](Get-ITPropertyValue $_ 'key') }) | Where-Object { $_ -match "^$form$" } | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique)
+    $result.Items = [object[]]@(foreach ($id in $ids) {
+            $relation = $(if ($null -eq $expected) { 'CannotTell' } elseif ($id -eq $expected) { 'Own' } else { 'Other' })
+            $address = $null
+            foreach ($value in $Part.Values) {
+                if ([string](Get-ITPropertyValue $value 'key') -ne $id -or @($settings.addresses) -notcontains [string](Get-ITPropertyValue $value 'name')) { continue }
+                if ([string](Get-ITPropertyValue $value 'data') -match "^https://[^/]+/($form)(/|$)" -and $Matches[1] -ne $id) { $address = $Matches[1].ToLowerInvariant() }
+            }
+            [pscustomobject]@{ TenantId = $id; Relation = $relation; AddressTenant = $address }
+        })
+    $wrong = @($result.Items | Where-Object { $_.Relation -eq 'Other' -or ($_.Relation -eq 'Own' -and $null -ne $_.AddressTenant) }).Count
+    $result.State = $(if ($result.Items.Count -eq 0) { 'None' } elseif ($wrong) { 'Other' } elseif ($null -eq $expected) { 'CannotTell' } else { 'Match' })
+    $result
+}
+
 function Get-ITLocalIdentityJoin {
     <#
     .SYNOPSIS
@@ -436,19 +507,21 @@ function Get-ITLocalIdentityJoin {
         - Computer: whether Windows says the computer is part of a domain, and the domain's name.
         - Registry: for each key of the data file, whether it holds a value. The tenant key gives TenantId and TenantName
           (Microsoft's targeted deployment of hybrid join). RegistrationBlocked is BlockAADWorkplaceJoin.
+        - EarlierTenants: the tenants whose sign-in details Windows holds (Get-ITEarlierTenant).
         - Tasks: the tasks under \Microsoft\Windows\Workplace Join\ and the enrollment tasks under EnterpriseMgmt, each
           with its state and last result. The name of an enrollment task holds an enrollment ID and is not taken over.
         - NetSetup: the joins NetSetup.log records (Get-ITNetSetupJoin), the newest first, at most ten.
     .OUTPUTS
-        Evidence, Reason, Source, CapturedUtc, Computer, Registry, Tenant, RegistrationBlocked, Tasks, NetSetup.
+        Evidence, Reason, Source, CapturedUtc, Computer, Registry, Tenant, RegistrationBlocked, EarlierTenants, Tasks,
+        NetSetup.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Session, [Parameter(Mandatory)] $Catalog, [Parameter(Mandatory)][AllowEmptyCollection()] $Problems)
+    param([Parameter(Mandatory)] $Session, [Parameter(Mandatory)] $Catalog, [Parameter(Mandatory)][AllowEmptyCollection()] $Problems, [AllowNull()] $Autopilot)
     $settings = $Catalog.hybridJoin
     $record = Read-ITLocalIdentityRecord -Session $Session -Name 'Local:HybridJoin' -File 'hybrid-join.json' -What 'the state of the domain join and hybrid join' -Recorded 'HybridJoin' -Problems $Problems
     $result = [ordered]@{
         Evidence = 'NoEvidence'; Reason = $record.Reason; Source = $record.Source; CapturedUtc = $record.CapturedUtc
-        Computer = $null; Registry = [object[]]@(); Tenant = $null; RegistrationBlocked = $null; Tasks = $null; NetSetup = $null
+        Computer = $null; Registry = [object[]]@(); Tenant = $null; RegistrationBlocked = $null; EarlierTenants = $null; Tasks = $null; NetSetup = $null
     }
     if ($record.State -ne 'Read') { return [pscustomobject]$result }
     $document = $record.Document
@@ -492,6 +565,12 @@ function Get-ITLocalIdentityJoin {
         $data = & $valueOf $block ([string]$settings.blockValue)
         $result.RegistrationBlocked = $(if ($data -is [int] -or $data -is [long]) { [long]$data -ne 0 } else { $false })
     }
+
+    # A record made before 30 December 2026 has nothing about these tenants: that is not a failure to read them.
+    $found = Get-ITPropertyValue $document 'tenantInfo'
+    $part = $(if ($null -ne $found) { Get-ITLocalIdentityRegistryPart -Part $found -Problems $Problems -Source $record.Source })
+    if ($null -ne $part -and $part.State -eq 'NotRead') { & $failed 'the tenants whose sign-in details Windows holds' $part.Detail }
+    $result.EarlierTenants = Get-ITEarlierTenant -Part $part -Keys @(Get-ITRecordList (Get-ITPropertyValue $found 'keys')) -Joined (Get-ITLocalIdentityTenant -Session $Session -Autopilot $Autopilot) -Target $(if ($null -ne $result.Tenant) { $result.Tenant.TenantId }) -Catalog $Catalog
 
     $tasks = Get-ITPropertyValue $document 'tasks'
     $message = Get-ITRecordValue $tasks 'error'

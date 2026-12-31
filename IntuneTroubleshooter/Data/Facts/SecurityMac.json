@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.12.28",
+  "version": "2026.12.30",
   "about": "What a Mac package says about FileVault and the protection built into macOS. Read by Get-ITMacSecurityFact. What Intune does with FileVault is Microsoft's (references.filevault, read on 28 December 2026); the compliance settings are Microsoft's (references.compliance, read the same day). What an account and a Mac need for FileVault is Apple's (references.manage and references.payload, read the same day). The words of fdesetup, csrutil, spctl and socketfilterfw were seen on a Mac and are quoted when they are not known. The Mac cannot show that Intune holds the recovery key, so nothing here says that it does.",
   "payloads": {
     "fileVault": "com.apple.MCX.FileVault2",
@@ -245,11 +245,11 @@
     },
     "sip": {
       "title": "About System Integrity Protection on your Mac (Apple)",
-      "url": "https://support.apple.com/HT204899"
+      "url": "https://support.apple.com/en-us/102149"
     },
     "gatekeeper": {
-      "title": "Gatekeeper on macOS (Apple)",
-      "url": "https://support.apple.com/HT202491"
+      "title": "Safely open apps on your Mac: Gatekeeper (Apple)",
+      "url": "https://support.apple.com/en-us/102445"
     }
   }
 }

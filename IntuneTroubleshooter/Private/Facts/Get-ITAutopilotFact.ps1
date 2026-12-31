@@ -257,7 +257,7 @@ function Read-ITAutopilotSource {
         $result.Status = 'Unreadable'
         $result.Detail = "The MDM diagnostics cab could not be read: $(Format-ITFoundValue $cabs[0].Problem 300)"
     }
-    else { $result.Detail = "The MDM diagnostics cab ($($readable[0].DisplayPath)) has no $File. MdmDiagnosticsTool writes it with its Autopilot area, which Intune's Collect diagnostics uses; a package collected on the device has it only with New-IntuneDiagnosticPackage -IncludeAutopilot." }
+    else { $result.Detail = "The MDM diagnostics cab ($($readable[0].DisplayPath)) has no $File. MdmDiagnosticsTool writes it with its Autopilot area, which Intune's Collect diagnostics uses; a package collected on the device has it when New-IntuneDiagnosticPackage ran elevated and its question about the Autopilot files was answered with yes (or -IncludeAutopilot -Force was given), unless that run of MdmDiagnosticsTool failed." }
     $result
 }
 

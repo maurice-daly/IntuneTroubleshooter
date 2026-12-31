@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "2026.12.23",
-  "description": "Whether the device is joined to Microsoft Entra ID, enrolled in Intune, and sent to Intune's own addresses for enrollment. Read by Get-ITIdentityFact from dsregcmd /status and the Enrollments registry key. The addresses for the public cloud are documented by Microsoft on the pages below; the addresses Microsoft documents for its other clouds are recognised by the end of the host name and never reported as wrong. The compliance address has no documented production value, so it is shown and not judged (Unverified).",
+  "version": "2026.12.30",
+  "description": "Whether the device is joined to Microsoft Entra ID, enrolled in Intune, and sent to Intune's own addresses for enrollment. Read by Get-ITIdentityFact from dsregcmd /status and the Enrollments registry key. The addresses for the public cloud are documented by Microsoft on the pages below; the addresses Microsoft documents for its other clouds are recognised by the end of the host name and never reported as wrong. The compliance address has no documented production value, so it is shown and not judged (Unverified). events: what the Admin log of the MDM provider says about automatic enrollment (75, 76) and a remote wipe (400). The IDs, the log and the address of the wipe are on the Microsoft pages below; the names of the data fields of 75 and 76 are not, and no package with them was available, so the code of 76 is taken by its form from any field.",
   "dsregcmd": {
     "source": "Command:Dsregcmd",
     "section": "Tenant Details"
@@ -60,6 +60,18 @@
     ".windows.net"
   ],
   "justJoinedMinutes": 30,
+  "events": {
+    "source": "EventLog:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin",
+    "label": "Admin log of the MDM provider",
+    "enrolled": 75,
+    "enrollFailed": 76,
+    "enrollMark": "Documented IDs; field names Unverified",
+    "actionFailed": 400,
+    "wipeUri": "/Vendor/MSFT/RemoteWipe/doWipe[A-Za-z]*$",
+    "uriField": "Message5",
+    "codeField": "HexInt1",
+    "actionMark": "Documented"
+  },
   "findings": {
     "notEnrolled": {
       "id": "Identity.NotEnrolled.NoMdmAddress",
@@ -70,7 +82,7 @@
       "causeConfidence": "High confidence",
       "cause": "Automatic enrollment is not set up in the tenant, or the user is not in its MDM user scope. Microsoft gives these two reasons for an empty MDM address. The package cannot show which one it is.",
       "recommendations": [
-        "In the Intune admin center, go to Devices > Enrollment > Windows > Automatic Enrollment. Set MDM user scope to All, or to Some with a group that holds the user who joined this device.",
+        "In the Intune admin center, go to Devices > Enrollment > Windows > Automatic Enrollment. Set MDM user scope to All, or to Some with a group that holds the user who joined this device. Set MAM user scope to None: Microsoft says that on a personal device it otherwise takes precedence, and the device is not enrolled.",
         "Check that this user has an Intune license, and that the tenant has Microsoft Entra ID P1 or P2: automatic enrollment needs both.",
         "Then enroll this device: in Settings > Accounts > Access work or school, select Connect and sign in with the same account."
       ],
@@ -78,6 +90,44 @@
         "dsregcmd",
         "automatic",
         "diagnose"
+      ]
+    },
+    "autoEnrollment": {
+      "id": "Identity.AutoEnrollment",
+      "title": "Automatic enrollment in Intune failed",
+      "many": "automatic enrollments in Intune failed",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "causeConfidence": "High confidence",
+      "recommendations": [
+        "Check that the user has an Intune license, that the MDM user scope includes the user, and that the MAM user scope is None: Microsoft says that otherwise the MAM user scope takes precedence.",
+        "Check with dsregcmd /status that the device is joined to Microsoft Entra ID and that AzureAdPrt is YES for the signed-in user."
+      ],
+      "references": [
+        "eventEnrollment",
+        "autoEnrollment"
+      ]
+    },
+    "wipe": {
+      "id": "DeviceAction.RemoteWipe",
+      "title": "Remote wipe failed",
+      "many": "remote wipes failed",
+      "severity": "High",
+      "confidence": "Confirmed",
+      "causeConfidence": "High confidence",
+      "recoveryCode": "0x80070032",
+      "recoveryName": "ERROR_NOT_SUPPORTED",
+      "recoveryMeaning": "The request is not supported.",
+      "recoveryShort": "Windows RE is probably disabled, and a wipe needs it",
+      "cause": "Windows Recovery Environment (Windows RE) is disabled on the device. Microsoft gives this as the cause of a wipe that ends with this code, because the wipe needs Windows RE.",
+      "recommendations": [
+        "Run reagentc /info as an administrator on the device. If the Windows RE status is Disabled, find out why and turn it on, then send the wipe again."
+      ],
+      "otherRecommendations": [
+        "Run reagentc /info as an administrator on the device to see whether Windows RE is on, which a wipe needs. Then send the wipe again."
+      ],
+      "references": [
+        "wipe"
       ]
     },
     "address": {
@@ -114,6 +164,21 @@
       "title": "Set up automatic enrollment for Windows devices",
       "url": "https://learn.microsoft.com/intune/device-enrollment/windows/enable-automatic-mdm#enable-windows-automatic-enrollment",
       "checked": "2026-12-23"
+    },
+    "eventEnrollment": {
+      "title": "Diagnose MDM enrollment: events 75 and 76",
+      "url": "https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment#troubleshoot-group-policy-enrollment",
+      "checked": "2026-12-30"
+    },
+    "autoEnrollment": {
+      "title": "Troubleshoot Windows Group Policy auto-enrollment in Intune",
+      "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-auto-enrollment",
+      "checked": "2026-12-30"
+    },
+    "wipe": {
+      "title": "RemoteWipe fails when sending the doWipe command",
+      "url": "https://learn.microsoft.com/troubleshoot/mem/intune/device-management/remotewipe-fails-sending-dowipe-command",
+      "checked": "2026-12-30"
     },
     "termsOfUse": {
       "title": "Windows enrollment errors: the MDM terms of use endpoint is not correctly configured",

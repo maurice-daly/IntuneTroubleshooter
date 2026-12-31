@@ -115,6 +115,12 @@ nav.side a[aria-current=true]{background:var(--blue-soft);border-left-color:var(
 nav.side .grp{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:12px 12px 4px}
 main{min-width:0;max-width:1180px}
 section.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px 22px;margin:0 0 14px}
+.starcard{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px 22px;margin:0 0 14px}
+.starcard>svg.si{width:28px;height:28px;flex:none;color:var(--blue)}
+.starcard .stt{flex:1 1 280px;min-width:0}
+.starcard h2{font-size:17px;font-weight:700;line-height:1.35;margin:0;color:var(--ink)}
+.starcard a.btn{text-decoration:none;flex:none}
+.starcard .stt p{margin:4px 0 0;font-size:14px;color:var(--muted)}
 section.panel>h2{margin:0 0 4px;font-size:20px;font-weight:700;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 section.panel>h2 .n{color:var(--muted);font-size:13px;font-weight:400}
 .lead{margin:0 0 14px;color:var(--muted);font-size:14px}
@@ -542,7 +548,7 @@ pre{margin:6px 0 0;padding:10px 12px;background:var(--bg);border:1px solid var(-
 .spnm{position:absolute;top:0;line-height:32px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .spkey{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 0;font-size:13px;color:var(--muted)}
 .spsw.o{background:var(--card);box-shadow:inset 0 0 0 2px var(--c-dev)}.spsw.x{background:var(--bar-fail)}
-#setuporder .tablewrap{margin-top:14px;max-height:none}#setuporder td details{margin-top:2px;font-size:13px;color:var(--muted)}
+#setuporder .tablewrap{margin-top:14px}#setuporder td details{margin-top:2px;font-size:13px;color:var(--muted)}
 @media (min-width:641px){#setuporder .sptr{grid-template-columns:128px minmax(0,1fr) minmax(92px,max-content)}}
 .spsw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:0}
 .spsw.d{background:var(--c-dev)}.spsw.u{background:var(--c-usr)}.spsw.b{border:1px dashed var(--ctl)}
@@ -1057,6 +1063,7 @@ nav.side .bdg.s-info{color:var(--info);background:var(--info-bg);border-color:tr
 nav.side .navfoot{flex:none;border-top:1px solid var(--line);padding:8px 4px 2px;margin-top:8px}
 nav.side .navfoot a{display:flex;align-items:center;gap:8px;color:var(--muted);text-decoration:none;font-size:13px;line-height:1.35;padding:4px 6px;border-radius:8px}
 nav.side .navfoot a:hover{color:var(--blue);background:var(--blue-soft)}
+nav.side .navfoot a[hidden]{display:none}
 nav.side .navfoot a strong{color:var(--ink);font-weight:600}
 nav.side .navfoot svg{width:22px;height:22px;flex:none}
 /* shrunk to an icon strip */
@@ -1699,6 +1706,7 @@ html.filtering .capbar{display:none}
 /* small key-value notes and source lines */
 .kv dd .src{display:block;font-size:12px;color:var(--muted)}
 .kv dd ul{margin:2px 0;padding-left:1.1em}
+#updates-source .kv{margin-top:14px}
 /* Sortable tables (owner request, 21 December 2026): each column heading is a button with a small mark, grey until its
    column is the sorted one. The heading keeps its text, size and alignment. */
 th>button.sortb{font:inherit;font-weight:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;display:inline-flex;align-items:center;gap:5px;text-align:inherit;white-space:inherit}
@@ -1953,6 +1961,7 @@ ol.frail>li>.fnode{grid-column:1 / -1;grid-row:3}
 <symbol id="pg-i-cv" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.6-7 9.3-4.1-1.7-7-4.9-7-9.3V5.8z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></g></symbol>
 <symbol id="pg-i-bar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></g></symbol>
 <symbol id="pg-i-ln" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></g></symbol>
+<symbol id="pg-i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
 <symbol id="pg-i-about" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.01"/></g></symbol>
 </defs></svg>
 <!-- ===== ISSUE MAP: SVG SYMBOLS (begin) ===== -->
@@ -2098,7 +2107,7 @@ ol.frail>li>.fnode{grid-column:1 / -1;grid-row:3}
       <li><a class="pl" href="#coverage" data-page="coverage"><svg class="ic" aria-hidden="true"><use href="#pg-i-cv"/></svg><span class="lbl">Coverage and limits</span></a></li>
       <li><a class="pl" href="#links" data-page="links"><svg class="ic" aria-hidden="true"><use href="#pg-i-ln"/></svg><span class="lbl">Useful links</span></a></li></ul></li>
   </ol></div>
-  <div class="navfoot"><a id="authornote" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#pg-i-about"/></svg><span class="txt"><strong>IntuneTroubleshooter</strong> <span id="anver"></span><br><span id="anauth"></span></span></a></div>
+  <div class="navfoot"><a id="starnote" target="_blank" rel="noopener noreferrer" hidden><svg aria-hidden="true"><use href="#pg-i-star"/></svg><span class="txt"><strong>Was this report useful?</strong><br>Star it on GitHub</span></a><a id="authornote" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#pg-i-about"/></svg><span class="txt"><strong>IntuneTroubleshooter</strong> <span id="anver"></span><br><span id="anauth"></span></span></a></div>
 </nav>
 
 <main id="main" tabindex="-1">
@@ -3291,9 +3300,11 @@ var PLATFORMS = {
       Configuration: { type: "Policy setting", icon: "pg-i-st" },
       Entra: { type: "Sign-in", icon: "apm-i-entra", name: "Microsoft Entra ID", page: "identity", solo: true, event: true },
       Identity: { type: "Enrollment", icon: "pg-i-id", name: "Join and enrollment", page: "identity", event: true },
+      DeviceActions: { type: "Device action", icon: "apm-i-mdm", name: "Device actions", page: "identity", event: true },
       LocalAdministrators: { type: "Local administrator", icon: "pg-i-id", name: "Local administrators", page: "identity", event: true },
       Certificates: { type: "Certificate", icon: "pg-i-id", name: "Certificates", page: "identity", event: true },
       BitLocker: { type: "Drive encryption", icon: "pg-i-sec", name: "Drive encryption", page: "security", event: true },
+      UpdateSource: { type: "Update source", icon: "pg-i-up", name: "Where updates come from", page: "updates", event: true },
       Network: { type: "Network", icon: "pg-i-nw", name: "Endpoint test", page: "network", event: true },
       Services: { type: "Windows service", icon: "i-win", page: "apps" },
       StateHistory: { type: "Device setup", icon: "apm-i-esp", name: "Collector state history", page: "apps" },
@@ -3408,7 +3419,7 @@ var PLATFORMS = {
           { t: "Delivery Optimization reference", u: "https://learn.microsoft.com/windows/deployment/do/waas-delivery-optimization-reference", d: "Every Delivery Optimization setting, with its default." }] },
         { id: "lk-mdm", col: 0, t: "Enrolment and settings", ic: "apm-i-mdm", items: [
           { t: "Windows enrollment errors in Intune", u: "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors", d: "Enrolment error codes and messages, their causes and fixes." },
-          { t: "Diagnose MDM failures in Windows", u: "https://learn.microsoft.com/windows/client-management/diagnose-mdm-failures-in-windows-10", d: "The MDM event logs and the MDM diagnostics report, and how to read them." },
+          { t: "Collect MDM logs", u: "https://learn.microsoft.com/windows/client-management/mdm-collect-logs", d: "The MDM event logs and the MDM diagnostics report: how to collect them and what they hold." },
           { t: "Collect diagnostics device action", u: "https://learn.microsoft.com/intune/device-management/actions/collect-diagnostics", d: "What Intune's Collect diagnostics action gathers: the package this report reads." },
           { t: "Policy CSP reference", u: "https://learn.microsoft.com/windows/client-management/mdm/policy-configuration-service-provider", d: "The reference for the setting paths on the Settings page." }] },
         { id: "lk-apps", col: 1, t: "Apps and scripts", ic: "pg-i-ap", items: [
@@ -5076,8 +5087,8 @@ function collectionDetail(col) {
         ["Module version", [str(loc.ModuleVersion) || "not recorded"]], ["Item list date", [str(loc.ListDate) || "not recorded"]], ["Ran", rng(loc.StartedUtc, loc.FinishedUtc)],
         ["Items", [["Collected", "NotFound", "Failed", "Skipped", "TimedOut"].map(function (k) { return (num(loc[k]) != null ? loc[k] : "?") + " " + ({ Collected: "collected", NotFound: "not found", Failed: "failed", Skipped: "skipped", TimedOut: "timed out" })[k]; }).join(", ")]],
         ["Endpoint test", [str(loc.EndpointTest) || "not recorded"]],
-        ["Autopilot diagnostics", [loc.IncludeAutopilot === true ? "Included (-IncludeAutopilot): the MDM diagnostics cab was made with Intune's Autopilot areas" : loc.IncludeAutopilot === false ? "Not included (collected without -IncludeAutopilot)" : loc.IncludeAutopilot == null ? "Not recorded (a record written before 20 December 2026)" : unrec(loc.IncludeAutopilot)]],
-        ["TPM area", [loc.IncludeTpm === true ? "Included (-IncludeTpm): the MDM diagnostics cab also has Intune's tpm area" : loc.IncludeTpm === false ? "Not included (collected without -IncludeTpm)" : loc.IncludeTpm == null ? "Not recorded (a record written before 20 December 2026)" : unrec(loc.IncludeTpm)]],
+        ["Autopilot diagnostics", [str(loc.AutopilotFailed) ? "Asked for, but not collected. The run with Intune's areas failed: " + str(loc.AutopilotFailed) : loc.IncludeAutopilot === true ? "Included (-IncludeAutopilot): the MDM diagnostics cab was made with Intune's Autopilot areas" : loc.IncludeAutopilot === false ? "Not included (it needs an elevated session, and the changes to the device accepted)" : loc.IncludeAutopilot == null ? "Not recorded (a record written before 20 December 2026)" : unrec(loc.IncludeAutopilot)]],
+        ["TPM area", [loc.IncludeTpm === true && str(loc.AutopilotFailed) ? "Asked for, but not collected (the same run failed)" : loc.IncludeTpm === true ? "Included (-IncludeTpm): the MDM diagnostics cab also has Intune's tpm area" : loc.IncludeTpm === false ? "Not included (it is collected with the Autopilot diagnostics, unless it is turned off)" : loc.IncludeTpm == null ? "Not recorded (a record written before 20 December 2026)" : unrec(loc.IncludeTpm)]],
         loc.Error ? ["Error", [str(loc.Error)]] : null]));
       var nc = arr(loc.NotCollected).filter(isObj);
       if (nc.length) {
@@ -5095,12 +5106,13 @@ function collectionDetail(col) {
     // -IncludeTpm works only with -IncludeAutopilot and adds Intune's tpm area; certreq -enrollaik in it fails unless run as SYSTEM.
     // The Autopilot device link export (devicelink.csv) is never in a local package: a Windows service cannot write it into the
     // module's private folder (accepted, 20 December 2026).
-    var apIn = !!(loc && loc.IncludeAutopilot === true), tpmIn = apIn && loc.IncludeTpm === true;
+    var apFailed = !!(loc && str(loc.AutopilotFailed)), apIn = !!(loc && loc.IncludeAutopilot === true) && !apFailed, tpmIn = apIn && loc.IncludeTpm === true;
     var noLink = "the Autopilot device link export (devicelink.csv), which a Windows service cannot write into the module's private folder";
     out.appendChild(h("p", { "class": "tbl-note", text: "What differs from Intune's collection: the certificate list and dsregcmd user state are the account's; %temp% items can miss files that Intune finds; " +
       (tpmIn ? "the MDM diagnostics cab, collected only in an elevated session, was made with Intune's Autopilot, DeviceProvisioning, DeviceEnrollment and TPM areas, so it has Intune's layout except " + noLink + "; its CertReq_enrollaik_Output.txt always shows error 0x80070542, because certreq -enrollaik fails when the collection does not run as SYSTEM, and says nothing about the device; its registry dump holds the collecting account's HKCU keys; "
-        : apIn ? "the MDM diagnostics cab, collected only in an elevated session, was made with Intune's Autopilot, DeviceProvisioning and DeviceEnrollment areas, so it has Intune's layout except the outputs of Intune's tpm area (New-IntuneDiagnosticPackage -IncludeTpm adds them) and " + noLink + "; its registry dump holds the collecting account's HKCU keys; "
-        : "the MDM diagnostics cab holds only the MDM report and three event logs, and only when the collection ran elevated (Intune's cab also has the MDM registry dump, the Autopilot files and DiagnosticsFrameworkData.json; New-IntuneDiagnosticPackage -IncludeAutopilot collects them); ") +
+        : apIn ? "the MDM diagnostics cab, collected only in an elevated session, was made with Intune's Autopilot, DeviceProvisioning and DeviceEnrollment areas, so it has Intune's layout except the outputs of Intune's tpm area (New-IntuneDiagnosticPackage collects them unless -IncludeTpm is turned off) and " + noLink + "; its registry dump holds the collecting account's HKCU keys; "
+        : apFailed ? "the MDM diagnostics cab, when there is one, holds only the MDM report and three event logs, because the run with Intune's Autopilot areas failed and the collection ran the tool again without them (Intune's cab also has the MDM registry dump, the Autopilot files and DiagnosticsFrameworkData.json); "
+        : "the MDM diagnostics cab holds only the MDM report and three event logs, and only when the collection ran elevated (Intune's cab also has the MDM registry dump, the Autopilot files and DiagnosticsFrameworkData.json; New-IntuneDiagnosticPackage collects them in an elevated session when its question is answered with yes, or with -Force); ") +
       "and the endpoint test ran as the account (see Network)." }));
   }
   var cs = arr(col.Collections).filter(isObj);
@@ -5415,6 +5427,19 @@ function idMgmtRow(row) {
   row("Enrollment", h("a", { href: "#mgmt", "data-goto": "mgmt", text: IDENR[e.State] }));
   return true;
 }
+/* "Was this report useful?": a card on the Overview and the two About pages, and a link above the author note in the
+   navigation bar (owner, 31 December 2026). It needs an https
+   project page on GitHub, where a star helps other administrators find the module; it is an ordinary link, nothing is
+   loaded, and it is not printed. */
+function starCard(page) {
+  var u = httpsUrl(proj().Url);
+  if (!u || !/^https:\/\/github\.com\//.test(u)) return null;
+  var id = "h-star-" + page;
+  return h("aside", { "class": "starcard noprint", "aria-labelledby": id }, icon("pg-i-star", "si"),
+    h("div", { "class": "stt" }, h("h2", { id: id, text: "Was this report useful?" }),
+      h("p", { text: str(gen().Name || "IntuneTroubleshooter") + " is free and built for the community. A star on GitHub helps other Intune administrators find it. Sign in on GitHub, then select Star." })),
+    h("a", { "class": "btn primary", href: u, target: "_blank", rel: "noopener noreferrer" }, icon("pg-i-star"), "Star it on GitHub", h("span", { "class": "vh", text: " (opens in a new tab)" })));
+}
 function renderOverview() {
   var pb = el("pb-overview");
   ovTipInit();
@@ -5429,6 +5454,7 @@ function renderOverview() {
   part("Autopilot registration", pb, function () { var c = apregPanel(); if (c) pb.appendChild(c); });
   /* the services belong to every report; without the Apps and scripts page they are here */
   if (pageOut("apps") && !factNA("Services")) part("Windows services", pb, function () { pb.appendChild(servicesPanel()); });
+  part("Star prompt", pb, function () { var c = starCard("overview"); if (c) pb.appendChild(c); });
 }
 
 /* ---------- findings ---------- */
@@ -7073,6 +7099,33 @@ function installedPanel(U) {
   body.push(h("p", { "class": "tbl-note", text: W.installedNote + (U.InstalledSource ? " From " + str(U.InstalledSource) + "." : "") }));
   return panel("updates-installed", W.installed, String(l.length), body);
 }
+/* where Windows takes its updates from (Facts.Updates.UpdateSource): Windows Update or a WSUS server, for each type */
+var UPSRC = { WindowsUpdate: ["q", "Windows Update"], Wsus: ["neu", "WSUS server"], CannotTell: ["neu", "Cannot tell"] };
+var UPFROM = { Decided: "Windows decided this from all policies on the device.", DualScan: "No source is set for this type. Windows says itself where it takes it from.", Server: "A WSUS server is set, and nothing sends this type to Windows Update.", Configured: "Set by Group Policy or Configuration Manager. What Windows made of it was not on the device.", NoServer: "No WSUS server is in use." };
+function updateSourcePanel() {
+  var U = FX && isObj(FX.Updates) ? FX.Updates : null, S = U && isObj(U.UpdateSource) ? U.UpdateSource : null;
+  if (!S || S.Evidence === "NoEvidence") return null;
+  var cats = arr(S.Categories).filter(isObj), sv = isObj(S.Server) ? S.Server : {}, sw = isObj(S.Switch) ? S.Switch : {}, T = isObj(S.Target) ? S.Target : null, rf = isObj(S.References) ? S.References : {}, body = [];
+  var fs = F.filter(function (f) { return f.kind === "fact" && f.category === "UpdateSource"; }), odd = fs.some(function (f) { return f.instanceKey !== "updates|target"; });
+  var same = cats.length && cats.every(function (c) { return c.Source === cats[0].Source; }) ? cats[0].Source : null;
+  if (S.Evidence === "Partial" && S.Reason) body.push(noteEl([h("p", { text: str(S.Reason) })], true));
+  body.push(h("p", { "class": "lead" }, same === "WindowsUpdate" ? "All updates come from Windows Update." : same === "Wsus" ? "All updates come from a WSUS server." : same === "CannotTell" ? "The package cannot tell where updates come from." : "Updates come from more than one place, or the package cannot tell for each type.", fs.length ? [" ", goLink(fs[0], "See what to do"), "."] : null));
+  body.push(tableEl("Where updates come from", ["Update type", "Comes from", "Why", "Settings from Intune"], cats.map(function (c) {
+    var own = arr(c.Intune).map(str), bad = odd && c.Source === "Wsus" && own.length;
+    return h("tr", { "class": bad ? "rbad" : null }, td(h("strong", { text: str(c.Label) }), "wrap", "Update type"), td(bad ? pillMark("c-warn", "i-warn", UPSRC.Wsus[1]) : liMark(UPSRC, c.Source), null, "Comes from"),
+      td(c.From == null ? "The values on the device do not settle it." : has(UPFROM, c.From) ? UPFROM[c.From] : unrec(c.From), "wrap", "Why"), td(own.length ? own.map(function (n, i) { return [i ? ", " : "", h("code", { text: n })]; }) : h("span", { "class": "na", text: "none" }), "wrap", "Settings from Intune"));
+  })));
+  function yes(v, a, b, c) { return v === true ? a : v === false ? b : c; }
+  body.push(factList([
+    ["WSUS server", yes(sv.Used, sv.FromIntune === true ? "In use, set by Intune" : "In use, set by Group Policy or Configuration Manager", sv.Set === true ? "Set, but not in use" : "None", null), "whether a WSUS server is in use"],
+    S.Partial === true ? ["Source per update type", "Set for only some of the four types, which Windows Update does not support"] : null,
+    sw.WrongPlace === true ? ["Switch in the wrong place", [h("code", { text: "UseUpdateClassPolicySource" }), " is beside the policies and not in the subkey ", h("code", { text: "AU" }), ". Windows ignores it there."]] : null,
+    S.DisableDualScan != null ? ["Dual Scan turned off", S.DisableDualScan === true ? "Yes (DisableDualScan)" : "No"] : null,
+    T && T.GroupPolicy ? ["Windows version asked for by Group Policy", str(T.GroupPolicy)] : null,
+    T && T.Intune ? ["Windows version asked for by Intune", str(T.Intune)] : null]));
+  body.push(h("p", { "class": "tbl-note" }, "From the update policies on the device", msOf(U.ReadUtc) != null ? [", ", tm(U.ReadUtc)] : null, ". The name of a WSUS server is not collected."));
+  return panel("updates-source", "Where updates come from", null, body.concat(liRefs([rf.source, rf.together])));
+}
 function renderUpdates() {
   var pb = el("pb-updates");
   if (pageOut("updates")) { leftPage("updates"); return; }
@@ -7083,6 +7136,7 @@ function renderUpdates() {
     part("Updates now", pb, function () { pb.appendChild(secPanel("updates-now", PF.updates.now, U.Now, U, [], [], null)); });
     part("Update policy", pb, function () { pb.appendChild(secPanel("updates-policy", PF.updates.policy, U.Policy, U, F.some(function (f) { return f.page === "updates" && f.state.raw !== "recovered" && !(PF.updates.apps && f.flow === PF.updates.apps.flow); }) ? ["MacUpdates"] : [], ["intune", "reports", "appleEnforce", "planning"], null)); });
   }
+  if (!U) part("Where updates come from", pb, function () { var P = updateSourcePanel(); if (P) pb.appendChild(P); });
   updatesPart(pb, PF.updates, "updates", arr(R.Updates).filter(isObj).filter(function (v) { return !PF.updates.apps || v.Flow !== PF.updates.apps.flow; }));
   if (U) part("Installed updates", pb, function () { pb.appendChild(installedPanel(U)); });
   /* apps that an updater of their own looks after, where the platform has them */
@@ -7158,6 +7212,12 @@ function renderNetwork() {
             td(str(a.Kind) || ""), td(a.Connected === true ? "Connected" : (a.Connected === false ? str(a.MediaState) || "Not connected" : "not recorded")), td(addrList(a.IPv4) || "none", "wrap"), td(addrList(a.Gateways) || "none", "wrap"), td(addrList(a.DnsServers) || "none", "wrap"), td(str(a.DhcpEnabled) || ""));
         })));
       }
+      /* the host the agent's own log names (Get-ITAgentPushHost); a failed test of the other regions' hosts says nothing about this device */
+      var ap = isObj(N.AgentPush) && N.AgentPush.Host ? N.AgentPush : null, at = ap && isObj(ap.Test) ? ap.Test : null;
+      if (ap) body.push(h("h3", { text: "Push connection of the Intune agent" }), h("p", { id: "agentpush" }, "The Intune Management Extension uses ", h("code", { text: str(ap.Host) }), " for its push connection (IC3), as its log " + (basename(ap.SourceFile) || "NotificationInfraLogs") + " says. ",
+        ap.ConnectedUtc ? ["Last connected ", tm(ap.ConnectedUtc), ". "] : "The log records no connection to it. ",
+        !at ? "No endpoint test in this package tried it. " : [at.Outcome === "Success" ? "The latest endpoint test reached it" : at.Outcome === "Failed" ? "The latest endpoint test did not reach it" + (at.FailedStep ? " (step " + str(at.FailedStep) + ")" : "") : "The latest endpoint test gave no result for it (" + str(at.Outcome) + ")", ", ", tm(at.Utc), ". "],
+        "The hosts of the other regions do not matter for this device. In a firewall, allow *.trouter.communications.svc.cloud.microsoft, which Microsoft documents. Without the push connection, the agent still checks in on its own timer."));
       var snaps = arr(N.Snapshots).filter(isObj);
       if (snaps.length) { body.push(h("h3", { text: "Network snapshots from the collector" })); body.push(tableEl("Network snapshots", ["Captured", "Adapters"], snaps.map(function (s) { return h("tr", null, td(tm(s.CapturedUtc)), td(arr(s.Adapters).filter(isObj).map(function (a) { return str(a.Name) + (a.IPv4 ? " " + addrList(a.IPv4) : "") + (a.Connected === false ? " (not connected)" : ""); }).join("; ") || "No adapter recorded", "wrap")); }))); }
       var gs = arr(N.Groups).filter(isObj);
@@ -7543,6 +7603,9 @@ function pssoPanel() {
       td(LS ? pssoMark(PSSOLOG, LS.State, LP && LP.Current === true ? true : P.Asked, LS.Text) : dotMark("neu", "Not said"), null, "State"),
       td([LS ? str(LS.Value) + ", " + (LS.Count > 1 ? plural(LS.Count, "time", "times") + " from " + fmtT(LS.FirstUtc) + " to " + fmtT(LS.LastUtc) : "once, " + fmtT(LS.LastUtc)) + "." : "Company Portal's log has no line with a Platform SSO registration status.",
         LR && LS && LR !== LS && LS.State !== "Registered" ? sub("Before that, registered (" + str(LR.Value) + "): last " + fmtT(LR.LastUtc) + ".") : null].concat(logSub), "wrap", "Detail")));
+    var LK = isObj(L.Keychain) ? L.Keychain : null;
+    if (LK) logRows.push(h("tr", null, td("Old items in the keychain", "wrap", "What"), td(I.Enrollment && I.Enrollment.State === "None" ? pillMark("c-warn", "i-warn", "Not removed") : dotMark("neu", "Not removed"), null, "State"),
+      td(["Company Portal could not delete " + plural(arr(LK.Items).length, "item", "items") + " of an earlier enrollment (keychain error " + str(LK.Code) + "), last " + fmtT(LK.LastUtc) + ".", sub("Microsoft names this as a cause when a Mac cannot enroll." + (I.Enrollment && I.Enrollment.State !== "None" ? " This Mac is enrolled, so nothing needs to be done." : ""))], "wrap", "Detail")));
   } else if (L && L.Evidence !== "NotAsked" && L.Reason) {
     logRows.push(h("tr", null, td("Company Portal's log", "wrap", "What"), td(dotMark("neu", "Not read"), null, "State"), td(str(L.Reason), "wrap", "Detail")));
   }
@@ -7799,6 +7862,7 @@ function hjHolds(r, J) {
   if (r.Detail) out.push(str(r.Detail));
   return out.length ? out.map(function (t, i) { return i ? h("span", { "class": "sub", text: t }) : t; }) : "";
 }
+var HJTEN = { Own: ["q", "This device's tenant"], Other: ["warn", "Another tenant"], CannotTell: ["neu", "Cannot tell"] };
 function joinPanel() {
   var title = "Domain join and hybrid join", J = liPart("HybridJoin"); if (!J || J.Evidence === "NoEvidence") return null;
   var body = liHead(J, "Domain join and hybrid join"), refs = [];
@@ -7809,6 +7873,18 @@ function joinPanel() {
       refs.push(r.Reference);
       return h("tr", null, td([str(r.Label) || str(r.Id), h("span", { "class": "sub uwrap", text: str(r.Path) })], "wrap", "Setting"), td(liMark(LISET, r.State), null, "State"), td(hjHolds(r, J), "wrap", "What it holds"), td(liLink(r.Reference, "Page") || "", null, "Microsoft"));
     })));
+    var Et = isObj(J.EarlierTenants) && J.EarlierTenants.State !== "NotRecorded" ? J.EarlierTenants : null;
+    if (Et) {
+      var held = arr(Et.Items).filter(isObj), enr = Et.State === "Other" ? F.filter(function (f) { return f.kind === "fact" && f.category === "Identity" && str(f.instanceKey).indexOf("enrollment|") === 0; })[0] : null;
+      body.push(h("div", { "class": "lbl", text: "Tenants Windows holds sign-in details of" }));
+      if (Et.State === "NotRead") body.push(emptyEl("These were not read. " + str(Et.Detail)));
+      else if (!held.length) body.push(emptyEl("Windows holds the sign-in details of no tenant."));
+      else body.push(tableEl("Tenants Windows holds sign-in details of", ["Tenant ID", "Whose"], held.map(function (t) {
+        return h("tr", null, td(h("code", { text: str(t.TenantId) }), "wrap", "Tenant ID"), td([liMark(HJTEN, t.Relation), t.AddressTenant ? h("span", { "class": "sub uwrap", text: "Its sign-in address names another tenant: " + str(t.AddressTenant) }) : null], "wrap", "Whose"));
+      })));
+      if (Et.State === "Other") { refs.push(Et.Reference); body.push(h("p", { "class": "tbl-note" }, "Details of another tenant stay behind when a device did not leave it correctly. Microsoft says that automatic enrollment then fails with 0x8018002b. Without that error they are not a problem by themselves.", enr ? [" ", goLink(enr, "See the finding about enrollment"), "."] : null)); }
+      else if (Et.State === "CannotTell") body.push(h("p", { "class": "tbl-note", text: "The package does not say which tenant this device belongs to, so the report cannot tell whether one of these is an old one." }));
+    }
     body.push(h("div", { "class": "lbl", text: "Scheduled tasks" }));
     if (Tk.Detail) body.push(emptyEl("The scheduled tasks were not read. " + str(Tk.Detail)));
     else if (!tasks.length) body.push(emptyEl("Windows has none of the tasks that join a device to Microsoft Entra ID or enroll it."));
@@ -7884,7 +7960,7 @@ function blMark(map, v) { if (v == null) return h("span", { "class": "na", text:
 function blName(d) { return d.Drive ? "Drive " + str(d.Drive) : "Drive not named in the log"; }
 function blSetupBad(d) { return d.SetupState === "Failed" || d.SetupState === "Reverted"; }
 function blBad(d) { return d.KeyState === "Failed" || blSetupBad(d); }
-function blFindings(d) { var k = (d.Drive ? str(d.Drive) : "?") + "|"; return F.filter(function (f) { return f.kind === "fact" && f.category === "BitLocker" && str(f.instanceKey).indexOf(k) === 0; }); }
+function blFindings(d) { var k = (d.Drive ? str(d.Drive) : "?") + "|"; var A = FX && isObj(FX.BitLocker) && isObj(FX.BitLocker.Applied) ? arr(FX.BitLocker.Applied.Drives) : []; return F.filter(function (f) { return f.kind === "fact" && f.category === "BitLocker" && (str(f.instanceKey).indexOf(k) === 0 || (f.instanceKey === "policy|notApplied" && A.indexOf(d.Drive) >= 0)); }); }
 function blAt(t) { return msOf(t) == null ? null : [" at ", tm(t)]; }
 /* what the events say about a drive, in one or two sentences */
 function blAnswer(d) {
@@ -7957,6 +8033,18 @@ function blPolicy(d, B) {
   if (oth.length) out.push(h("p", { "class": "tbl-note" }, "Also set, with nothing on a drive to compare: ", oth.map(function (x, i) { return [i ? ", " : "", blSetting(x)]; }), "."));
   return out;
 }
+/* whether Windows put the policy from Intune to work (Facts.BitLocker.Applied): the task that copies it, and the key it fills */
+var BLTASK = { Succeeded: ["q", "Succeeded"], NeverRan: ["warn", "Has never run"], Failed: ["warn", "Failed"], Running: ["neu", "Running"], NotFound: ["neu", "Not found"], NotRead: ["neu", "Not read"] };
+var BLHOLD = { Set: ["q", "Has settings"], Empty: ["neu", "Empty"], NotRead: ["neu", "Not read"] };
+function blApplied(B) {
+  var A = isObj(B.Applied) ? B.Applied : null; if (!A || A.Evidence === "NoEvidence" || !(num(A.Settings) || A.NotApplied)) return [];
+  var t = isObj(A.Task) ? A.Task : {}, k = isObj(A.Key) ? A.Key : {}, f = F.filter(function (f) { return f.kind === "fact" && f.instanceKey === "policy|notApplied"; })[0];
+  return [h("h3", { text: "Is the policy from Intune put to work?" }),
+    f ? h("p", { "class": "lead" }, A.NotApplied === "Both" ? "No. " : "Maybe not. ", "Intune asks for encryption, and " + (arr(A.Drives).length === 1 ? "drive " + str(A.Drives[0]) + " was" : "drives " + arr(A.Drives).map(str).join(", ") + " were") + " not encrypted. ", goLink(f, "See what to do"), ".") : null,
+    tableEl("Is the policy from Intune put to work?", ["Step", "State", "Detail"], [
+      h("tr", null, td([h("strong", { text: str(t.Label) || "Task" }), h("span", { "class": "sub uwrap", text: str(t.Name) })], "wrap", "Step"), td(liMark(BLTASK, t.State), null, "State"), td([msOf(t.LastRunUtc) != null ? ["Last run ", tm(t.LastRunUtc), ". "] : null, t.Code ? ["Result ", h("code", { text: str(t.Code) }), t.Text ? " (" + str(t.Text).toLowerCase() + ")" : null, ". "] : null, t.Detail ? str(t.Detail) : null], "wrap", "Detail")),
+      h("tr", null, td([h("strong", { text: "Policy Windows works with" }), h("span", { "class": "sub uwrap", text: str(k.Path) })], "wrap", "Step"), td(liMark(BLHOLD, k.State), null, "State"), td(k.Detail ? str(k.Detail) : k.State === "Set" ? plural(num(k.Count) || 0, "value", "values") + ". Group Policy writes here too." : k.State === "Empty" ? "The key holds no BitLocker setting." : "", "wrap", "Detail"))])];
+}
 function drivesPanel() {
   var title = "Drive encryption and recovery key", B = FX && isObj(FX.BitLocker) ? FX.BitLocker : null;
   if (!B) return panel("drives", title, null, [emptyEl(!FX ? "The result holds no device facts (Facts is empty), so nothing is known about BitLocker." : has(FX, "BitLocker") ? "The BitLocker facts could not be made; Coverage and limits says why." : "This result has nothing about BitLocker: it was made by a module version that did not read its event log (result schema " + (str(R.SchemaVersion) || "not recorded") + "; it came with 0.9.0).")]);
@@ -7972,10 +8060,11 @@ function drivesPanel() {
   if (BLD.length) {
     var d = bad[0], f = d ? blFindings(d)[0] : null;
     if (d) body.push(h("p", { "class": "lead" }, h("strong", { style: "color:var(--ink)", text: blName(d).replace(/:$/, "") + ": " }), blAnswer(d), f ? [" ", goLink(f, "See what to do"), "."] : null, bad.length > 1 ? " " + (bad.length === 2 ? "One more drive has" : bad.length - 1 + " more drives have") + " a problem." : null), stripList("bitLocker", arr(d.Steps).filter(isObj)));
-    else body.push(h("p", { "class": "lead" }, now.length ? h("strong", { style: "color:var(--ink)", text: now.length === 1 ? blName(now[0]) + ": " + str(blState(now[0]).Text).toLowerCase() + ". " : (on === now.length ? "All " + on : on + " of " + now.length) + " drives are encrypted and protected. " }) : null,
+    else body.push(h("p", { "class": "lead" }, now.length ? h("strong", { style: "color:var(--ink)", text: now.length === 1 ? blName(now[0]).replace(/:$/, "") + ": " + str(blState(now[0]).Text).toLowerCase() + ". " : (on === now.length ? "All " + on : on + " of " + now.length) + " drives are encrypted and protected. " }) : null,
       log.Read === true ? "The log has no open problem." : null, dif ? (dif === 1 ? " One setting differs" : " " + dif + " settings differ") + " from the policy; select the drive to see " + (dif === 1 ? "it." : "them.") : null));
     body.push(tableEl("Drives", ["Drive", "Recovery key", cols.now ? "BitLocker" : "Turning on BitLocker", cols.policy ? "Policy" : null, "Error", "Finding"].filter(Boolean), BLD.map(function (d, i) { return blRow(d, i, cols); })));
   } else if (B.Evidence === "Read" || B.Evidence === "Partial") body.push(emptyEl("The log has no event about saving a recovery key, and none about a failure to turn on BitLocker. That does not show that a key was saved: older events may be gone."));
+  body = body.concat(blApplied(B).filter(Boolean));
   var logRead = B.Evidence === "Read" || B.Evidence === "Partial";
   if (logRead || now.length) body.push(h("p", { "class": "tbl-note" }, logRead ? ["From the BitLocker event log", msOf(log.FirstUtc) != null ? [", ", rng(log.FirstUtc, log.LastUtc)] : null, ". "] : null,
     now.length ? ["How the drives are encrypted was read on the device", msOf(S && S.ReadUtc) != null ? [", ", tm(S.ReadUtc)] : null, ". "] : S && S.Reason ? str(S.Reason) + " " : "It does not say whether a drive is encrypted now. ", "Recovery passwords and key IDs are never shown."));
@@ -8294,6 +8383,7 @@ function renderLinks() {
       h("p", { "class": "lead", text: PF.links.lead }), cols,
       h("p", { "class": "lkfoot" }, icon("pg-i-about"), h("span", { text: PF.links.checked + " " + LK_NOTE }))));
   });
+  part("Star prompt", pb, function () { var c = starCard("links"); if (c) pb.appendChild(c); });
 }
 
 function renderCoverage() {
@@ -8342,7 +8432,7 @@ function renderCoverage() {
       : [["Status", red], ["Shown in full", PF.redaction.shown], ["Never included", PF.redaction.never]]);
     body.push(h("div", { "class": "grid g2" }, h("div", null, h("h3", { text: "Data versions" }), vdl), h("div", null, h("h3", { text: "Redaction" }), rdl, h("p", { "class": "tbl-note", id: "redNote", text: isRed ? "Values are found by their place and their form, so something in free text can be missed. Read the report before you share it." : "Check any report before attaching it to a ticket. -Redact writes one with tokens in place of names, addresses and IDs." }))));
     pb.appendChild(panel("limits", "Limits, data versions and redaction", null, body, "pb"));
-  });
+  });  part("Star prompt", pb, function () { var c = starCard("coverage"); if (c) pb.appendChild(c); });
 }
 /* ===== REPORT: APPS, SETTINGS, UPDATES, NETWORK, COVERAGE (end) ===== */
 
@@ -8702,6 +8792,10 @@ function initChrome() {
   var u = httpsUrl(p.Url);
   if (u) { an.setAttribute("href", u); an.setAttribute("title", str(g.Name || "IntuneTroubleshooter") + " " + str(g.Version) + (p.Author ? ". Author: " + str(p.Author) : "") + ". Opens the project page."); }
   else { an.removeAttribute("href"); an.removeAttribute("target"); an.setAttribute("title", str(g.Name || "IntuneTroubleshooter") + " " + str(g.Version) + (p.Author ? ". Author: " + str(p.Author) : "")); }
+  // The star link above the author note: the same rule as the card on the Overview and the About pages (starCard).
+  var sn = el("starnote");
+  if (u && /^https:\/\/github\.com\//.test(u)) { sn.setAttribute("href", u); sn.setAttribute("title", "Was this report useful? A star on GitHub helps other Intune administrators find " + str(g.Name || "IntuneTroubleshooter") + ". Opens the project page: sign in there and select Star."); sn.hidden = false; }
+  else sn.hidden = true;
   var dn = factOut(devFact("DeviceName"));
   el("printhead").textContent = "IntuneTroubleshooter report" + (dn.ok ? " for " + dn.t : "") + (ENV.GeneratedUtc ? ", generated " + fmtT(ENV.GeneratedUtc) : "") + ". Times in " + zoneWords() + "." + (LIM.on ? " Limited to " + LIM.text + "." : "");
   el("foot").textContent = "Made by " + str(g.Name || "IntuneTroubleshooter") + " " + str(g.Version) + (ENV.GeneratedUtc ? " on " + fmtT(ENV.GeneratedUtc, "date") : "") + ". This page loads nothing from the network; links open in a new tab.";

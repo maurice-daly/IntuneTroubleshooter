@@ -20,7 +20,9 @@ function Read-ITLocalCollectionRecord {
         records written before 19 December 2026, includeMsInfo and the other switches after); only
         options.includeAutopilot and options.includeTpm are read (both added 20 December 2026): IncludeAutopilot and
         IncludeTpm are true or false when the record has them, empty when it does not (written before), and a value that
-        is not true or false is listed in Unrecognised.
+        is not true or false is listed in Unrecognised. They say what was asked for: AutopilotFailed says why the run with
+        Intune's areas failed, from the retriedAfter of the item that then ran again without them (added 29 December 2026),
+        and is empty when there was no such retry.
     .OUTPUTS
         IntuneTroubleshooter.LocalCollection.
     #>
@@ -44,6 +46,7 @@ function Read-ITLocalCollectionRecord {
         EndpointTest  = $null
         IncludeAutopilot = $null
         IncludeTpm    = $null
+        AutopilotFailed = $null
         DeviceInfo    = $null
         DeliveryOptimization = $null
         LocalAdministrators = $null
@@ -155,6 +158,11 @@ function Read-ITLocalCollectionRecord {
                 ExitCode   = Get-ITPropertyValue $item 'exitCode'
                 HResult    = Get-ITPropertyValue $item 'hresult'
                 DurationMs = Get-ITPropertyValue $item 'durationMs'
+            }
+            $retried = Get-ITPropertyValue $item 'retriedAfter'
+            if ($null -ne $retried) {
+                if ($retried -is [string] -and $retried.Trim()) { $record.AutopilotFailed = Format-ITFoundValue $retried 600 }
+                else { $itemNotes["retriedAfter $(& $quote $retried) is not text"] = 1 }
             }
             $problem = $null
             if (-not ($entry.Number -is [int] -or $entry.Number -is [long]) -or $entry.Number -lt 1) { $problem = "number $(& $quote $entry.Number) is not an item number"; $entry.Number = $null }

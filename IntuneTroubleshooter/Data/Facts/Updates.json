@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "version": "2026.12.30",
+  "description": "Where Windows takes its updates from: Windows Update or a WSUS server (windows-update.json, part policy). Read by Get-ITUpdateSource. PolicyState is what Windows decided from Group Policy, Configuration Manager and Intune together; Microsoft calls it the most reliable single location. In a value for an update type 0 is Windows Update and 1 is WSUS. intune lists the settings of the policy area Update that show that Intune manages an update type. The value names of a target version set by Group Policy (TargetReleaseVersionInfo) are not on a Microsoft page that was read: Unverified.",
+  "missing": "The package does not say where updates come from: Intune does not collect it. Packages collected with New-IntuneDiagnosticPackage do, from 30 December 2026.",
+  "sources": {"WindowsUpdate": "Windows Update", "Wsus": "WSUS server", "CannotTell": "Cannot tell"},
+  "categories": [
+    {"id": "feature", "label": "Feature updates", "value": "SetPolicyDrivenUpdateSourceForFeatureUpdates", "dualScan": true, "intune": ["BranchReadinessLevel", "DeferFeatureUpdatesPeriodInDays", "PauseFeatureUpdates", "PauseFeatureUpdatesStartTime", "ProductVersion", "TargetReleaseVersion"]},
+    {"id": "quality", "label": "Quality updates", "value": "SetPolicyDrivenUpdateSourceForQualityUpdates", "dualScan": true, "intune": ["DeferQualityUpdatesPeriodInDays", "PauseQualityUpdates", "PauseQualityUpdatesStartTime"]},
+    {"id": "driver", "label": "Driver updates", "value": "SetPolicyDrivenUpdateSourceForDriverUpdates", "dualScan": false, "intune": []},
+    {"id": "other", "label": "Other Microsoft updates", "value": "SetPolicyDrivenUpdateSourceForOtherUpdates", "dualScan": false, "intune": []}
+  ],
+  "area": "Update",
+  "serverSetting": "UpdateServiceUrl",
+  "windows11Build": 22000,
+  "references": {
+    "source": {"title": "Windows Update client policies with Configuration Manager: find the source of each update type", "url": "https://learn.microsoft.com/intune/configmgr/sum/deploy-use/integrate-windows-update-client-policies#1-determine-the-effective-update-authority-per-update-category", "checked": "2026-12-30"},
+    "partial": {"title": "Windows Update client policies with Configuration Manager: partial scan source configuration", "url": "https://learn.microsoft.com/intune/configmgr/sum/deploy-use/integrate-windows-update-client-policies#pitfall---partial-scan-source-configuration", "checked": "2026-12-30"},
+    "together": {"title": "Use Windows Update client policies and WSUS together", "url": "https://learn.microsoft.com/windows/deployment/update/wufb-wsus", "checked": "2026-12-30"},
+    "target": {"title": "Policy CSP - Update: TargetReleaseVersion", "url": "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-update#targetreleaseversion", "checked": "2026-12-30"}
+  },
+  "findings": {
+    "wsus": {
+      "id": "Updates.FromWsus",
+      "title": "Updates come from WSUS although Intune manages them",
+      "many": "devices get updates from WSUS although Intune manages them",
+      "severity": "Medium",
+      "references": ["source", "together"],
+      "cause": "Group Policy or Configuration Manager points this device to a WSUS server, and nothing sends these updates to Windows Update. The update policies from Intune apply only to updates from Windows Update.",
+      "recommendations": [
+        "Find what sets the WSUS server: on the device, run gpresult /h report.html and look for 'Specify intranet Microsoft update service location'. On a co-managed device, check that the Windows Update policies workload is set to Intune.",
+        "To get feature and quality updates from Intune, remove that policy from the device, or use 'Specify source service for specific classes of Windows Updates' and set all four update types.",
+        "Restart the Windows Update service (Restart-Service wuauserv), scan for updates and collect again."
+      ]
+    },
+    "partial": {
+      "id": "Updates.PartialSource",
+      "title": "Update source set for only some update types",
+      "many": "devices have an update source for only some update types",
+      "severity": "Medium",
+      "references": ["partial", "source"],
+      "cause": "Windows Update does not support a source for only some of the four update types. Microsoft says that Windows may then treat all types alike, so that feature and quality updates silently move to WSUS. Configuration Manager 2503 (with its update rollup) and 2509 leave a device like this when Intune manages Windows updates and Configuration Manager delivers third-party updates.",
+      "recommendations": [
+        "If the device is co-managed, install KB 36495448 on the Configuration Manager site. The client then cleans up these values by itself.",
+        "If Group Policy sets the values, set all four update types in 'Specify source service for specific classes of Windows Updates', or none.",
+        "Restart the Windows Update service (Restart-Service wuauserv), scan for updates and collect again."
+      ]
+    },
+    "target": {
+      "id": "Updates.TargetDiffers",
+      "title": "Group Policy and Intune ask for different Windows versions",
+      "many": "devices are asked for different Windows versions by Group Policy and Intune",
+      "severity": "Low",
+      "references": ["target"],
+      "recommendations": [
+        "Decide which of the two sets the Windows version, and remove the other setting. The package does not show which one Windows follows.",
+        "In Group Policy the setting is 'Select the target Feature Update version', under Windows Components > Windows Update > Manage updates offered from Windows Update."
+      ]
+    }
+  }
+}

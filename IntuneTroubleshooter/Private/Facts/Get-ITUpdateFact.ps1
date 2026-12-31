@@ -9,11 +9,15 @@ function Get-ITUpdateFact {
 
         Evidence is Read (the list is whole), Partial (the file is there, but the list was not read or may lack updates;
         Reason says why) or NoEvidence (Reason says why). Only a list that was Read says what Windows does not offer.
+        UpdateSource has its own Evidence and Reason: where updates come from (Get-ITUpdateSource). Findings are about that
+        (ConvertTo-ITUpdateSourceFinding), and need -Settings.
+    .PARAMETER Settings
+        The applied settings (Get-ITAppliedSetting), for the update policies from Intune.
     .OUTPUTS
         IntuneTroubleshooter.UpdateFact.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Session)
+    param([Parameter(Mandatory)] $Session, [AllowNull()] $Settings)
     $problems = New-Object 'System.Collections.Generic.List[object]'
     $name = 'Local:WindowsUpdate'
     $file = "$($script:ITLocalRecordFolder)/windows-update.json"
@@ -95,6 +99,14 @@ function Get-ITUpdateFact {
         # The Device facts report a file that cannot be read; here it only means that the build is not known.
         catch { Write-Verbose "The build could not be read from MDMDiagReport.xml: $(Get-ITErrorText $_)" }
     }
+    $source = $null
+    $findings = @()
+    try {
+        $source = Get-ITUpdateSource -Document $(if ((Get-ITPropertyValue $document 'schemaVersion') -eq 1) { $document }) -Settings $Settings -Build $build -Problems $problems
+        if ($present -and $source.Evidence -eq 'NoEvidence' -and (Get-ITPropertyValue $document 'schemaVersion') -ne 1) { $source.Reason = 'windows-update.json could not be read, so where updates come from is not known.' }
+        $findings = @(ConvertTo-ITUpdateSourceFinding -Source $source -ReadUtc $read -OfferedCount $(if ($evidence -eq 'Read') { $offered.Count }))
+    }
+    catch { Add-ITFactProblem -List $problems -Area 'Updates' -Source 'Data/Facts/Updates.json' -Message "Where updates come from could not be worked out: $(Get-ITErrorText $_)" }
     [pscustomobject]@{
         PSTypeName   = 'IntuneTroubleshooter.UpdateFact'
         Evidence     = $evidence
@@ -106,6 +118,8 @@ function Get-ITUpdateFact {
         Offered      = [object[]]$offered.ToArray()
         Build        = $build
         BuildSource  = $buildSource
+        UpdateSource = $source
+        Findings     = [object[]]$findings
         Problems     = [object[]]$problems.ToArray()
     }
 }
